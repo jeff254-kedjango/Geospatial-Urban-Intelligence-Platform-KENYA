@@ -181,14 +181,29 @@ def test_the_governance_schema_arrives_additively_with_no_data_loss(pre_c8):
     from PE.commerce.models import finance as _fin
     m10 = {m.__tablename__ for m in vars(_fin).values() if isinstance(m, type) and hasattr(m, "__tablename__")}
     assert len(m10) == 7
-    assert set(after) - set(before) == set(GOVERNANCE) | m9 | m10
+    # … and — since 2026-12-15 / 16 (WP-C10, the development seed contract) — the Owner-decision register
+    # (models/owner_decisions.py) and the three development
+    # pathway tables (models/development.py: synthetic_provenance, dev_shop_placements, dev_simulated_sales): new
+    # tables only (pin extended 2026-12-19; the column rule below still holds every existing table to "unchanged")
+    from PE.commerce.models import development as _dev, owner_decisions as _od
+    m11 = {m.__tablename__ for mod in (_dev, _od) for m in vars(mod).values()
+           if isinstance(m, type) and hasattr(m, "__tablename__") and m.__module__ == mod.__name__}
+    assert m11 == {"owner_decisions", "synthetic_provenance", "dev_shop_placements", "dev_simulated_sales"}
+    assert set(after) - set(before) == set(GOVERNANCE) | m9 | m10 | m11
     # M9 (retained) also ADDS columns to existing tables (core/rls_operations.py OPERATIONS_ADDITIVE_DDL — e.g.
     # listings.catalogue_status DEFAULT 'published'). The rule stays exact: every column and every value of the
     # previous release survives unchanged, and the only new columns are the ones that DDL declares.
     import re as _re
     from PE.commerce.core.rls_operations import OPERATIONS_ADDITIVE_DDL
+    # … and M10 / WP-C10's own additive DDL (core/rls_financial.py FINANCIAL_ADDITIVE_DDL — e.g.
+    # idempotency_keys.request_fingerprint), held to the same rule (pin extended 2026-12-19)
+    from PE.commerce.core.rls_financial import FINANCIAL_ADDITIVE_DDL
+    # … and the shop columns the storefront added later through the service's own additive list
+    # (core/database.py _ADDITIVE_DDL — shops.hero_media, 2026-12-19 storefront redesign); only columns of a table
+    # the previous release HAS are considered here, so this admits nothing the list does not declare
+    from PE.commerce.core.database import _ADDITIVE_DDL
     m9_columns: dict = {}
-    for stmt in OPERATIONS_ADDITIVE_DDL:
+    for stmt in (*OPERATIONS_ADDITIVE_DDL, *FINANCIAL_ADDITIVE_DDL, *_ADDITIVE_DDL):
         m = _re.match(r"ALTER TABLE (\w+) ADD COLUMN IF NOT EXISTS (\w+)", stmt)
         if m:
             m9_columns.setdefault(m.group(1), set()).add(m.group(2))

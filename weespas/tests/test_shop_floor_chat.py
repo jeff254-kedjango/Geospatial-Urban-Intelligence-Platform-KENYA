@@ -265,7 +265,8 @@ def test_the_shop_floor_models_are_registered_by_the_models_package_walk(tmp_pat
     import subprocess
     import sys
 
-    root = pathlib.Path(__file__).resolve().parents[3]
+    import PE                                   # the import root that resolves `PE` here (any checkout name: ci/lib.sh)
+    root = pathlib.Path(list(PE.__path__)[0]).parent
     code = """
 import json, sys
 from PE.weespas.core.schema_check import _metadata
