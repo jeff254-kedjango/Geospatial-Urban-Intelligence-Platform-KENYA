@@ -78,7 +78,8 @@ def commerce_db(tmp_path):
         c.execute(text("INSERT INTO shops VALUES ('s2', 'https://cdn.example.com/s.png', "
                        "'/uploads/trade/images/banner.jpg', :h)"),
                   {"h": json.dumps([{"kind": "image", "url": "/uploads/trade/images/hero.webp", "alt": "Front"},
-                                    {"kind": "video", "url": "/uploads/trade/videos/hero.mp4", "alt": None},
+                                    {"kind": "video", "url": "/uploads/trade/videos/hero.mp4", "alt": None,
+                                     "poster": "/uploads/trade/images/hero-still.jpg"},
                                     {"kind": "image", "url": "https://cdn.example.com/h.jpg"}])})
     yield url, eng
     eng.dispose()
@@ -87,7 +88,8 @@ def commerce_db(tmp_path):
 def _root(tmp_path) -> tuple[Path, dict]:
     files = {"trade/images/a.webp": b"webp", "trade/videos/v one.mp4": b"mp4" * 10,
              "trade/images/logo.png": b"png", "trade/images/banner.jpg": b"jpg",
-             "trade/images/hero.webp": b"hero", "trade/videos/hero.mp4": b"mp4hero"}
+             "trade/images/hero.webp": b"hero", "trade/videos/hero.mp4": b"mp4hero",
+             "trade/images/hero-still.jpg": b"still"}
     root = tmp_path / "restored" / "uploads"
     write_tree(root, files)
     return root, {p: [len(b), hashlib.sha256(b).hexdigest()] for p, b in files.items()}
@@ -105,12 +107,12 @@ def test_all_commerce_references_resolve_and_external_urls_are_not_local(tmp_pat
     root, inv = _root(tmp_path)
     r = _check(url, eng, root, inv)
     assert r["ok"], r
-    assert r["local_files_referenced"] == 6 and r["resolved"] == 6 and r["sha256_checked"] == 6
+    assert r["local_files_referenced"] == 7 and r["resolved"] == 7 and r["sha256_checked"] == 7
     assert r["external"] == 3 and r["missing"] == 0 and r["path_escapes"] == 0 and r["malformed"] == 0
     assert set(r["by_domain"]) == {"commerce_listing_media", "commerce_shop_avatars", "commerce_shop_banners",
                                    "commerce_shop_hero"}
-    assert r["by_domain"]["commerce_shop_hero"]["references"] == 3
-    assert r["by_domain"]["commerce_shop_hero"]["local"] == 2
+    assert r["by_domain"]["commerce_shop_hero"]["references"] == 4          # two slides + a video's poster + a CDN image
+    assert r["by_domain"]["commerce_shop_hero"]["local"] == 3
     assert r["by_domain"]["commerce_listing_media"]["references"] == 3
 
 
@@ -150,7 +152,7 @@ def test_the_cli_checks_a_restored_commerce_database(tmp_path, commerce_db):
             "--media-root", str(root), "--inventory", str(invf)]
     r = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=120)
     out = json.loads(r.stdout.splitlines()[-1])
-    assert r.returncode == 0 and out["ok"] and out["resolved"] == 6 and out["tables_missing"] == []
+    assert r.returncode == 0 and out["ok"] and out["resolved"] == 7 and out["tables_missing"] == []
     (root / "trade/images/a.webp").unlink()
     r = subprocess.run(argv, env=env, capture_output=True, text=True, timeout=120)
     assert r.returncode == 1 and json.loads(r.stdout.splitlines()[-1])["missing"] == 1

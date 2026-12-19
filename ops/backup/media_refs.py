@@ -61,6 +61,14 @@ COLUMNS: tuple[Column, ...] = (
     Column("users", "id", "avatar", None, "avatars"),
     Column("agents", "id", "agent_profile_picture", None, "avatars"),
     Column("property_categories", "id", "icon_url", None, "category_icons"),
+    # Digital shop floor (WP-C12): display snapshots of a shop's / a staff member's published avatar, taken when a
+    # conversation, prompt or message was written. They name files in this media root (the shop logo uploaded via
+    # /media/trade, a user's avatar), so a restore must still serve them. Attachments are NOT here: they live in the
+    # private SHOPFLOOR_ATTACHMENT_DIR, outside the public media root, and have their own erasure and retention path.
+    Column("sf_conversations", "id", "shop_avatar", None, "shop_floor_snapshots"),
+    Column("sf_prompts", "id", "shop_avatar", None, "shop_floor_snapshots"),
+    Column("sf_prompts", "id", "sender_avatar", None, "shop_floor_snapshots"),
+    Column("sf_messages", "id", "sender_avatar", None, "shop_floor_snapshots"),
 )
 
 # The commerce database (commerce/models/listing.py, seller.py). Not part of a Weespas backup set.
@@ -68,7 +76,7 @@ COMMERCE_COLUMNS: tuple[Column, ...] = (
     Column("listings", "id", "media_urls", None, "commerce_listing_media", "json-array"),
     Column("shops", "id", "avatar_url", None, "commerce_shop_avatars"),
     Column("shops", "id", "banner_url", None, "commerce_shop_banners"),
-    # The storefront hero: [{"kind": "image"|"video", "url": "/uploads/trade/...", "alt": …}, …] (≤ 6).
+    # The storefront hero: [{"kind": "image"|"video", "url": "/uploads/trade/...", "alt": …, "poster"?: …}, …] (≤ 6).
     Column("shops", "id", "hero_media", None, "commerce_shop_hero", "json-objects"),
 )
 SERVICE_COLUMNS = {"weespas": COLUMNS, "commerce": COMMERCE_COLUMNS}
@@ -127,16 +135,19 @@ class Tally:
                 items = json.loads(value)
             except (TypeError, ValueError):
                 items = None
-            urls = [i.get("url") for i in items if isinstance(i, dict)] if isinstance(items, list) else None
-            if urls is None or len(urls) != len(items):
+            objs = [i for i in items if isinstance(i, dict)] if isinstance(items, list) else None
+            urls = None if objs is None else [o.get("url") for o in objs]
+            if urls is None or len(objs) != len(items):
                 self.malformed += 1
                 d = self.domains.setdefault(col.domain, _domain_counts())
                 d["malformed"] += 1
                 if len(self.findings) < 50:
                     self.findings.append(f"{col.table}.{col.url_col} id={row_id}: not a JSON array of media objects")
                 return
-            for url in urls:
-                self._add_one(col, row_id, url, None)
+            for obj in objs:
+                self._add_one(col, row_id, obj.get("url"), None)
+                if obj.get("poster"):                       # a hero video's still: also a file in the media root
+                    self._add_one(col, row_id, obj["poster"], None)
             return
         if col.kind == "json-array":
             try:

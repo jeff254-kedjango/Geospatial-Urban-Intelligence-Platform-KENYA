@@ -173,6 +173,23 @@ def seed_media_rows(engine_url: str, owner_role: str | None, files: dict[str, in
             db.execute(text("UPDATE users SET avatar = :a WHERE id = :u"),
                        {"a": agents[0]["agent_profile_picture"], "u": user_id})
             counts["avatars"] += 1
+        # The digital shop floor's display snapshots (a conversation's shop logo, a message's sender photo) name files in
+        # this media root too. Written as the table owner — the shop-floor policies admit it — when the schema has them.
+        trade = sorted(r for r in files if r.startswith("trade/images/"))
+        has_sf = db.execute(text("SELECT count(*) FROM information_schema.tables WHERE table_name = 'sf_conversations'"
+                                 if eng.dialect.name == "postgresql" else
+                                 "SELECT count(*) FROM sqlite_master WHERE name = 'sf_conversations'")).scalar()
+        if has_sf and trade and agents:
+            conv = f"sfc-{tag}"
+            db.execute(text("INSERT INTO sf_conversations (id, shop_id, customer_user_id, state, shop_name, shop_avatar, "
+                            "created_at) VALUES (:i, :s, :u, 'open', 'Recovery shop', :a, now())"),
+                       {"i": conv, "s": f"shop-{tag}", "u": f"cust-{tag}", "a": "/uploads/" + trade[0]})
+            db.execute(text("INSERT INTO sf_messages (id, conversation_id, shop_id, seq, sender_kind, sender_user_id, "
+                            "sender_name, sender_avatar, kind, body, created_at) VALUES (:i, :c, :s, 1, 'shop', :m, "
+                            "'Staff', :a, 'text', 'karibu', now())"),
+                       {"i": f"sfm-{tag}", "c": conv, "s": f"shop-{tag}", "m": f"member-{tag}",
+                        "a": agents[0]["agent_profile_picture"]})
+            counts["shop_floor_snapshots"] = 2
         db.commit()
     eng.dispose()
     return counts

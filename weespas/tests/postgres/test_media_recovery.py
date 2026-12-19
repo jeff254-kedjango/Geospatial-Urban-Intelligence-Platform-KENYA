@@ -138,6 +138,8 @@ def test_the_media_artifact_is_encrypted_inventoried_and_consistent_with_the_sna
     assert rc["state"] == "passed" and rc["missing"] == 0 and rc["path_escapes"] == 0
     assert rc["local_files_referenced"] >= 6 and rc["external"] >= 1
     assert set(rc["by_domain"]) >= {"property_images", "property_videos", "avatars", "category_icons"}
+    # (2026-12-19) the shop floor's avatar snapshots are references of this media root too
+    assert rc["by_domain"]["shop_floor_snapshots"]["references"] == media_dir["counts"]["shop_floor_snapshots"] == 2
     raw = (backup["dest"] / med["file"]).read_bytes()
     assert raw[:1] in (b"\x8c", b"\xc3")
     for clear in (b"INVENTORY.json", b"avatars/", "ünïcödé".encode()):
@@ -188,6 +190,11 @@ def test_three_consecutive_full_recovery_drills(source, backup, media_dir, targe
         assert refs["missing"] == 0 and refs["path_escapes"] == 0 and refs["resolved"] == refs["local_files_referenced"]
         assert refs["sha256_checked"] == refs["local_files_referenced"] and refs["served_files_checked"] >= 4
         assert refs["missing_file_status"] == 404
+        # the recovered application read EVERY row (not the runtime role's RLS-filtered view): the shop-floor snapshots
+        # were examined and their files resolved and served from the restored root
+        assert refs["not_examined_under_rls"] == []
+        sf = refs["by_domain"]["shop_floor_snapshots"]
+        assert sf["references"] == 2 and sf["missing"] == 0 and sf["local"] == 2
         assert rep["phases"]["app"]["ready_status"] == 200 and set(rep["phases"]["app"]["integrity"].values()) == {0}
         assert tree_digest(dest) == tree_digest(media_dir["root"])
         assert stat_mode(dest) == 0o750 and stat_mode(dest / "images" / "0a1b2c.jpg") == 0o640
@@ -208,7 +215,10 @@ def stat_mode(p: Path) -> int:
 def _app_check(target_cluster, target: str, source, dest: Path, store, inventory: dict | None = None,
                tmp: Path | None = None) -> dict:
     env = {**os.environ, **_app_env(store), "UPLOAD_DIR": str(dest), "DATABASE_SCHEMA_STARTUP": "verify",
-           "DATABASE_URL": target_cluster.url(target).replace("pgtest@", f"{source.model.readwrite[0]}@")}
+           "DATABASE_URL": target_cluster.url(target).replace("pgtest@", f"{source.model.readwrite[0]}@"),
+           # as the drill does (pg_restore_drill.app): the checks read with a reader that sees every row — the runtime
+           # role sees no shop-floor row without a principal, and the media check now refuses to count such a table
+           "PE_INTEGRITY_DATABASE_URL": target_cluster.url(target)}
     argv = [sys.executable, "-m", "PE.ops.backup.app_check", "weespas", "--media-root", str(dest)]
     if inventory is not None:
         inv = tmp / "inv.json"
@@ -441,3 +451,31 @@ def test_a_legacy_media_set_is_never_called_per_file_verified(source, backup, ta
     rep = pg_restore_drill.drill(man, "weespas", target, target_cluster.url(), str(backup["pf"]),
                                  prefix=_prefix(source), app_env=_app_env(store), keep=False, database_only=True)
     assert rep["ok"] is True and rep["full_recovery"] is False and rep["media_artifact"]["state"] == "archive-only"
+
+
+def test_the_media_check_refuses_to_count_rows_its_reader_cannot_see(source, media_dir):
+    """(2026-12-19) The runtime role sees no shop-floor row without a principal (row-level security). A media check
+    read by it would report "ok" over references it never examined; it fails closed and names the tables instead.
+    The superuser (a reader that sees every row) examines them."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from starlette.staticfiles import StaticFiles
+
+    from PE.ops.backup.app_check import media_checks
+    app = FastAPI()
+    app.mount("/uploads", StaticFiles(directory=str(media_dir["root"])), name="uploads")
+    runtime = create_engine(source.url(source.model.readwrite[0]))
+    admin = create_engine(source.admin_url)
+    try:
+        with TestClient(app) as client, runtime.connect() as c:
+            out = media_checks(app, c, client, str(media_dir["root"]), None, schema="public")
+        assert not out["ok"]
+        assert {"sf_conversations", "sf_messages", "sf_prompts"} <= set(out["not_examined_under_rls"])
+        assert any("NOT examined" in f for f in out["findings"])
+        with TestClient(app) as client, admin.connect() as c:
+            out = media_checks(app, c, client, str(media_dir["root"]), None, schema="public")
+        assert out["not_examined_under_rls"] == []
+        assert out["by_domain"]["shop_floor_snapshots"]["references"] == 2 and out["missing"] == 0
+    finally:
+        runtime.dispose()
+        admin.dispose()

@@ -151,12 +151,31 @@ def media_checks(app, conn, client, media_root: str, inventory: dict | None, *, 
     out["mount_root"] = uploads_mount_root(app)
     out["mount_is_restored_root"] = out["mount_root"] == out["media_root"]
     tables = set(inspect(conn).get_table_names(schema=schema))
+    # A reader subject to row-level security sees only the rows its (absent) principal may see — on the shop-floor
+    # tables, none. Counting those references would report "ok" over rows it never read; such a table is reported as
+    # NOT EXAMINED and the check fails closed. (The drill passes a reader that sees every row: PE_INTEGRITY_DATABASE_URL.)
+    out["not_examined_under_rls"] = []
+    if conn.dialect.name == "postgresql":
+        bypass = bool(conn.execute(text("SELECT rolsuper OR rolbypassrls FROM pg_roles "
+                                        "WHERE rolname = current_user")).scalar())
+        if not bypass:
+            wanted = sorted({c.table for c in MR.COLUMNS} & tables)
+            out["not_examined_under_rls"] = [r[0] for r in conn.execute(text(
+                "SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                "WHERE n.nspname = COALESCE(:s, current_schema()) AND c.relname = ANY(:t) AND c.relrowsecurity "
+                "ORDER BY 1"), {"s": schema, "t": wanted})]
 
     def rows(col):
         yield from conn.execute(text(MR.select_sql(col, schema)))
 
     tally = MR.collect(rows, tables)
     out.update(MR.check_against_root(tally, media_root, inventory))
+    if out["not_examined_under_rls"]:
+        out["ok"] = False
+        out.setdefault("findings", [])
+        out["findings"] = list(out["findings"]) + [
+            f"{t}: under row-level security and this reader is subject to it — its media references were NOT "
+            "examined (use a reader that sees every row)" for t in out["not_examined_under_rls"]]
     # Through the application: GET /uploads/<path> for representative referenced files.
     by_domain: dict[str, list[str]] = {}
     for rel in sorted(tally.paths):
@@ -251,14 +270,26 @@ def main(argv=None) -> int:
             finally:
                 if ieng is not engine:
                     ieng.dispose()
-            with engine.connect() as conn:
-                if a.media_root:
-                    inv = None
-                    if a.media_inventory:
-                        with open(a.media_inventory) as f:
-                            inv = json.load(f)
-                    schema = "public" if engine.dialect.name == "postgresql" else None
-                    out["media"] = media_checks(m.app, conn, c, a.media_root, inv, schema=schema)
+            if a.media_root:
+                inv = None
+                if a.media_inventory:
+                    with open(a.media_inventory) as f:
+                        inv = json.load(f)
+                # the media references are read like the integrity checks: by the reader that sees every row (when one
+                # is configured — the drill always configures it), in a READ ONLY transaction
+                from sqlalchemy import create_engine as _ce
+                from sqlalchemy.pool import NullPool as _np
+                meng = _ce(integrity_url, poolclass=_np) if integrity_url else engine
+                try:
+                    with meng.connect() as conn:
+                        if conn.dialect.name == "postgresql":
+                            conn.exec_driver_sql("SET TRANSACTION READ ONLY")
+                        schema = "public" if conn.dialect.name == "postgresql" else None
+                        out["media"] = media_checks(m.app, conn, c, a.media_root, inv, schema=schema)
+                        conn.rollback()
+                finally:
+                    if meng is not engine:
+                        meng.dispose()
     except _Done:
         pass
     except Exception as exc:

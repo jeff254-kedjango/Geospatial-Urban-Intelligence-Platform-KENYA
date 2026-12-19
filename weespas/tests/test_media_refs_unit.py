@@ -52,7 +52,9 @@ def test_every_media_column_of_the_models_is_checked():
 
 
 # Columns whose names look like media but hold something else (reviewed by hand).
-_NOT_MEDIA = {("property_images", "original_filename"), ("property_images", "alt_text")}
+_NOT_MEDIA = {("property_images", "original_filename"), ("property_images", "alt_text"),
+              # a memo's call-to-action: an in-app path or an https page, never a stored file (weespas/routers/memos.py)
+              ("memos", "link_url")}
 
 
 def _tally(rows):
@@ -171,3 +173,44 @@ def test_media_checks_fail_on_a_missing_or_escaping_reference_or_a_wrong_mount(t
     with TestClient(app) as c, sqlite_db.connect() as conn:
         r = app_check.media_checks(app, conn, c, str(root2), inv2, schema=None)
     assert not r["ok"] and not r["mount_is_restored_root"]
+
+
+def test_shop_floor_avatar_snapshots_are_accounted_for_served_and_reported_when_missing(tmp_path):
+    """The shop floor keeps a snapshot of the shop's and the sender's avatar URL on conversations, prompts and
+    messages. A restored media root must still hold and serve those files; a missing one is a finding."""
+    import PE.weespas.main  # noqa: F401
+    eng = create_engine(f"sqlite:///{tmp_path / 'sf.sqlite3'}")
+    tables = ("sf_conversations", "sf_prompts", "sf_messages")
+    Base.metadata.create_all(eng, tables=[Base.metadata.tables[t] for t in tables])
+    snap = [c for c in MR.COLUMNS if c.table in tables]
+    assert {(c.table, c.url_col) for c in snap} == {("sf_conversations", "shop_avatar"), ("sf_prompts", "shop_avatar"),
+                                                     ("sf_prompts", "sender_avatar"), ("sf_messages", "sender_avatar")}
+    with eng.begin() as c:
+        c.execute(text("INSERT INTO sf_conversations (id, shop_id, customer_user_id, state, shop_name, shop_avatar, "
+                       "created_at) VALUES ('c1', 's1', 'u1', 'open', 'S', '/uploads/trade/images/logo.png', '2026-12-19')"))
+        c.execute(text("INSERT INTO sf_prompts (id, shop_id, customer_user_id, sender_user_id, sender_name, "
+                       "sender_role_title, sender_avatar, shop_name, shop_avatar, state, created_at, expires_at) VALUES "
+                       "('p1', 's1', 'u1', 'm1', 'M', 'Staff', '/uploads/avatars/m1.png', 'S', "
+                       "'/uploads/trade/images/logo.png', 'pending', '2026-12-19', '2026-12-19')"))
+        c.execute(text("INSERT INTO sf_messages (id, conversation_id, shop_id, seq, sender_kind, sender_user_id, "
+                       "sender_name, sender_avatar, kind, created_at) VALUES ('m1', 'c1', 's1', 1, 'shop', 'm1', 'M', "
+                       "'https://cdn.example.com/m1.png', 'text', '2026-12-19')"))
+    files = {"trade/images/logo.png": b"logo", "avatars/m1.png": b"m1"}
+    root = tmp_path / "restored"
+    write_tree(root, files)
+    inv = {p: [len(b), hashlib.sha256(b).hexdigest()] for p, b in files.items()}
+    with eng.connect() as conn:
+        tally = MR.collect(lambda col: conn.execute(text(MR.select_sql(col, None))), set(tables), MR.COLUMNS)
+    r = MR.check_against_root(tally, str(root), inv)
+    assert r["ok"], r
+    d = r["by_domain"]["shop_floor_snapshots"]
+    assert (d["references"], d["local"], d["external"]) == (4, 3, 1)
+    assert r["resolved"] == 2 and r["sha256_checked"] == 2           # two distinct files behind three local references
+    app = _app(root)
+    with TestClient(app) as client:
+        assert client.get("/uploads/trade/images/logo.png").content == b"logo"
+        assert client.get("/uploads/avatars/m1.png").content == b"m1"
+    (root / "avatars" / "m1.png").unlink()
+    r = MR.check_against_root(tally, str(root), inv)
+    assert not r["ok"] and r["missing"] == 1 and r["by_domain"]["shop_floor_snapshots"]["missing"] == 1
+    eng.dispose()
