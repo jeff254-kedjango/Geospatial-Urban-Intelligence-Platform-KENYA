@@ -76,26 +76,26 @@
       "status": "PASS WITH LIMITATIONS"
     },
     "AC-C11-4": {
-      "changed_paths": 245,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-4-222343.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-4-222343.junit.xml tests/test_discovery_public_fields.py tests/test_public_discovery_fields.py tests/test_discovery_postgres.py",
+      "changed_paths": 85,
+      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M11/AC-C11-4-021523.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M11/AC-C11-4-021523.junit.xml tests/test_discovery_public_fields.py tests/test_public_discovery_fields.py tests/test_discovery_postgres.py",
       "counts": {
-        "collected": 12,
+        "collected": 13,
         "failed": 0,
-        "passed": 12,
+        "passed": 13,
         "skipped": 0
       },
-      "date": "2026-12-17T22:23:43+03:00",
-      "duration_s": 162.7,
+      "date": "2026-12-20T02:15:23+03:00",
+      "duration_s": 81.1,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-4-222343.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-4-222343.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-4-222343.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/AC-C11-4-021523.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/AC-C11-4-021523.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/AC-C11-4-021523.meta"
       ],
       "exit_code": 0,
       "files": 6,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
-      "paths_sha256": "4afd4b50440f55afeb612b1cf52da4326432727268aa58bf8f883609f3ccbb83",
-      "seal": "6fe9329a05187b1729c40d2b9e7a1a02122d5e09e6a83f840ca41e82c99e2a9c",
+      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
+      "paths_sha256": "99b2e2e18aec93146b178d720e225783c59f61e3e22528c6ba6964f64365bdc6",
+      "seal": "2b017d4e2c55fc9f80837e517d1c65283d4554c064570fb52da3662d6c604dc2",
       "source": "run",
       "status": "PASS"
     },
@@ -293,52 +293,52 @@
       "status": "PASS WITH LIMITATIONS"
     },
     "H-SEED-2": {
-      "changed_paths": 247,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh seed /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-2-040520.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-2-040520.junit.xml dev/seed/tests/test_seed.py::test_interrupted_run_resumes_without_duplicates dev/seed/tests/test_seed.py::test_rerun_creates_no_duplicates_and_changes_nothing dev/seed/tests/test_seed.py::test_determinism_two_stacks_same_ids dev/seed/tests/test_seed_geo.py::test_commerce_phase_resumes_after_a_kill_without_duplicates",
+      "changed_paths": 85,
+      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh seed /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-2-021644.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-2-021644.junit.xml dev/seed/tests/test_seed.py::test_interrupted_run_resumes_without_duplicates dev/seed/tests/test_seed.py::test_rerun_creates_no_duplicates_and_changes_nothing dev/seed/tests/test_seed.py::test_determinism_two_stacks_same_ids dev/seed/tests/test_seed_geo.py::test_commerce_phase_resumes_after_a_kill_without_duplicates",
       "counts": {
         "collected": 4,
         "failed": 0,
         "passed": 4,
         "skipped": 0
       },
-      "date": "2026-12-18T04:05:20+03:00",
-      "duration_s": 133.1,
+      "date": "2026-12-20T02:16:44+03:00",
+      "duration_s": 159.5,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-2-040520.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-2-040520.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-2-040520.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-2-021644.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-2-021644.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-2-021644.meta"
       ],
       "exit_code": 0,
       "files": 21,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
+      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
       "limitations": "Disposable PostgreSQL + Redis at the TEST profile scale; the default-profile volume is H-SEED-1. These tests establish resume, idempotence and determinism; batch bounds, worker utilisation, phase timing and measured throughput are properties of the volume run (H-SEED-1 evidence), not of a named test.",
-      "paths_sha256": "027a380ad275410fa7599365f614a12cf8091a4126b8138edbec49fe7337c90b",
-      "seal": "ab82355d6b785dfd3e3957143eb6eaabd4f8d6543d777e1b220649baa897189e",
+      "paths_sha256": "da30354af1897c4c588ae5f7a64430f590355fcaa46eacfa2766659f5070814a",
+      "seal": "ba03107ade7e9ef55cbb04ba55f2e3ba73631e3a55028a80f5ab39ea89871b00",
       "source": "run",
       "status": "PASS WITH LIMITATIONS"
     },
     "H-SEED-3": {
-      "changed_paths": 247,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh seed /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-3-040734.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-3-040734.junit.xml dev/seed/tests/test_seed_geo.py::test_geographic_population_through_the_platform dev/seed/tests/test_seed_geo.py::test_location_source_refusals",
+      "changed_paths": 85,
+      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh seed /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-3-021923.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-3-021923.junit.xml dev/seed/tests/test_seed_geo.py::test_geographic_population_through_the_platform dev/seed/tests/test_seed_geo.py::test_location_source_refusals",
       "counts": {
         "collected": 2,
         "failed": 0,
         "passed": 2,
         "skipped": 0
       },
-      "date": "2026-12-18T04:07:34+03:00",
-      "duration_s": 95.2,
+      "date": "2026-12-20T02:19:23+03:00",
+      "duration_s": 132.3,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-3-040734.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-3-040734.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-3-040734.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-3-021923.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-3-021923.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-3-021923.meta"
       ],
       "exit_code": 0,
       "files": 20,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
+      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
       "limitations": "Disposable PostgreSQL + Redis at the TEST profile scale; the default-profile volume is H-SEED-1. Footprints are genuine M4 candidate footprints read from the M6 tiles (a partial leaf scan in the test); candidate geometry, not admitted identities.",
-      "paths_sha256": "aab2b2f86f98df6d1c195f2f27127357976159a558b8f57d56d01d8d15b89254",
-      "seal": "c31ce34f9a5983d138995082a9d4286d7f3a80ae1ac1b4a8975c2dae92f0162c",
+      "paths_sha256": "a7f8d3db7527499fc75afc12648edf0b16480b98f29bf724d756eef98d2426c0",
+      "seal": "9cf3fc076c7986a5ac86beae0c734e9bf244ff09c98d96b8fea8435e0e7fdbd3",
       "source": "run",
       "status": "PASS WITH LIMITATIONS"
     },
@@ -368,51 +368,51 @@
       "status": "PASS WITH LIMITATIONS"
     },
     "H-SEED-5": {
-      "changed_paths": 247,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh seed /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-5-040909.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-5-040909.junit.xml dev/seed/tests/test_seed.py::test_orders_and_the_financial_gate dev/seed/tests/test_seed_geo.py::test_geographic_population_through_the_platform dev/seed/tests/test_seed_geo.py::test_development_tables_refuse_runtime_writers_production_databases_and_rewrites",
+      "changed_paths": 85,
+      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh seed /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-5-022136.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-5-022136.junit.xml dev/seed/tests/test_seed.py::test_orders_and_the_financial_gate dev/seed/tests/test_seed_geo.py::test_geographic_population_through_the_platform dev/seed/tests/test_seed_geo.py::test_development_tables_refuse_runtime_writers_production_databases_and_rewrites",
       "counts": {
         "collected": 3,
         "failed": 0,
         "passed": 3,
         "skipped": 0
       },
-      "date": "2026-12-18T04:09:09+03:00",
-      "duration_s": 141.9,
+      "date": "2026-12-20T02:21:36+03:00",
+      "duration_s": 187.4,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-5-040909.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-5-040909.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-5-040909.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-5-022136.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-5-022136.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-5-022136.meta"
       ],
       "exit_code": 0,
       "files": 22,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
+      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
       "limitations": "Disposable PostgreSQL + Redis at the TEST profile scale; the default-profile volume is H-SEED-1.",
-      "paths_sha256": "857de7029cfd0f683c84a1ed35e7dc2a708271068c828d98259f769c0b08c3a0",
-      "seal": "d354bcf5fceb209cd8f111fa94b3467c285dc24d52b61f8552e9fd000689b9a9",
+      "paths_sha256": "6a6481ce1d84f5cf4a9f55a298958057058a4fdd4b6cf585fcb74eafbe6399ef",
+      "seal": "cd8361c83733578c3cb923ac089157cc4ec533322573b86e7bb0c53070652961",
       "source": "run",
       "status": "PASS WITH LIMITATIONS"
     },
     "H-SEED-6": {
-      "changed_paths": 247,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh seed /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-6-041131.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-6-041131.junit.xml dev/seed/tests/test_seed.py::test_production_is_refused_before_anything dev/seed/tests/test_seed.py::test_remote_or_unexpected_hosts_are_refused_before_any_write dev/seed/tests/test_seed.py::test_apply_refuses_without_opt_in_marker_or_with_a_privileged_login dev/seed/tests/test_seed.py::test_network_guard_refuses_non_loopback dev/seed/tests/test_seed.py::test_dry_run_writes_nothing",
+      "changed_paths": 85,
+      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh seed /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-6-022443.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-6-022443.junit.xml dev/seed/tests/test_seed.py::test_production_is_refused_before_anything dev/seed/tests/test_seed.py::test_remote_or_unexpected_hosts_are_refused_before_any_write dev/seed/tests/test_seed.py::test_apply_refuses_without_opt_in_marker_or_with_a_privileged_login dev/seed/tests/test_seed.py::test_network_guard_refuses_non_loopback dev/seed/tests/test_seed.py::test_dry_run_writes_nothing",
       "counts": {
         "collected": 10,
         "failed": 0,
         "passed": 10,
         "skipped": 0
       },
-      "date": "2026-12-18T04:11:31+03:00",
-      "duration_s": 40.6,
+      "date": "2026-12-20T02:24:43+03:00",
+      "duration_s": 42.3,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-6-041131.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-6-041131.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/H-SEED-6-041131.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-6-022443.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-6-022443.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M11/H-SEED-6-022443.meta"
       ],
       "exit_code": 0,
       "files": 20,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
-      "paths_sha256": "5f0140e5d2f93bedfc0d8e8eefd8c2935a2372eaf879a9cd847c81386dc78cf5",
-      "seal": "2a21a3b9dd83f6c0d9edca168f939eda6a1b094d0046b01cddc5280b9396d5f4",
+      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
+      "paths_sha256": "6ec572025f9138dc1a78006379b3ed4f61a9ba48bd8be2d7d49e81648c0b0dae",
+      "seal": "ec1f2515db6096b496c3df4e8487b6bbe1c3c5f3c6554592915ec350a0e245af",
       "source": "run",
       "status": "PASS"
     },

@@ -989,3 +989,67 @@ engineering threshold is not Owner acceptance.
 | Manager financial authority, commission, eTIMS | Project Owner | default deny; `not_assessed`; disabled; "NOT A TAX INVOICE" |
 
 M13 was not started (out of scope for this assignment). Owner acceptance is not recorded by engineering.
+
+## 17. M12 re-verification after H13-SF, and the storefront / seller-workspace acceptance (2026-12-19 / 20; candidate `work/m13-redesign-01` on `58d874f`) — engineering record, not Owner acceptance
+
+Tree: `58d874faf61cf28bef9cdb0936b7240803fc8dcc` + the candidate's uncommitted paths (isolated worktree; main checkout
+untouched). No standing database written. **Status lives in [`milestones/STATUS.md`](milestones/STATUS.md)**
+([#M12](milestones/STATUS.md#M12), [#M13](milestones/STATUS.md#M13)). Evidence roots:
+`~/.local/share/pe-evidence/2026-12-20-audit/M12/` (the tool's runs, `gate-M12-final.txt`) and
+`~/.local/share/pe-evidence/2026-12-19-m13-redesign-01/` (`A-*` storefront acceptance, `C-H13-*` hardening). All
+development-pathway evidence: engineering criteria only.
+
+### 17.1 Why M12 was re-run
+
+H13-SF (critical, source 07 §3) replaced the shop floor's database authority: forward Weespas revision `a5b6c7d8e9f0`
+makes `sf_member()` read only the transaction's verified assertion (`sfa` per-shop rights + account epoch), retires
+`sf_member_grants` (owner-only; runtime roles hold no write, the session authority no read), and adds the
+`sf_keep_columns` triggers (ownership columns immutable through a permitted UPDATE). Every AC-C12 criterion became
+STALE and was executed again by the tool.
+
+### 17.2 Gate
+
+Commands: `dev/audit/pe-audit sync M12`; `dev/audit/pe-audit status M12`; `dev/audit/pe-audit run M12 --only-stale`;
+`dev/audit/pe-audit run M12 --criterion AC-C12-4`; `dev/audit/pe-audit gate M12`; `dev/audit/pe-audit render`;
+`dev/audit/pe-audit sync M12` → CLEAN.
+
+> GATE M12 — Building Condition and Property Intelligence
+> DECISION: PROCEED — 23/23 blocking engineering criteria pass on the current tree
+> Depends on (shown, not enforced): M5 HARDEN (0/21), M7 HARDEN (0/24)
+
+| Criterion | Recorded by the tool (this round) |
+|---|---|
+| AC-C12-1 | PASS — backend 5/5; browser 1/1 |
+| AC-C12-2 | PASS — 6/6 |
+| AC-C12-3 | PASS — 9/9 |
+| AC-C12-4 | PASS on the second run — backend 1/1, component 34/34, browser 1/1. **The first run's browser check FAILED** (the journey's block step: the member console did not show the blocked state within 10 s; the server refused the member's message with 403 `blocked` as required) |
+| AC-C12-5 | PASS — 6/6 (EICAR-only engine) |
+| AC-C12-6 | PASS WITH LIMITATIONS — backend 7/7; browser 1/1 (one host, synthetic tone, no TURN) |
+| AC-C12-7 | PASS — 8/8 |
+
+**Browser-check history (stated, not smoothed).** The shop-floor journey (`weespas-frontend/e2e/shop-floor.e2e.cjs`)
+passed 4 of 5 runs on the final shop-floor code (workstream run `C-H13-SF/shop-floor-e2e-1`, AC-C12-1, AC-C12-6, the
+AC-C12-4 rerun; failed once, AC-C12-4 first run). The cause of the one failure is not established: the server logs of
+that run were not retained. Every time-out and threshold is unchanged.
+
+### 17.3 Existing tests edited (each stated; none removed, skipped or loosened)
+
+- Head pins `f4a5b6c7d8e9 → a5b6c7d8e9f0` and revision counts 22 → 23 (Weespas migration tests); memos test separates
+  its own revision from the tree head.
+- Shop-floor PostgreSQL suite: the grant-row helper replaced by assertion-carried rights; new tests for forged /
+  malformed / stale-epoch / worker-signed / replayed / stolen / expired assertions, grant rows opening nothing,
+  immutable columns, and the catalogue check naming the released authority body and a missing keeper.
+- Pre-existing failures reproduced on `58d874f` AND `dc6d55b` (`A-postgres-compare/`), corrected as declaration
+  drift: backup-credential RLS / policy pin (shop-floor tables), previous-release seed through the current `User`
+  model, old-install fixtures blocked by the shop floor's dependency on `weespas_doc_user()`, restore-drill guard
+  count (10 → 16: erasure trigger + five column keepers declared as role-model guards), upgrade test comparing rows on
+  the previous release's columns (and asserting the two new `users` columns and their fail-closed values), governance
+  migration table / column pins (owner decisions, development tables, `request_fingerprint`, `hero_media` — taken from
+  the declared additive DDL), media-reference column inventory, and a package-walk test that assumed the checkout is
+  named `PE`.
+
+### 17.4 What stays gated, and for whom (from the gate output; safe defaults in force)
+
+Unchanged from §16.5: AC-C12-8 (DPIA — Project Owner, counsel), OD-35, OD-36, OD-37, OD-24, OD-25 (Project Owner),
+M12-EXT-ADR-0004 (Project Owner), M12-EXT-REALTIME (external infrastructure), M12-RD-M5-IDENTITY and M12-RD-M7-INSAR
+(real-data evidence). Owner acceptance is not recorded by engineering.

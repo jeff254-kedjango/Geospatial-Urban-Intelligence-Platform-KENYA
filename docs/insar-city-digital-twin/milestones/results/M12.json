@@ -1,21 +1,21 @@
 {
   "criteria": {
     "AC-C12-1": {
-      "changed_paths": 245,
+      "changed_paths": 77,
       "checks": [
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-backend.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-backend.junit.xml tests/test_prompt_expiry.py",
+          "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-backend.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-backend.junit.xml tests/test_prompt_expiry.py",
           "counts": {
             "collected": 5,
             "failed": 0,
             "passed": 5,
             "skipped": 0
           },
-          "duration_s": 43.2,
+          "duration_s": 30.5,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-backend.log",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-backend.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-backend.meta"
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-backend.log",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-backend.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-backend.meta"
           ],
           "evidence_class": "backend test (disposable database / services; fixtures)",
           "exit_code": 0,
@@ -24,18 +24,18 @@
           "type": "pytest"
         },
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-browser.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-browser.playwright.json pr shop-floor.e2e.cjs",
+          "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-browser.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-browser.playwright.json pr shop-floor.e2e.cjs",
           "counts": {
             "collected": 1,
             "failed": 0,
             "passed": 1,
             "skipped": 0
           },
-          "duration_s": 417.7,
+          "duration_s": 301.0,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-browser.log",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-browser.playwright.json",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-browser.meta"
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-browser.log",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-browser.meta"
           ],
           "evidence_class": "BROWSER — real browser against real services on a disposable stack",
           "exit_code": 0,
@@ -50,88 +50,88 @@
         "passed": 6,
         "skipped": 0
       },
-      "date": "2026-12-17T19:50:50+03:00",
-      "duration_s": 460.9,
+      "date": "2026-12-20T00:07:34+03:00",
+      "duration_s": 331.5,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-backend.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-backend.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-backend.meta",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-browser.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-browser.playwright.json",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-1-195050-browser.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-backend.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-backend.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-backend.meta",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-browser.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-1-000734-browser.meta"
       ],
       "exit_code": 0,
       "files": 32,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
-      "paths_sha256": "03d91a7a2836d5860f430287f5f8d3ada006ce658058e40b1ca0aeee7dd2db62",
-      "seal": "a200474f68d8d8033207562c17d22f37230d8ca0d7a7beab3477e441e64f5db2",
+      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
+      "paths_sha256": "a2bc7cbb51a6392113fed1acc8bfaf0ff896eddee60d07253731e8122e73fe4b",
+      "seal": "2097576a3b14e351e481d78744cbf04f33173fa562dfd426dbc32996d864ae26",
       "source": "run",
       "status": "PASS"
     },
     "AC-C12-2": {
-      "changed_paths": 245,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-2-192556.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-2-192556.junit.xml tests/test_shop_floor_isolation.py",
+      "changed_paths": 78,
+      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-2-001757.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-2-001757.junit.xml tests/test_shop_floor_isolation.py",
       "counts": {
         "collected": 6,
         "failed": 0,
         "passed": 6,
         "skipped": 0
       },
-      "date": "2026-12-17T19:25:56+03:00",
-      "duration_s": 28.7,
+      "date": "2026-12-20T00:17:57+03:00",
+      "duration_s": 16.0,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-2-192556.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-2-192556.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-2-192556.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-2-001757.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-2-001757.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-2-001757.meta"
       ],
       "exit_code": 0,
       "files": 16,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
-      "paths_sha256": "caf9fa9046434f55bff58adbb2d4c88564cef31b592bd7d9d68f516cf36a964e",
-      "seal": "26fd40187374bc5a529d25256c4eb0e5a16ef76af1babedb4504653c704255a9",
+      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
+      "paths_sha256": "03356ccf05909a6e11c30a98c2fb15d0fb854e3a45604f547c877a2f2cb22bb7",
+      "seal": "7387a2423cbcaf6ef5c742fd1b80fb68dff100d6c17ef0714a634973807561fa",
       "source": "run",
       "status": "PASS"
     },
     "AC-C12-3": {
-      "changed_paths": 245,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-3-192625.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-3-192625.junit.xml tests/test_customer_controls.py tests/test_shop_floor_chat.py::test_a_shop_cannot_reopen_an_ended_conversation_but_the_customer_can tests/test_shop_floor_chat.py::test_moderation_queue_is_for_weespas_staff_only",
+      "changed_paths": 78,
+      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-3-001814.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-3-001814.junit.xml tests/test_customer_controls.py tests/test_shop_floor_chat.py::test_a_shop_cannot_reopen_an_ended_conversation_but_the_customer_can tests/test_shop_floor_chat.py::test_moderation_queue_is_for_weespas_staff_only",
       "counts": {
         "collected": 9,
         "failed": 0,
         "passed": 9,
         "skipped": 0
       },
-      "date": "2026-12-17T19:26:25+03:00",
-      "duration_s": 27.0,
+      "date": "2026-12-20T00:18:14+03:00",
+      "duration_s": 11.2,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-3-192625.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-3-192625.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-3-192625.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-3-001814.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-3-001814.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-3-001814.meta"
       ],
       "exit_code": 0,
       "files": 17,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
-      "paths_sha256": "dc8e374891222082c1f6a748c7e898756e0dc8d8b0cf11f57a298c4e6f745464",
-      "seal": "77bd5400cd8010910c2015e0b4878d418c942090ffa88af81d8728764db63eb2",
+      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
+      "paths_sha256": "aaa3c80d870b71d1179b365a5190c4ef5465732e3a9be4381fff557c126cb92c",
+      "seal": "3ec1bd4948e8292dd9dc36bb48f25a5f20b2a8314cb4c159100888ea0cb79906",
       "source": "run",
       "status": "PASS"
     },
     "AC-C12-4": {
-      "changed_paths": 245,
+      "changed_paths": 79,
       "checks": [
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-backend.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-backend.junit.xml tests/test_shop_floor_chat.py::test_location_needs_consent_for_every_message",
+          "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-backend.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-backend.junit.xml tests/test_shop_floor_chat.py::test_location_needs_consent_for_every_message",
           "counts": {
             "collected": 1,
             "failed": 0,
             "passed": 1,
             "skipped": 0
           },
-          "duration_s": 13.0,
+          "duration_s": 9.7,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-backend.log",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-backend.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-backend.meta"
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-backend.log",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-backend.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-backend.meta"
           ],
           "evidence_class": "backend test (disposable database / services; fixtures)",
           "exit_code": 0,
@@ -140,18 +140,18 @@
           "type": "pytest"
         },
         {
-          "command": "npx --no-install vitest run src/components/shopfloor/ShopFloorChatWindow.test.tsx src/components/shopfloor/ShopFloorThread.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-component.junit.xml",
+          "command": "npx --no-install vitest run src/components/shopfloor/ShopFloorChatWindow.test.tsx src/components/shopfloor/ShopFloorThread.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-component.junit.xml",
           "counts": {
             "collected": 34,
             "failed": 0,
             "passed": 34,
             "skipped": 0
           },
-          "duration_s": 9.5,
+          "duration_s": 7.3,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-component.log",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-component.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-component.meta"
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-component.log",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-component.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-component.meta"
           ],
           "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
           "exit_code": 0,
@@ -160,18 +160,18 @@
           "type": "vitest"
         },
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-browser.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-browser.playwright.json pr shop-floor.e2e.cjs",
+          "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-browser.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-browser.playwright.json pr shop-floor.e2e.cjs",
           "counts": {
             "collected": 1,
             "failed": 0,
             "passed": 1,
             "skipped": 0
           },
-          "duration_s": 355.0,
+          "duration_s": 327.1,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-browser.log",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-browser.playwright.json",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-browser.meta"
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-browser.log",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-browser.meta"
           ],
           "evidence_class": "BROWSER — real browser against real services on a disposable stack",
           "exit_code": 0,
@@ -186,67 +186,67 @@
         "passed": 36,
         "skipped": 0
       },
-      "date": "2026-12-17T20:57:25+03:00",
-      "duration_s": 377.5,
+      "date": "2026-12-20T00:49:47+03:00",
+      "duration_s": 344.1,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-backend.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-backend.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-backend.meta",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-component.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-component.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-component.meta",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-browser.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-browser.playwright.json",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-4-205725-browser.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-backend.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-backend.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-backend.meta",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-component.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-component.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-component.meta",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-browser.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-4-004947-browser.meta"
       ],
       "exit_code": 0,
       "files": 32,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
-      "paths_sha256": "aeeca9c758001e7b3967c7036e9144213e37fe10aed4a85c78f9625efdce8f70",
-      "seal": "1af14eb8d891e6fcc06384c2b74e98fab53ca647d23499e78c67595e2ba971ea",
+      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
+      "paths_sha256": "7854e203719aaa5585b799e6875284989acc4369f8b5fb382d840b7cc7cbcb04",
+      "seal": "3e055827a54389d43b244bf5a12f9c8f26dcd0881789077caa697dee5ed85c27",
       "source": "run",
       "status": "PASS"
     },
     "AC-C12-5": {
-      "changed_paths": 245,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-5-193157.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-5-193157.junit.xml tests/test_attachment_scanning.py",
+      "changed_paths": 79,
+      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-5-003516.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-5-003516.junit.xml tests/test_attachment_scanning.py",
       "counts": {
         "collected": 6,
         "failed": 0,
         "passed": 6,
         "skipped": 0
       },
-      "date": "2026-12-17T19:31:57+03:00",
-      "duration_s": 21.4,
+      "date": "2026-12-20T00:35:16+03:00",
+      "duration_s": 14.3,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-5-193157.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-5-193157.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-5-193157.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-5-003516.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-5-003516.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-5-003516.meta"
       ],
       "exit_code": 0,
       "files": 16,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
-      "paths_sha256": "fa203cb27cdf90cb8b76945bd3c59e7c2814bbe1e5dab5113dc2845fa719ac3d",
-      "seal": "a7ca71d0ff4f52aa2117284478926831bb9475822e49f8a04a6c087dd69c8a7b",
+      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
+      "paths_sha256": "6f64a70bd2ba07a35099329e613fd416bd255c3b8d67509b603c20e8a96628ce",
+      "seal": "effe725250c6ebe17b96544d8be27957d2fa36c1fe21f98cc9a72662a683a145",
       "source": "run",
       "status": "PASS"
     },
     "AC-C12-6": {
-      "changed_paths": 245,
+      "changed_paths": 79,
       "checks": [
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-backend.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-backend.junit.xml tests/test_shop_floor_calls.py tests/test_attachment_scanning.py::test_ac_c12_6_a_voice_note_needs_microphone_consent_and_is_playable_later_by_the_recipient_only",
+          "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-backend.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-backend.junit.xml tests/test_shop_floor_calls.py tests/test_attachment_scanning.py::test_ac_c12_6_a_voice_note_needs_microphone_consent_and_is_playable_later_by_the_recipient_only",
           "counts": {
             "collected": 7,
             "failed": 0,
             "passed": 7,
             "skipped": 0
           },
-          "duration_s": 52.4,
+          "duration_s": 23.0,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-backend.log",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-backend.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-backend.meta"
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-backend.log",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-backend.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-backend.meta"
           ],
           "evidence_class": "backend test (disposable database / services; fixtures)",
           "exit_code": 0,
@@ -256,18 +256,18 @@
           "type": "pytest"
         },
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-browser.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-browser.playwright.json pr shop-floor.e2e.cjs",
+          "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-browser.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-browser.playwright.json pr shop-floor.e2e.cjs",
           "counts": {
             "collected": 1,
             "failed": 0,
             "passed": 1,
             "skipped": 0
           },
-          "duration_s": 385.5,
+          "duration_s": 303.4,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-browser.log",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-browser.playwright.json",
-            "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-browser.meta"
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-browser.log",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-browser.meta"
           ],
           "evidence_class": "BROWSER — real browser against real services on a disposable stack",
           "exit_code": 0,
@@ -283,46 +283,46 @@
         "passed": 8,
         "skipped": 0
       },
-      "date": "2026-12-17T20:05:13+03:00",
-      "duration_s": 437.9,
+      "date": "2026-12-20T00:35:30+03:00",
+      "duration_s": 326.4,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-backend.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-backend.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-backend.meta",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-browser.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-browser.playwright.json",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-6-200513-browser.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-backend.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-backend.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-backend.meta",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-browser.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-6-003530-browser.meta"
       ],
       "exit_code": 0,
       "files": 33,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
+      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
       "limitations": "[backend] PASS WITH LIMITATIONS: Development pathway: fake media devices and a fake / loopback TURN boundary; no production realtime, TURN or scanner infrastructure exists (M12-EXT-REALTIME).; [browser] PASS WITH LIMITATIONS: Development pathway: fake media devices and a fake / loopback TURN boundary; no production realtime, TURN or scanner infrastructure exists (M12-EXT-REALTIME).",
-      "paths_sha256": "1598610d0f6af0236c6e56985a72d4d5569f8953eacae70796890bc5149a7fbe",
-      "seal": "c8c81ce52d737b43ec7c7b3dbbb2308d566d50b77699a427b392ae5ca25f3197",
+      "paths_sha256": "d4133bda41682376fb5f28647689579f195dc76b8aa3d2cb71ae23d6c2c16f3d",
+      "seal": "d7a888b18d4a6b60ada7b263ba863872037b17ca0e76d29eb2829065535a7a41",
       "source": "run",
       "status": "PASS WITH LIMITATIONS"
     },
     "AC-C12-7": {
-      "changed_paths": 240,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-7-140656.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-7-140656.junit.xml tests/test_rate_limits.py",
+      "changed_paths": 79,
+      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-7-004449.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-7-004449.junit.xml tests/test_rate_limits.py",
       "counts": {
         "collected": 8,
         "failed": 0,
         "passed": 8,
         "skipped": 0
       },
-      "date": "2026-12-17T14:06:56+03:00",
-      "duration_s": 45.1,
+      "date": "2026-12-20T00:44:49+03:00",
+      "duration_s": 28.7,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-7-140656.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-7-140656.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M12/AC-C12-7-140656.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-7-004449.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-7-004449.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M12/AC-C12-7-004449.meta"
       ],
       "exit_code": 0,
       "files": 16,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
-      "paths_sha256": "f459a51fcb396dc1d564b7f09104e43b1a35b47bedf3d16d6a5ad109de172dc7",
-      "seal": "f8ffa4b3cc2863f98bc304fe3af26994f4f6bf3134558046889b5492485db0d9",
+      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
+      "paths_sha256": "481de5fcdbdf32cb1d67a8e2ec160b0a05f413afe99cf1253293e540240e2458",
+      "seal": "1da28f3d94829984960395e47e810decd0ad1d22a9128e5390d715a59cce2057",
       "source": "run",
       "status": "PASS"
     },

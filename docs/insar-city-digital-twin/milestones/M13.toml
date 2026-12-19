@@ -82,9 +82,28 @@ source = "15 §11 item 10"
 work_package = "WP-C13"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (15 §11 item 10); the check is not designed yet — wire it when the milestone starts"
+paths = ["commerce/schemas/review.py", "commerce/services/reviews.py", "commerce/routers/reviews.py", "weespas-frontend/src/components/trade/Storefront.tsx", "weespas-frontend/src/api/commerce.ts"]
+
+[[criteria.checks]]
+id = "backend"
+type = "pytest"
+profile = "commerce-sqlite"
+targets = ["commerce/tests/test_reviews.py"]
+threshold = "every review response and the aggregate carry verified + basis; only a settled order's buyer can write one; all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "public-fields"
+type = "pytest"
+profile = "commerce-postgres"
+targets = ["commerce/tests/test_public_discovery_fields.py"]
+threshold = "the public review list publishes exactly its declared fields (verified, basis added); all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "screen"
+type = "vitest"
+app = "weespas-frontend"
+targets = ["weespas-frontend/src/components/trade/Storefront.test.tsx"]
+threshold = "every review row is labelled verified or not verified; all pass, 0 skipped (component evidence — the unverified-review path has no producer while OD-38 is open)"
 
 [[criteria]]
 id = "AC-C13-2"
@@ -178,9 +197,12 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["docs/insar-city-digital-twin/m13/gap-register.md"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "doc"
+path = "docs/insar-city-digital-twin/m13/gap-register.md"
+must_contain = ["## 0. Baseline", "is an ancestor", "## 1. Matters A – E of source 07 §1.2", "| A |", "| B |", "| C |", "| D |", "| E |", "## 2. Findings", "## 3. Shop Floor inventory"]
+threshold = "baseline (HEAD, branch, ancestry of 24f9c33, tree) and every matter A – E and finding with evidence, impact, authority dependency, status and criterion"
 
 [[criteria]]
 id = "AC-13H-2"
@@ -191,9 +213,12 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["weespas/shopfloor/**/*.py", "weespas/core/db_context.py", "weespas/migrations/versions/a5b6c7d8e9f0_shop_floor_verified_authority.py", "ops/db/privileges.py", "ops/db/assertions.py", "weespas/scripts/db_migrate.py"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "pytest"
+profile = "weespas-postgres"
+targets = ["weespas/tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_no_runtime_credential_reads_or_writes_a_shop_floor_row_without_a_verified_principal", "weespas/tests/postgres/test_shop_floor_row_security.py::test_h13_sf_a_grant_row_is_no_authority_and_no_runtime_credential_can_write_one", "weespas/tests/postgres/test_shop_floor_row_security.py::test_the_migration_carries_exactly_the_model_sql_and_is_the_single_head", "weespas/tests/postgres/test_shop_floor_row_security.py::test_an_upgraded_database_equals_a_fresh_one_and_keeps_its_users", "weespas/tests/postgres/test_privilege_separation.py"]
+threshold = "0 runtime / worker writes of shop-floor authority accepted (INSERT / UPDATE / DELETE on sf_member_grants refused or 0 rows); a grant row opens nothing; the forward migration equals a fresh install; all pass, 0 skipped"
 
 [[criteria]]
 id = "AC-13H-3"
@@ -204,9 +229,12 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["weespas/shopfloor/**/*.py", "weespas/core/db_context.py", "weespas/migrations/versions/a5b6c7d8e9f0_shop_floor_verified_authority.py", "ops/db/privileges.py", "ops/db/assertions.py", "weespas/scripts/db_migrate.py"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "pytest"
+profile = "weespas-postgres"
+targets = ["weespas/tests/postgres/test_shop_floor_row_security.py::test_h13_sf_the_right_is_bound_to_the_account_epoch_and_to_a_well_formed_assertion", "weespas/tests/postgres/test_shop_floor_row_security.py::test_h13_sf_an_assertion_with_rights_is_useless_outside_the_transaction_it_was_proven_for", "weespas/tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_a_member_sees_their_shop_by_verified_right_and_never_another_shop", "weespas/tests/postgres/test_document_principal_authenticity.py"]
+threshold = "forged, malformed, wrong-epoch, worker-signed, expired, replayed, other-transaction and other-presenter assertions and typed settings open 0 rows; the genuine assertion opens exactly its shop and rights; all pass, 0 skipped"
 
 [[criteria]]
 id = "AC-13H-4"
@@ -230,9 +258,12 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["weespas/shopfloor/**/*.py", "weespas/core/db_context.py", "weespas/migrations/versions/a5b6c7d8e9f0_shop_floor_verified_authority.py", "ops/db/privileges.py", "ops/db/assertions.py", "weespas/scripts/db_migrate.py"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "pytest"
+profile = "weespas-postgres"
+targets = ["weespas/tests/postgres/test_shop_floor_row_security.py::test_h13_sf_a_permitted_update_never_changes_who_or_where", "weespas/tests/postgres/test_shop_floor_row_security.py::test_a_fresh_install_has_the_row_security_in_force_and_starts", "weespas/tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_a_customer_sees_only_their_own_rows"]
+threshold = "0 identity / ownership column changes through a permitted UPDATE; the catalogue check names disabled RLS, a missing or unexpected policy, the released authority body and a missing / altered column keeper; all pass, 0 skipped"
 
 [[criteria]]
 id = "AC-13H-6"
@@ -243,9 +274,12 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["weespas/shopfloor/**/*.py", "weespas/core/db_context.py", "weespas/migrations/versions/a5b6c7d8e9f0_shop_floor_verified_authority.py", "ops/db/privileges.py", "ops/db/assertions.py", "weespas/scripts/db_migrate.py"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "pytest"
+profile = "weespas-postgres"
+targets = ["weespas/tests/postgres/test_shop_floor_row_security.py::test_h13_sf_the_right_is_bound_to_the_account_epoch_and_to_a_well_formed_assertion", "weespas/tests/postgres/test_shop_floor_row_security.py::test_the_whole_flow_works_through_the_api_on_the_runtime_role_with_row_security", "weespas/tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_a_member_sees_their_shop_by_verified_right_and_never_another_shop"]
+threshold = "an epoch change or a revoked membership opens 0 rows from the next transaction; 0 cross-shop rows through messages, attachments, calls, prompts; erasure path holds; all pass, 0 skipped"
 
 [[criteria]]
 id = "AC-13H-7"
@@ -256,9 +290,12 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["dev/seed/sales.py", "dev/seed/safety.py", "dev/seed/devdata.py", "dev/seed/tests/sales_guard_probe.py"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "pytest"
+profile = "seed"
+targets = ["dev/seed/tests/test_seed.py::test_the_sales_phase_runs_under_the_network_guard_and_reaches_no_provider", "dev/seed/tests/test_seed.py::test_network_guard_refuses_non_loopback"]
+threshold = "network_guard true in the sales phase; the non-loopback connect and the name lookup refused by the guard and counted; loopback database access works; all pass, 0 skipped"
 
 [[criteria]]
 id = "AC-13H-8"
@@ -269,9 +306,12 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["dev/seed/sales.py", "dev/seed/tests/sales_guard_probe.py"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "pytest"
+profile = "seed"
+targets = ["dev/seed/tests/test_seed.py::test_the_sales_phase_runs_under_the_network_guard_and_reaches_no_provider", "dev/seed/tests/test_seed.py::test_the_sales_source_names_no_provider_and_no_application_service"]
+threshold = "0 provider / application modules imported by the sales process; 0 financial records, receipts, outbox entries or delegations written; all pass, 0 skipped"
 
 [[criteria]]
 id = "AC-13H-9"
@@ -282,9 +322,12 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["dev/seed/commerce.py", "dev/seed/locations.py"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "pytest"
+profile = "seed"
+targets = ["dev/seed/tests/test_seed_geo.py::test_geographic_population_through_the_platform"]
+threshold = "a differing planned point is blocked before any PATCH; the recorded point equals the API-confirmed point; an identical rerun changes nothing; all pass, 0 skipped"
 
 [[criteria]]
 id = "AC-13H-10"
@@ -308,9 +351,12 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["dev/seed/safety.py", "dev/seed/__main__.py", "dev/seed/config.py", "dev/seed/devdata.py"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "pytest"
+profile = "seed"
+targets = ["dev/seed/tests/test_seed.py::test_production_is_refused_before_anything", "dev/seed/tests/test_seed.py::test_remote_or_unexpected_hosts_are_refused_before_any_write", "dev/seed/tests/test_seed.py::test_apply_refuses_without_opt_in_marker_or_with_a_privileged_login", "dev/seed/tests/test_seed.py::test_standing_development_needs_the_flag_and_the_marker_and_production_stays_refused", "dev/seed/tests/test_seed.py::test_the_database_guard_accepts_the_two_development_markers_and_nothing_else"]
+threshold = "a superuser / privileged login, a production setting, a remote or unexpected host and a database without the development marker or the explicit opt-ins are each refused before any write; all pass, 0 skipped"
 
 [[criteria]]
 id = "AC-13H-12"
@@ -321,9 +367,12 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["commerce/scripts/building_references.py", "commerce/services/building_identity.py"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "pytest"
+profile = "commerce-postgres"
+targets = ["commerce/tests/test_tenant_isolation_postgres.py::test_the_reference_cli_refuses_a_credential_that_cannot_see_the_shops", "commerce/tests/test_release_outcome.py"]
+threshold = "the runtime credential is refused with a configuration error; an apply naming no known shop FAILS and is never complete; result arithmetic holds; all pass, 0 skipped"
 
 [[criteria]]
 id = "AC-13H-13"
