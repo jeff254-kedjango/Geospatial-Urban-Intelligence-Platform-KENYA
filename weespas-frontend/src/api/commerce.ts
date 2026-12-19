@@ -795,6 +795,10 @@ export interface ReviewOut {
    *  left only a star. */
   body: string | null;
   created_at: string; // ISO 8601 UTC (SQLAlchemy datetime; JSON-encoded as string over the wire)
+  /** AC-C13-1: whether the review is a verified purchase (the buyer of a settled order). Every review the API
+   *  returns says it; a screen never shows a review without saying which it is. */
+  verified?: boolean;
+  basis?: 'verified_purchase' | null;
 }
 
 /** Aggregate score for a seller. `average` is null when `count` is 0 (unrated, distinct from a
@@ -802,6 +806,8 @@ export interface ReviewOut {
 export interface RatingSummary {
   average: number | null;
   count: number;
+  /** The aggregate counts verified purchases only (AC-C13-1). */
+  basis?: 'verified_purchase';
 }
 
 /** One page of a seller's reviews plus the aggregate. `next_cursor` is null when the page is the

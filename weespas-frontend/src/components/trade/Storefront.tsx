@@ -146,6 +146,11 @@ const ReviewRow: React.FC<{ review: ReviewOut }> = ({ review }) => {
         <span className="st-review__stars" aria-label={`${review.rating} out of 5`}>{stars}</span>
         <span className="st-review__date">{new Date(review.created_at).toLocaleDateString()}</span>
       </div>
+      {/* AC-C13-1: verified and unverified reviews are always told apart (unverified ones are not created today —
+          OD-38 open; a review the API does not mark verified is labelled as such, never shown as verified) */}
+      <span className={`st-review__basis${review.verified ? ' st-review__basis--verified' : ''}`} data-testid="review-basis">
+        {review.verified ? '✓ Verified purchase' : 'Not a verified purchase'}
+      </span>
       {review.body ? <p className="st-review__body">{review.body}</p> : null}
     </li>
   );

@@ -91,7 +91,10 @@ PUBLISHED = {
                                                "author_name", "body", "created_at", "like_count", "liked_by_me"},
     "/api/v1/permissions/catalogue": None,       # reference data about no business (tests/test_permission_engine.py)
     "/api/v1/sellers/{seller_id}/reviews": {"items", "next_cursor", "summary", "average", "count", "id", "seller_id",
-                                            "listing_id", "rating", "body", "created_at"},
+                                            "listing_id", "rating", "body", "created_at",
+                                            # AC-C13-1 (WP-C13): the verification basis of each review and of the
+                                            # aggregate — a fact about the review, not about a person
+                                            "verified", "basis"},
     "/api/v1/sellers/{seller_id}/storefront": STOREFRONT,
     "/api/v1/shops/@{handle}/storefront": STOREFRONT,
     "/api/v1/shops/by-building": {"shops", "truncated"},

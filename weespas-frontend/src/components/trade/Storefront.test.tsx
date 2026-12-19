@@ -85,7 +85,8 @@ function reviewsPage(over: Partial<SellerReviewsPage> = {}): SellerReviewsPage {
     summary: { average: 4.5, count: 12 },
     items: [
       { id: 'r1', order_id: 'o1', seller_id: 'sel1', listing_id: 'l1',
-        reviewer_uuid: 'u1', rating: 5, body: 'Great produce', created_at: '2026-06-28T00:00:00Z' },
+        reviewer_uuid: 'u1', rating: 5, body: 'Great produce', created_at: '2026-06-28T00:00:00Z',
+        verified: true, basis: 'verified_purchase' },
       { id: 'r2', order_id: 'o2', seller_id: 'sel1', listing_id: 'l2',
         reviewer_uuid: 'u2', rating: 4, body: null, created_at: '2026-06-27T00:00:00Z' },
     ],
@@ -449,6 +450,20 @@ describe('Storefront — reviews tab', () => {
     // Second review has no body — rendered as stars-only.
     expect(rows[1].querySelector('.st-review__stars')?.getAttribute('aria-label')).toMatch(/4 out of 5/);
     expect(rows[1].querySelector('.st-review__body')).toBeNull();
+  });
+
+  it('AC-C13-1: every review row says whether it is a verified purchase — never silently', async () => {
+    renderIt();
+    await waitFor(() => expect(screen.getByTestId('storefront-tab-reviews')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('storefront-tab-reviews'));
+    await waitFor(() => expect(screen.getByTestId('storefront-reviews')).toBeInTheDocument());
+    const basis = screen.getAllByTestId('review-basis');
+    expect(basis).toHaveLength(2);
+    expect(basis[0]).toHaveTextContent('Verified purchase');
+    expect(basis[0]).toHaveClass('st-review__basis--verified');
+    // a review the API does not mark verified (the second fixture carries no flag) is labelled as NOT verified
+    expect(basis[1]).toHaveTextContent('Not a verified purchase');
+    expect(basis[1]).not.toHaveClass('st-review__basis--verified');
   });
 
   it('shows the empty state when the seller has no reviews', async () => {

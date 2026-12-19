@@ -82,6 +82,27 @@ def test_buyer_can_review_settled_order(client):
     assert r.status_code == 201, r.text
     rec = r.json()
     assert rec["rating"] == 5 and rec["seller_id"] == seller_id and rec["order_id"] == oid
+    assert rec["verified"] is True and rec["basis"] == "verified_purchase"
+
+
+def test_ac_c13_1_every_review_response_says_it_is_a_verified_purchase(client):
+    """AC-C13-1: verified and unverified reviews are always distinguishable — the review the buyer wrote, every item
+    of the public list and the aggregate each carry the basis; only a settled order produces a review at all (an
+    unsettled one is refused: test_cannot_review_before_settle). Unverified reviews are not created (OD-38 open)."""
+    oid, seller_id, buyer = _settled_order(client, "seller-vf", "buyer-vf", tag="vf")
+    mine = client.post(f"/api/v1/orders/{oid}/review", json={"rating": 4}, headers=buyer).json()
+    assert (mine["verified"], mine["basis"]) == (True, "verified_purchase")
+    page = client.get(f"/api/v1/sellers/{seller_id}/reviews", headers=_auth("anyone-vf")).json()
+    assert page["summary"] == {"average": 4.0, "count": 1, "basis": "verified_purchase"}
+    assert [(i["verified"], i["basis"]) for i in page["items"]] == [(True, "verified_purchase")]
+    # the mapper decides from the record, not from a constant: a review resting on no order would be unverified
+    from types import SimpleNamespace
+    from datetime import datetime, timezone
+    from PE.commerce.schemas.review import to_public_review_out
+    orphan = SimpleNamespace(id="r", seller_id="s", listing_id="l", rating=3, body=None,
+                             created_at=datetime.now(timezone.utc), order_id=None)
+    out = to_public_review_out(orphan)
+    assert (out.verified, out.basis) == (False, None)
 
 
 def test_cannot_review_before_settle(client):
@@ -160,7 +181,7 @@ def test_seller_rating_aggregate_and_list(client):
     # the public list carries no customer information: neither the reviewer's account id nor the order (2026-12-05)
     raw = client.get(f"/api/v1/sellers/{seller_id}/reviews", headers=_auth("someone-else")).text
     for item in page["items"]:
-        assert set(item) == {"id", "seller_id", "listing_id", "rating", "body", "created_at"}
+        assert set(item) == {"id", "seller_id", "listing_id", "rating", "body", "created_at", "verified", "basis"}
     for secret in ("buyer-a1", "buyer-a2", oid1, oid2):
         assert secret not in raw
 
@@ -169,7 +190,7 @@ def test_unrated_seller_is_empty_summary(client):
     # A seller that exists but has no reviews → count 0, average None, empty list (not 404).
     _, seller_id, buyer = _settled_order(client, "seller-ur", "buyer-ur", tag="ur")
     page = client.get(f"/api/v1/sellers/{seller_id}/reviews", headers=buyer).json()
-    assert page["summary"] == {"average": None, "count": 0}
+    assert page["summary"] == {"average": None, "count": 0, "basis": "verified_purchase"}
     assert page["items"] == []
 
 
