@@ -1,7 +1,8 @@
 """(Re)generate Weespas migration e3f4a5b6c7d8 (the shop floor, M12 / WP-C12) from the model modules — a migration
 must not import application code, so the table DDL (weespas/shopfloor/models.py) and the row-security SQL
 (weespas/shopfloor/security.py) are INLINED in it, verbatim. Development helper, valid only while e3f4a5b6c7d8 is
-unreleased; once released, a change needs a NEW revision instead.
+unreleased; once released, a change needs a NEW revision instead. (Released: since 2026-12-19 it renders the frozen
+statements security.ROW_SECURITY_SQL_E3F4A5B6C7D8; the shop-floor authority change is revision a5b6c7d8e9f0.)
 
     PYTHONPATH=<parent of PE> python PE/dev/scripts/sync_weespas_shop_floor_migration.py [--check]
 
@@ -156,7 +157,10 @@ def render() -> str:
     def block(name: str, value) -> str:
         return f"{name} = " + pprint.pformat(value, width=118) + "\n"
     policies = {t: tuple(n for n, _letter in spec) for t, spec in security.POLICY_SPEC.items()}
-    return (HEADER + block("ROW_SECURITY_SQL", tuple(security.ROW_SECURITY_SQL)) + "\n" + block("POLICIES", policies)
+    # e3f4a5b6c7d8 is RELEASED: it is rendered from its frozen statements (security.ROW_SECURITY_SQL_E3F4A5B6C7D8);
+    # later changes are new revisions (a5b6c7d8e9f0: security.VERIFIED_AUTHORITY_SQL), never edits of this file.
+    return (HEADER + block("ROW_SECURITY_SQL", tuple(security.ROW_SECURITY_SQL_E3F4A5B6C7D8)) + "\n"
+            + block("POLICIES", policies)
             + FOOTER.replace("SCHEMA_CODE_PLACEHOLDER\n", schema_code()))
 
 

@@ -4,8 +4,12 @@ The property-document tables are protected by row-level security (models/propert
 M7 security hardening (2026-12-06; mechanism ops/db/assertions.py) their policies read WHO a transaction acts for
 from a DATABASE-VERIFIED assertion, not from custom settings:
 
-  * ``user``          — the signed-in account (``sub``) and the listing ids the server verified as location-unlocked
-                        for it in this request (``unl``: the Redis half of "interested");
+  * ``user``          — the signed-in account (``sub``), the listing ids the server verified as location-unlocked
+                        for it in this request (``unl``: the Redis half of "interested"), its account epoch (``ae``)
+                        and — once Commerce has answered "allowed" for this person, shop and capability in THIS
+                        request — the shop-floor rights that answer opened (``sfa``: {shop id: [right, …]}; H13-SF,
+                        2026-12-19). The shop floor's row security reads its authority ONLY from ``sfa``: no row a
+                        runtime credential can write is a source of authority any more (sf_member_grants retired);
   * ``listing_state`` — the one listing whose withdrawal / reactivation is being recorded (``lst``) and its NEW state
                         (``act``);
   * ``retention``     — the six-month floor-plan rule (no subject).
@@ -40,7 +44,7 @@ from __future__ import annotations
 import logging
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Iterable, Optional
 
 from sqlalchemy import event
@@ -69,6 +73,11 @@ class AssertionUnavailable(RuntimeError):
     """A principal that needs an assertion, and this process has no key to sign one (fail closed)."""
 
 
+# The shop-floor rights a Commerce decision can open in the database (weespas/shopfloor/authority.py CAPABILITIES).
+SHOP_FLOOR_RIGHTS = ("read", "reply", "prompt", "answer")
+SHOP_FLOOR_MAX_SHOPS = 16                  # one request acts for one shop; the bound keeps the assertion small
+
+
 @dataclass(frozen=True)
 class DocumentPrincipal:
     kind: str = ""
@@ -76,6 +85,8 @@ class DocumentPrincipal:
     unlocked: tuple = ()
     listing_id: str = ""
     listing_active: Optional[bool] = None     # listing_state: the listing's NEW state
+    epoch: Optional[int] = None               # user: the account epoch the request was authenticated at
+    shop_floor: tuple = ()                    # user: ((shop_id, (right, …)), …) — opened by Commerce decisions only
 
     @property
     def needs_assertion(self) -> bool:
@@ -95,7 +106,38 @@ def for_user(user, *, unlocked: Iterable[str] = ()) -> DocumentPrincipal:
     the one half of "interested" the database cannot see."""
     if user is None:
         return public()
-    return DocumentPrincipal(KIND_USER, str(user.id), tuple(sorted({str(i) for i in unlocked})))
+    return DocumentPrincipal(KIND_USER, str(user.id), tuple(sorted({str(i) for i in unlocked})),
+                             epoch=int(getattr(user, "auth_epoch", 0) or 0))
+
+
+def with_shop_right(principal: DocumentPrincipal, shop_id: str, right: str) -> DocumentPrincipal:
+    """``principal`` with ``right`` opened in ``shop_id`` — called ONLY after Commerce answered "allowed" for this
+    person, this shop and the capability that maps to ``right`` (shopfloor/authority.py). A user principal only."""
+    if principal.kind != KIND_USER:
+        raise ValueError("shop-floor rights belong to a signed-in user's principal")
+    if right not in SHOP_FLOOR_RIGHTS:
+        raise ValueError(f"unknown shop-floor right {right!r}")
+    rights = dict(principal.shop_floor)
+    have = set(rights.get(str(shop_id), ()))
+    if right in have:
+        return principal
+    rights[str(shop_id)] = tuple(sorted(have | {right}))
+    if len(rights) > SHOP_FLOOR_MAX_SHOPS:
+        raise ValueError("too many shops in one principal")
+    return replace(principal, shop_floor=tuple(sorted(rights.items())))
+
+
+def without_shop_right(principal: DocumentPrincipal, shop_id: str, right: Optional[str] = None) -> DocumentPrincipal:
+    """``principal`` with ``right`` (all rights when None) in ``shop_id`` closed — after Commerce refused."""
+    rights = dict(principal.shop_floor)
+    if str(shop_id) not in rights:
+        return principal
+    left = () if right is None else tuple(r for r in rights[str(shop_id)] if r != right)
+    if left:
+        rights[str(shop_id)] = left
+    else:
+        rights.pop(str(shop_id))
+    return replace(principal, shop_floor=tuple(sorted(rights.items())))
 
 
 def retention() -> DocumentPrincipal:
@@ -127,8 +169,12 @@ def assertion_for(principal: DocumentPrincipal, cache: Optional[dict] = None, co
                                    "(DB_ASSERTION_KEY_PATH)")
     cnf = A.process_presenter().jwk()
     if principal.kind == KIND_USER:
-        token = signer.mint(audience=AUDIENCE, purpose=KIND_USER, subject=principal.user_id,
-                            extra={"unl": list(principal.unlocked)}, cnf=cnf)
+        extra: dict = {"unl": list(principal.unlocked)}
+        if principal.epoch is not None:
+            extra["ae"] = int(principal.epoch)
+        if principal.shop_floor:
+            extra["sfa"] = {shop: list(rights) for shop, rights in principal.shop_floor}
+        token = signer.mint(audience=AUDIENCE, purpose=KIND_USER, subject=principal.user_id, extra=extra, cnf=cnf)
     elif principal.kind == KIND_LISTING_STATE:
         token = signer.mint(audience=AUDIENCE, purpose=KIND_LISTING_STATE,
                             extra={"lst": principal.listing_id, "act": bool(principal.listing_active)}, cnf=cnf)

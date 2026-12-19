@@ -49,7 +49,8 @@ HEAD, PREVIOUS_HEAD = "e8f9a0b1c2d3", "d7e8f9a0b1c2"    # the guard migration un
 # revision's successor up to the head, in order.
 FOLLOWING_REVISIONS = ("f9a0b1c2d3e4", "a0b1c2d3e4f5", "b0c1d2e3f4a5", "c1d2e3f4a5b6", "d2e3f4a5b6c7",
                        "e3f4a5b6c7d8",          # … and the shop floor (M12 / WP-C12)
-                       "f4a5b6c7d8e9")          # … and platform memos
+                       "f4a5b6c7d8e9",          # … and platform memos
+                       "a5b6c7d8e9f0")          # … and the shop floor's verified authority (H13-SF)
 TREE_HEAD = FOLLOWING_REVISIONS[-1]
 MIGRATION = REPO / "weespas/migrations/versions/e8f9a0b1c2d3_append_only_guards_on_existing_databases.py"
 

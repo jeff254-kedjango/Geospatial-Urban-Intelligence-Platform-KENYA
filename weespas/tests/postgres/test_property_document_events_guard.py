@@ -76,7 +76,7 @@ REVISION, PREVIOUS = "b0c1d2e3f4a5", "a0b1c2d3e4f5"
 ROW_SECURITY_REVISION = "c1d2e3f4a5b6"   # row-level security on the documents follows this revision
 VERIFIED_PRINCIPAL_REVISION = "d2e3f4a5b6c7"   # … and the verified document principal (M7 security hardening) follows it
 SHOP_FLOOR_REVISION = "e3f4a5b6c7d8"     # … and the shop floor (M12 / WP-C12) follows it
-HEAD_REVISION = "f4a5b6c7d8e9"           # … and platform memos are the head
+HEAD_REVISION = "a5b6c7d8e9f0"           # … and platform memos are the head
 MIGRATION = REPO / "weespas/migrations/versions/b0c1d2e3f4a5_property_document_events_append_only.py"
 ROLE_KINDS = ("app", "worker", "authority", "backup")
 
@@ -307,7 +307,8 @@ def test_the_migration_carries_exactly_the_fresh_install_sql_and_is_the_single_h
     # d2e3f4a5b6c7 (the verified document principal) follows that.
     assert script.get_heads() == [HEAD_REVISION]
     assert script.get_revision(VERIFIED_PRINCIPAL_REVISION).down_revision == ROW_SECURITY_REVISION
-    assert script.get_revision(HEAD_REVISION).down_revision == SHOP_FLOOR_REVISION
+    assert script.get_revision(HEAD_REVISION).down_revision == "f4a5b6c7d8e9"           # platform memos …
+    assert script.get_revision("f4a5b6c7d8e9").down_revision == SHOP_FLOOR_REVISION     # … follow the shop floor
     assert script.get_revision(SHOP_FLOOR_REVISION).down_revision == VERIFIED_PRINCIPAL_REVISION
     assert script.get_revision(ROW_SECURITY_REVISION).down_revision == REVISION
 
@@ -748,7 +749,17 @@ ROW_SECURITY_FUNCTIONS = ("weespas_doc_retention_due(text, timestamptz, timestam
 
 def _strip_row_security(c, sep) -> None:
     """Undo c1d2e3f4a5b6 (as the superuser, on connection `c`): what a database before it looked like —
-    no row-level security, no document guard, no access log, the authority's SELECT back."""
+    no row-level security, no document guard, no access log, the authority's SELECT back. A database before it had
+    no shop floor either (e3f4a5b6c7d8 and a5b6c7d8e9f0 build on c1d2e3f4a5b6's weespas_doc_user()): that goes first,
+    exactly what e3f4a5b6c7d8 adds (the upgrade under test re-creates it)."""
+    from PE.weespas.shopfloor import models as sf_models
+    for table in reversed(sf_models.TABLES):
+        c.execute(text(f"DROP TABLE IF EXISTS {table} CASCADE"))
+    c.execute(text("DROP TRIGGER IF EXISTS trg_users_sf_erase ON users"))
+    for fn in ("sf_erase_user()", "sf_member(text, text)", "sf_moderator()", "sf_keep_columns()"):
+        c.execute(text(f"DROP FUNCTION IF EXISTS {fn}"))
+    c.execute(text("ALTER TABLE users DROP COLUMN IF EXISTS shop_presence_visibility, "
+                   "DROP COLUMN IF EXISTS share_phone_with_shops"))
     for table, names in ROW_SECURITY_POLICIES.items():
         for name in names:
             c.execute(text(f"DROP POLICY IF EXISTS {name} ON {table}"))

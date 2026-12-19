@@ -286,6 +286,11 @@ def main(argv=None) -> int:
             if role and rev is not None:            # the document row security (c1d2e3f4a5b6)
                 findings += P.row_security_findings(conn, P.WEESPAS_ROW_SECURITY, schema=model.schema,
                                                     owner=model.owner)
+                # … and the shop floor's (e3f4a5b6c7d8 + a5b6c7d8e9f0): a missing / disabled / unforced row security, a
+                # missing policy or an unexpected permissive one is a finding here too, not only at production start-up
+                if conn.execute(text("SELECT to_regclass('sf_conversations') IS NOT NULL")).scalar():
+                    from PE.weespas.shopfloor import security as shop_floor_security
+                    findings += shop_floor_security.findings(conn, owner=model.owner)
     except P.TargetMismatch as exc:
         print(f"error: {a.command} refused: {exc}", file=sys.stderr)
         return 2

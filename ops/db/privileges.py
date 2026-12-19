@@ -221,7 +221,12 @@ WEESPAS = RoleModel(
     append_only=("notification_audit", "payment_ledger", "property_document_events", "property_document_access_log"),
     # c1d2e3f4a5b6: the property documents are under row-level security (WEESPAS_ROW_SECURITY below); the
     # session authority has no purpose there, so it holds no SELECT on them at all.
-    restricted_read=("property_documents", "property_document_events", "property_document_access_log"),
+    restricted_read=("property_documents", "property_document_events", "property_document_access_log",
+                     # a5b6c7d8e9f0 (H13-SF): retired shop-floor grant rows — no reader has a purpose there
+                     "sf_member_grants"),
+    # a5b6c7d8e9f0 (H13-SF): no runtime credential writes shop-floor authority. The member's authority is the verified
+    # assertion of the transaction (weespas/shopfloor/security.py); the table's policies admit the owner only.
+    migration_only=("sf_member_grants",),
     guards=(
         Guard("notification_audit", "trg_notification_audit_no_update", "notification_audit_append_only",
               APPEND_ONLY_TGTYPE),
@@ -250,6 +255,15 @@ WEESPAS = RoleModel(
               "property_document_events_listing_state_check", 1 | 4),
         Guard("auth_sessions", "pe_auth_sessions_guard", "pe_auth_sessions_guard", ROW_BEFORE_UPDATE_TGTYPE),
         Guard("users", "pe_users_auth_epoch_guard", "pe_users_auth_epoch_guard", ROW_BEFORE_UPDATE_TGTYPE),
+        # e3f4a5b6c7d8 (M12 / WP-C12): account erasure reaches the shop floor through the deletion of the users row —
+        # the one SECURITY DEFINER function of the shop floor (owner-run, EXECUTE revoked; weespas/shopfloor/erasure.py).
+        # Declared here (2026-12-19) so the audit, the backup checks and the restore drill verify it instead of
+        # counting it as an unexplained extra trigger.
+        Guard("users", "trg_users_sf_erase", "sf_erase_user", 1 | 2 | 8),
+        # a5b6c7d8e9f0 (H13-SF, AC-13H-5): identity / ownership columns of the shop-floor rows are immutable through a
+        # permitted UPDATE (weespas/shopfloor/security.py KEEP_COLUMNS). ROW | BEFORE | UPDATE.
+        *(Guard(t, f"trg_{t}_keep_columns", "sf_keep_columns", 1 | 2 | 16)
+          for t in ("sf_conversations", "sf_prompts", "sf_attachments", "sf_calls", "sf_reports")),
     ),
 )
 

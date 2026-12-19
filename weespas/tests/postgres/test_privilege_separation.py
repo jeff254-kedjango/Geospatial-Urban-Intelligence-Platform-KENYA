@@ -132,9 +132,15 @@ def _seed(sep: Sep) -> dict:
     with sessionmaker(bind=eng)() as db:
         db.execute(text(f"SET ROLE {sep.model.owner}"))
         uid = f"user-{tag}"
-        db.add(User(id=uid, name="Seeded Owner", email=f"{tag}@example.com", phone="+254700000123",
-                    hashed_password=hash_password(password), phone_verified_at=datetime.now(timezone.utc),
-                    auth_epoch=1, is_active=True))
+        # The database may be an EARLIER release's schema (test_backup_credential seeds the previous release before
+        # upgrading it): write the user through the columns that schema has, with the model's own defaults for them.
+        from sqlalchemy import MetaData, Table
+        present = {r[0] for r in db.execute(text("SELECT column_name FROM information_schema.columns "
+                                                 "WHERE table_schema = current_schema() AND table_name = 'users'"))}
+        users = Table("users", MetaData(), *(c._copy() for c in User.__table__.columns if c.name in present))
+        db.execute(users.insert().values(id=uid, name="Seeded Owner", email=f"{tag}@example.com", phone="+254700000123",
+                                         hashed_password=hash_password(password),
+                                         phone_verified_at=datetime.now(timezone.utc), auth_epoch=1, is_active=True))
         db.flush()
         live, revoked = AuthSession(user_id=uid), AuthSession(user_id=uid, revoked_at=datetime.now(timezone.utc))
         db.add_all([live, revoked])
@@ -190,7 +196,7 @@ def test_an_installed_database_complies_with_the_model(separated):
         assert len(owners) >= 30 and set(owners.values()) == {separated.model.owner}
         assert c.execute(text("SELECT rolcanlogin FROM pg_roles WHERE rolname = :r"),
                          {"r": separated.model.owner}).scalar() is False
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "f4a5b6c7d8e9"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "a5b6c7d8e9f0"
         fn_owners = {r[0] for r in c.execute(text("""SELECT pg_get_userbyid(p.proowner) FROM pg_trigger t
                      JOIN pg_proc p ON p.oid = t.tgfoid JOIN pg_class k ON k.oid = t.tgrelid
                      WHERE NOT t.tgisinternal AND k.relnamespace = 'public'::regnamespace"""))}
@@ -488,9 +494,9 @@ def test_production_start_up_refuses_an_unmigrated_or_unguarded_database(fresh_s
     with eng.begin() as c:
         c.execute(text("UPDATE alembic_version SET version_num = 'd7e8f9a0b1c2'"))
     r = _boot(sep)
-    assert r.returncode == 3 and "requires f4a5b6c7d8e9" in r.stdout, r.stdout[-2000:]
+    assert r.returncode == 3 and "requires a5b6c7d8e9f0" in r.stdout, r.stdout[-2000:]
     with eng.begin() as c:
-        c.execute(text("UPDATE alembic_version SET version_num = 'f4a5b6c7d8e9'"))
+        c.execute(text("UPDATE alembic_version SET version_num = 'a5b6c7d8e9f0'"))
         c.execute(text("ALTER TABLE payment_ledger DISABLE TRIGGER trg_payment_ledger_no_update"))
     r = _boot(sep)
     assert r.returncode == 3 and "trg_payment_ledger_no_update on payment_ledger is DISABLED" in r.stdout

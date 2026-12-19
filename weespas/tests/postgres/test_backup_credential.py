@@ -612,11 +612,20 @@ def _privileges(url: str, roles: list[str]) -> dict:
     return {"attrs": attrs, "closure": closure, "acl": acl, "guards": guards}
 
 
-def _data(url: str) -> dict:
+def _data(url: str, like: dict | None = None) -> dict:
+    """Every row of the seeded tables. With ``like`` (an earlier result): only the columns that result had, so a
+    later additive column (e3f4a5b6c7d8 adds two to ``users``) does not hide whether the previous rows survived."""
     eng = create_engine(url)
     with eng.connect() as c:
-        out = {t: c.execute(text(f"SELECT * FROM {t} ORDER BY 1")).all()
-               for t in ("users", "auth_sessions", "payment_intent", "payment_ledger", "notification_audit")}
+        out = {}
+        for t in ("users", "auth_sessions", "payment_intent", "payment_ledger", "notification_audit"):
+            res = c.execute(text(f"SELECT * FROM {t} ORDER BY 1"))
+            cols = list(res.keys())
+            rows = res.all()
+            if like is not None:
+                keep = [cols.index(k) for k in like[t]["columns"]]
+                cols, rows = [cols[i] for i in keep], [tuple(r[i] for i in keep) for r in rows]
+            out[t] = {"columns": cols, "rows": [tuple(r) for r in rows]}
     eng.dispose()
     return out
 
@@ -655,9 +664,12 @@ def test_an_existing_installation_is_upgraded_safely_and_idempotently(tmp_path):
         awaiting_migration = [
             "append-only table property_document_events does not exist",
             "append-only table property_document_access_log does not exist",
+            "migration-only table sf_member_grants does not exist",
             "restricted-read table property_documents does not exist",
             "restricted-read table property_document_events does not exist",
             "restricted-read table property_document_access_log does not exist",
+            # a5b6c7d8e9f0 (H13-SF): the retired shop-floor grant rows (the shop floor arrives with e3f4a5b6c7d8)
+            "restricted-read table sf_member_grants does not exist",
             "guard trg_property_document_events_no_update on property_document_events is MISSING",
             "guard trg_property_document_events_no_truncate on property_document_events is MISSING",
             "guard trg_property_document_access_log_no_update on property_document_access_log is MISSING",
@@ -665,6 +677,10 @@ def test_an_existing_installation_is_upgraded_safely_and_idempotently(tmp_path):
             "guard trg_property_documents_guard on property_documents is MISSING",
             # d2e3f4a5b6c7 (M7): the listing-state guard of the document history
             "guard trg_property_document_events_listing_state on property_document_events is MISSING",
+            # e3f4a5b6c7d8 (M12): the shop floor's account-erasure trigger; a5b6c7d8e9f0 (H13-SF): its column keepers
+            "guard trg_users_sf_erase on users is MISSING",
+            *(f"guard trg_{t}_keep_columns on {t} is MISSING"
+              for t in ("sf_conversations", "sf_prompts", "sf_attachments", "sf_calls", "sf_reports")),
         ]
         runs = []
         for _ in range(2):                                                     # 2 consecutive applications
@@ -710,8 +726,15 @@ def test_an_existing_installation_is_upgraded_safely_and_idempotently(tmp_path):
             "trg_property_document_access_log_no_update", "trg_property_document_access_log_no_truncate",
             "trg_property_documents_guard",
             # d2e3f4a5b6c7 (M7): the listing-state guard of the document history
-            "trg_property_document_events_listing_state"}
-        assert _data(url) == data_before
+            "trg_property_document_events_listing_state",
+            # e3f4a5b6c7d8 (M12): the shop floor's erasure trigger; a5b6c7d8e9f0 (H13-SF): its column keepers
+            "trg_users_sf_erase",
+            *(f"trg_{t}_keep_columns" for t in ("sf_conversations", "sf_prompts", "sf_attachments", "sf_calls",
+                                                "sf_reports"))}
+        assert _data(url, like=data_before) == data_before                      # every previous row and value kept
+        added = [k for k in _data(url)["users"]["columns"] if k not in data_before["users"]["columns"]]
+        assert added == ["shop_presence_visibility", "share_phone_with_shops"]   # e3f4a5b6c7d8, additive only
+        assert [tuple(r[-2:]) for r in _data(url)["users"]["rows"]] == [("pseudonymous", False)]   # fail-closed
     finally:
         legacy.stop()
         shutil.rmtree(base, ignore_errors=True)
@@ -735,10 +758,13 @@ def test_the_real_weespas_schema_uses_no_rls_or_large_objects(cluster):
                  AND (c.relrowsecurity OR c.relforcerowsecurity) ORDER BY 1"""))]
         # Since c1d2e3f4a5b6 the three property-document relations are under row-level security too (their
         # rows must be dumped completely: the backup role's BYPASSRLS, exercised by rls_sentinel above).
-        assert rls == ["property_document_access_log", "property_document_events", "property_documents",
-                       "rls_sentinel"]
+        # Since e3f4a5b6c7d8 (M12 / WP-C12) the nine shop-floor tables as well (weespas/shopfloor/security.py).
+        from PE.weespas.shopfloor import security as shop_floor_security
+        assert rls == sorted(["property_document_access_log", "property_document_events", "property_documents",
+                              "rls_sentinel", *shop_floor_security.ROW_SECURITY_TABLES])
         assert sorted(r[0] for r in c.execute(text("SELECT polname FROM pg_policy"))) == sorted(
-            ["only_visible", *(n for s in P.WEESPAS_ROW_SECURITY for n, _c in s.policies)])
+            ["only_visible", *(n for s in P.WEESPAS_ROW_SECURITY for n, _c in s.policies),
+             *(n for spec in shop_floor_security.POLICY_SPEC.values() for n, _c in spec)])
         assert [str(r[0]) for r in c.execute(text("SELECT oid FROM pg_largeobject_metadata"))] == \
             [str(cluster.fx["weespas"]["lo"])]
     eng.dispose()

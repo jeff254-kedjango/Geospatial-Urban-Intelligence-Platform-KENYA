@@ -15,26 +15,28 @@ Caching: a READ authority (presence / profile / conversations — non-sensitive,
 console) is reused for ``authority_cache_s`` (default 3 s) per (user, session, shop, permission). An ACTION authority
 (reply / prompt / call) is never cached: Commerce decides, and attributes, every one.
 
-After every answer the member's database grant is written or removed (security.py), in the caller's transaction.
+After every answer the member's DATABASE authority follows it (H13-SF, 2026-12-19): an "allowed" opens the matching
+right in the shop in the request's VERIFIED database principal (core/db_context.py ``sfa`` — signed by this process,
+verified by PostgreSQL, bound to the transaction it is presented in); a refusal closes it. Nothing is written: the
+former self-maintained grant rows (sf_member_grants), which a member's own transaction could insert for itself, are no
+longer a source of authority (the table is owner-only, migration a5b6c7d8e9f0).
 """
 from __future__ import annotations
 
 import threading
 import time
 from dataclasses import dataclass
-from datetime import timedelta
 from typing import Optional
 from urllib.parse import quote
 
 import requests
 from requests.adapters import HTTPAdapter
-from sqlalchemy.exc import IntegrityError
 from urllib3.util.retry import Retry
 
+from PE.weespas.core import db_context
 from PE.weespas.core.config import settings
 from PE.weespas.services.auth_service import create_commerce_token, current_sid
 from PE.weespas.shopfloor import config as cfg
-from PE.weespas.shopfloor import models as m
 
 FORMAT = "pe-commerce-shop-floor-authority/1"
 PRESENCE, PROFILE, CONVERSATIONS, REPLY, PROMPT, CALL = "presence", "profile", "conversations", "reply", "prompt", "call"
@@ -227,35 +229,19 @@ def verify(db, user, shop_id: str, capability: str) -> Authority:
 
 
 def _grant(db, user, shop_id: str, right: Optional[str]) -> None:
-    """Open ``right`` for this member in this shop, for the database's policies (security.py), for grant_ttl_s."""
+    """Open ``right`` in ``shop_id`` for this member — in the request's verified database principal (the shop floor's
+    row security reads it from the assertion, security.py). Called only after Commerce answered "allowed"."""
     if right is None:
         return
-    now = m.utcnow()
-    ttl = cfg.grant_ttl_s()
-    row = db.get(m.MemberGrant, (str(shop_id), str(user.id), right))
-    if row is None:
-        grant = m.MemberGrant(shop_id=str(shop_id), user_id=str(user.id), right=right, verified_at=now,
-                              expires_at=now + timedelta(seconds=ttl))
-        if db.get_bind().dialect.name != "postgresql":
-            db.add(grant)
-            db.flush()
-            return
-        try:
-            with db.begin_nested():                      # two requests of the same member may verify at once
-                db.add(grant)
-                db.flush()
-        except IntegrityError:
-            pass                                         # the other request wrote the same grant: it stands
-        return
-    expires = row.expires_at if row.expires_at.tzinfo else row.expires_at.replace(tzinfo=now.tzinfo)
-    if (expires - now).total_seconds() < ttl / 2:          # refresh at half-life: a poll does not write every time
-        row.verified_at, row.expires_at = now, now + timedelta(seconds=ttl)
-        db.flush()
+    principal = db_context.current(db)
+    if principal.kind != db_context.KIND_USER or principal.user_id != str(user.id):
+        return                      # no user principal on this session (SQLite / no row security): nothing to open
+    db_context.bind(db, db_context.with_shop_right(principal, shop_id, right))
 
 
 def _close(db, user, shop_id: str, right: Optional[str]) -> None:
-    q = db.query(m.MemberGrant).filter(m.MemberGrant.shop_id == str(shop_id), m.MemberGrant.user_id == str(user.id))
-    if right is not None:
-        q = q.filter(m.MemberGrant.right == right)
-    q.delete(synchronize_session=False)
-    db.flush()
+    """Close ``right`` (every right when None) in ``shop_id`` for this member — after Commerce refused."""
+    principal = db_context.current(db)
+    if principal.kind != db_context.KIND_USER or principal.user_id != str(user.id):
+        return
+    db_context.bind(db, db_context.without_shop_right(principal, shop_id, right))

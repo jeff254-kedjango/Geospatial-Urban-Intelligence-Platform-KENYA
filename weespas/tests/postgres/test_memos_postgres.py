@@ -29,7 +29,9 @@ from PE.ops.db import privileges as P
 
 from .test_privilege_separation import _boot, _drop, _env, _migrate, _run, fresh_separated  # noqa: F401
 
-HEAD, PREVIOUS = "f4a5b6c7d8e9", "e3f4a5b6c7d8"
+# MEMOS is this revision; TREE_HEAD is the head of the whole tree (the shop floor's verified authority, H13-SF,
+# follows memos).
+MEMOS, PREVIOUS, TREE_HEAD = "f4a5b6c7d8e9", "e3f4a5b6c7d8", "a5b6c7d8e9f0"
 TABLES = ("memos", "memo_dismissals")
 
 
@@ -69,7 +71,7 @@ def _shape(sep):
 def test_a_fresh_install_has_the_memo_tables_starts_and_complies_with_the_role_model(fresh_separated):
     sep = fresh_separated()
     with create_engine(sep.admin_url).connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == HEAD
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == TREE_HEAD
         assert P.audit(c, sep.model) == []
     cols, cons, idx, owners = _shape(sep)
     assert {t for t, *_ in cols} == set(TABLES)
@@ -99,7 +101,7 @@ def test_an_upgraded_database_equals_a_fresh_one_and_the_revision_is_idempotent(
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
     assert _shape(upgraded) == _shape(fresh)
     with create_engine(upgraded.admin_url).connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == HEAD
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == TREE_HEAD
         assert c.execute(text("SELECT count(*) FROM users WHERE id = ANY(:i)"), {"i": existing}).scalar() == 2
         assert P.audit(c, upgraded.model) == []
     assert _boot(upgraded).returncode == 0

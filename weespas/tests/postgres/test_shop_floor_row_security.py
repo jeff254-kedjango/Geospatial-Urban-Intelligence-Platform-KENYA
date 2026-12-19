@@ -9,9 +9,12 @@ the owner on its behalf:
     tables; the start-up check is clean; an upgraded database equals a freshly installed one;
   * direct SELECT as the API, worker and authority credentials WITHOUT a verified principal, or with typed settings:
     no shop-floor row; no write;
-  * with a verified principal: a customer — their own rows only; a member of shop A with a grant — shop A's rows, by
-    right, and NONE of shop B's; shop B's member — none of shop A's; an expired grant — none; nobody can grant
-    another person; a member cannot create a conversation or a call; a moderator reads reports and nothing else;
+  * with a verified principal: a customer — their own rows only; a member of shop A whose VERIFIED assertion carries
+    a right in shop A (``sfa``, opened by a Commerce "allowed" — H13-SF, revision a5b6c7d8e9f0) — shop A's rows, by
+    right, and NONE of shop B's; shop B's member — none of shop A's; a stale account epoch, a malformed or foreign
+    ``sfa``, a worker-signed or replayed assertion — nothing; a grant ROW (the retired M12 authority) opens nothing and
+    no runtime credential can write one; a member cannot create a conversation or a call; a moderator reads reports
+    and nothing else;
   * the whole application flow (prompt → open → chat → attachment → call → block) works through the API on these
     roles, and a concurrent scripted flood delivers nothing above the limit (AC-C12-7 on PostgreSQL).
 """
@@ -19,8 +22,8 @@ from __future__ import annotations
 
 import importlib.util
 import threading
+import time
 import uuid
-from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -30,6 +33,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import sessionmaker
 
+from PE.ops.db import assertions as A
 from PE.weespas.core import db_context
 from PE.weespas.shopfloor import authority, config as cfg, models as m, references, scanner, security, store
 
@@ -37,13 +41,15 @@ from .test_migration_upgrade import REPO
 from .test_privilege_separation import _boot, _drop, _env, _migrate, _run, fresh_separated  # noqa: F401
 
 HEAD, PREVIOUS = "e3f4a5b6c7d8", "d2e3f4a5b6c7"
-TREE_HEAD = "f4a5b6c7d8e9"      # platform memos (2026-12-19) follow the shop floor and are the head of the tree
+AUTHORITY = "a5b6c7d8e9f0"      # H13-SF: the shop floor's verified authority (follows platform memos, f4a5b6c7d8e9)
+TREE_HEAD = AUTHORITY           # … and is the head of the tree
 MIGRATION = REPO / "weespas/migrations/versions/e3f4a5b6c7d8_shop_floor.py"
+AUTHORITY_MIGRATION = REPO / "weespas/migrations/versions/a5b6c7d8e9f0_shop_floor_verified_authority.py"
 SECRET = "ROW-SECRET-51d2"
 
 
-def _migration():
-    spec = importlib.util.spec_from_file_location("sf_migration", MIGRATION)
+def _migration(path=MIGRATION):
+    spec = importlib.util.spec_from_file_location("sf_migration_" + path.stem, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -98,18 +104,29 @@ def _seed(sep) -> dict:
     return out
 
 
-def _counts(conn) -> dict:
-    return {t: conn.execute(text(f"SELECT count(*) FROM {t}")).scalar() for t in security.ROW_SECURITY_TABLES}
+def _counts(conn, skip=()) -> dict:
+    return {t: conn.execute(text(f"SELECT count(*) FROM {t}")).scalar()
+            for t in security.ROW_SECURITY_TABLES if t not in skip}
+
+
+def _principal(user_id: str, rights: dict | None = None, epoch: int = 0):
+    """The principal the API binds after Commerce answered "allowed" for each (shop, right) in ``rights``."""
+    principal = db_context.for_user(SimpleNamespace(id=user_id, auth_epoch=epoch))
+    for shop, names in (rights or {}).items():
+        for right in names:
+            principal = db_context.with_shop_right(principal, shop, right)
+    return principal
 
 
 class As:
-    """A session of the API credential acting — in the database — as one verified user."""
+    """A session of the API credential acting — in the database — as one verified user, with the shop-floor rights
+    Commerce opened in this request (``rights``: {shop: (right, …)})."""
 
-    def __init__(self, sep, user_id: str | None, role: str | None = None):
+    def __init__(self, sep, user_id: str | None, role: str | None = None, rights: dict | None = None, epoch: int = 0):
         self.engine = create_engine(sep.url(role or sep.app))
         self.db = sessionmaker(bind=self.engine)()
         if user_id is not None:
-            db_context.bind(self.db, db_context.for_user(SimpleNamespace(id=user_id)))
+            db_context.bind(self.db, _principal(user_id, rights, epoch))
 
     def __enter__(self):
         return self.db
@@ -120,13 +137,24 @@ class As:
         self.engine.dispose()
 
 
-def _grant(sep, user_id: str, shop_id: str, *rights: str, seconds: int = 60) -> None:
-    with As(sep, user_id) as db:
-        now = m.utcnow()
-        for right in rights:
-            db.merge(m.MemberGrant(shop_id=shop_id, user_id=user_id, right=right, verified_at=now,
-                                   expires_at=now + timedelta(seconds=seconds)))
-        db.commit()
+def _raw_claims(sep, user_id: str, extra: dict, signer=None, role: str | None = None) -> dict:
+    """Present a hand-made user assertion (``extra`` exactly as given) on ``role`` and count what it opens."""
+    from .conftest import TEST_ASSERTION_KEYS
+    signer = signer or TEST_ASSERTION_KEYS["api"]
+    token = signer.mint(audience=A.AUD_WEESPAS, purpose="user", subject=user_id, extra=extra,
+                        cnf=A.process_presenter().jwk())
+    eng = create_engine(sep.url(role or sep.app))
+    try:
+        with eng.connect() as c:
+            with c.begin():
+                try:
+                    with c.begin_nested():
+                        A.establish(c, token, A.AUD_WEESPAS)
+                except DBAPIError as exc:
+                    return {"refused": str(exc.orig).splitlines()[0]}
+                return _counts(c)
+    finally:
+        eng.dispose()
 
 
 # ---- install ------------------------------------------------------------------------------------
@@ -136,7 +164,15 @@ def test_the_migration_carries_exactly_the_model_sql_and_is_the_single_head():
     from alembic.script import ScriptDirectory
     mod = _migration()
     assert (mod.revision, mod.down_revision) == (HEAD, PREVIOUS)
-    assert tuple(mod.ROW_SECURITY_SQL) == tuple(security.ROW_SECURITY_SQL)
+    assert tuple(mod.ROW_SECURITY_SQL) == tuple(security.ROW_SECURITY_SQL_E3F4A5B6C7D8)    # released: frozen
+    auth = _migration(AUTHORITY_MIGRATION)
+    assert (auth.revision, auth.down_revision) == (AUTHORITY, "f4a5b6c7d8e9")
+    assert tuple(auth.VERIFIED_AUTHORITY_SQL) == tuple(security.VERIFIED_AUTHORITY_SQL)
+    # the current definition is the released one with the authority change applied over it: same policy names,
+    # sf_member replaced, sf_member_grants owner-only, nothing else different
+    assert security.ROW_SECURITY_SQL[0] == security.VERIFIED_AUTHORITY_SQL[0] != security.ROW_SECURITY_SQL_E3F4A5B6C7D8[0]
+    assert set(security.ROW_SECURITY_SQL) - set(security.ROW_SECURITY_SQL_E3F4A5B6C7D8) <= set(security.VERIFIED_AUTHORITY_SQL)
+    assert "sf_member_grants" not in security.ROW_SECURITY_SQL[0] and "'sfa'" in security.ROW_SECURITY_SQL[0]
     assert set(mod.POLICIES) == set(security.ROW_SECURITY_TABLES) == set(m.TABLES)
     assert {t: tuple(n for n, _ in spec) for t, spec in security.POLICY_SPEC.items()} == dict(mod.POLICIES)
     assert ScriptDirectory.from_config(Config(str(REPO / "weespas/alembic.ini"))).get_heads() == [TREE_HEAD]
@@ -193,12 +229,16 @@ def test_a_fresh_install_has_the_row_security_in_force_and_starts(fresh_separate
             ("ALTER TABLE sf_messages NO FORCE ROW LEVEL SECURITY", "row security on sf_messages is not FORCED"),
             ("ALTER TABLE sf_conversations DISABLE ROW LEVEL SECURITY", "row security on sf_conversations is DISABLED"),
             ("CREATE POLICY wide ON sf_calls FOR SELECT USING (true)", "unexpected row-security policy wide on sf_calls"),
-            ("DROP POLICY sfm_read ON sf_messages", "row-security policy sfm_read on sf_messages is MISSING")):
+            ("DROP POLICY sfm_read ON sf_messages", "row-security policy sfm_read on sf_messages is MISSING"),
+            # H13-SF: the released authority, names intact — refused by body
+            (security._SF_MEMBER_E3F4A5B6C7D8, "sf_member() does not read the verified assertion"),
+            ("DROP POLICY sfg_create ON sf_member_grants; CREATE POLICY sfg_create ON sf_member_grants FOR INSERT "
+             "WITH CHECK (user_id = weespas_doc_user())", "sf_member_grants policy sfg_create admits a user's own")):
         with create_engine(sep.admin_url).begin() as c:
             c.execute(text(damage))
         r = _boot(sep)
         assert r.returncode == 3 and expect in r.stdout, (damage, r.stdout[-1500:])
-        # `db_migrate upgrade` is the repair (the revision is idempotent)
+        # `db_migrate upgrade` is the repair (the revisions are idempotent)
         with create_engine(sep.admin_url).begin() as c:
             c.execute(text(f"UPDATE alembic_version SET version_num = '{PREVIOUS}'"))
         r = _migrate(sep, "upgrade")
@@ -218,6 +258,7 @@ def test_an_upgraded_database_equals_a_fresh_one_and_keeps_its_users(fresh_separ
         c.execute(text("DROP FUNCTION sf_erase_user()"))
         c.execute(text("DROP FUNCTION sf_member(text, text)"))
         c.execute(text("DROP FUNCTION sf_moderator()"))
+        c.execute(text("DROP FUNCTION sf_keep_columns()"))          # a5b6c7d8e9f0 (its triggers went with the tables)
         c.execute(text("ALTER TABLE users DROP COLUMN shop_presence_visibility, DROP COLUMN share_phone_with_shops"))
         c.execute(text(f"UPDATE alembic_version SET version_num = '{PREVIOUS}'"))
     assert _boot(upgraded).returncode == 3                        # this release refuses the previous schema
@@ -239,10 +280,12 @@ def test_an_upgraded_database_equals_a_fresh_one_and_keeps_its_users(fresh_separ
                                         AND pg_get_userbyid(c.relowner) NOT LIKE '%weespas\\_owner'""")).all()
             funcs = c.execute(text("""SELECT p.proname, p.prosecdef, pg_get_functiondef(p.oid),
                                              has_function_privilege('public', p.oid, 'EXECUTE')
-                                        FROM pg_proc p WHERE p.proname IN ('sf_member', 'sf_moderator', 'sf_erase_user')
+                                        FROM pg_proc p WHERE p.proname IN ('sf_member', 'sf_moderator', 'sf_erase_user', 'sf_keep_columns')
                                        ORDER BY 1""")).all()
-            trig = c.execute(text("""SELECT tgname, tgrelid::regclass::text, tgtype, tgenabled::text FROM pg_trigger
-                                      WHERE tgname = 'trg_users_sf_erase'""")).all()
+            trig = c.execute(text("""SELECT tgname, tgrelid::regclass::text, tgtype, tgenabled::text,
+                                             encode(tgargs, 'escape') FROM pg_trigger
+                                      WHERE tgname = 'trg_users_sf_erase' OR tgname LIKE 'trg\\_sf\\_%\\_keep\\_columns'
+                                      ORDER BY 1""")).all()
             return ([tuple(r) for r in cols], [tuple(r) for r in pols], [tuple(r) for r in cons],
                     [tuple(r) for r in idx], owners, [tuple(r) for r in funcs], [tuple(r) for r in trig])
 
@@ -251,10 +294,11 @@ def test_an_upgraded_database_equals_a_fresh_one_and_keeps_its_users(fresh_separ
     assert u[1] == f[1] and len(f[1]) == 36                       # policies, with their expressions
     assert u[2] == f[2] and u[3] == f[3]                          # constraints, indexes
     assert f[4] == [] and u[4] == []                              # everything owned by the owner role
-    assert u[5] == f[5] and u[6] == f[6] and len(f[6]) == 1       # functions and the erasure trigger
-    # exactly one SECURITY DEFINER function — the erasure trigger's — and nobody may EXECUTE it
+    assert u[5] == f[5] and u[6] == f[6] and len(f[6]) == 1 + len(security.KEEP_TRIGGERS)   # functions, triggers
+    # exactly one SECURITY DEFINER function — the erasure trigger's — and nobody may EXECUTE it (nor the column keeper)
     assert [(name, definer, public) for name, definer, _body, public in f[5]] == [
-        ("sf_erase_user", True, False), ("sf_member", False, True), ("sf_moderator", False, True)]
+        ("sf_erase_user", True, False), ("sf_keep_columns", False, False), ("sf_member", False, True),
+        ("sf_moderator", False, True)]
     with create_engine(upgraded.admin_url).connect() as c:
         assert security.findings(c, owner=upgraded.model.owner) == []
         # every existing user kept, with the fail-closed defaults
@@ -287,8 +331,15 @@ def test_ac_c12_2_no_runtime_credential_reads_or_writes_a_shop_floor_row_without
         assert total["sf_conversations"] == 2 and total["sf_messages"] == 4 and total["sf_reports"] == 2
     for role in (sep.app, sep.worker, sep.authority):
         eng = create_engine(sep.url(role))
+        # the session authority (a read-only role) holds no privilege at all on the retired grant rows (a5b6c7d8e9f0)
+        skip = ("sf_member_grants",) if role == sep.authority else ()
         with eng.connect() as c:
-            assert set(_counts(c).values()) == {0}, role           # plain SQL with the runtime credential: nothing
+            if skip:
+                with pytest.raises(DBAPIError) as exc:
+                    c.execute(text("SELECT count(*) FROM sf_member_grants"))
+                assert exc.value.orig.pgcode == "42501"
+                c.rollback()
+            assert set(_counts(c, skip).values()) == {0}, role     # plain SQL with the runtime credential: nothing
             assert c.execute(text("SELECT count(*) FROM sf_messages WHERE body LIKE :p"), {"p": f"%{SECRET}%"}).scalar() == 0
             # the settings the pre-M7 mechanism read, and anything else a credential holder can type: useless
             for setting, value in (("weespas.doc_user", s["cust_a"]), ("weespas.doc_principal", "user"),
@@ -297,7 +348,7 @@ def test_ac_c12_2_no_runtime_credential_reads_or_writes_a_shop_floor_row_without
                     c.execute(text("SELECT set_config(:k, :v, true)"), {"k": setting, "v": value})
                 except DBAPIError:
                     c.rollback()
-                assert set(_counts(c).values()) == {0}, (role, setting)
+                assert set(_counts(c, skip).values()) == {0}, (role, setting)
             c.rollback()
             # it cannot switch row security off, become the owner, or change a policy
             for attempt in ("SET row_security = off; SELECT count(*) FROM sf_messages",
@@ -366,89 +417,242 @@ def test_ac_c12_2_a_customer_sees_only_their_own_rows(seeded):
         db.commit()
 
 
-def test_ac_c12_2_a_member_sees_their_shop_by_grant_and_never_another_shop(seeded):
+def test_ac_c12_2_a_member_sees_their_shop_by_verified_right_and_never_another_shop(seeded):
     sep, s = seeded, seeded.sf
-    # no grant: an authenticated member of shop A sees NOTHING until Commerce authorised them
+    A_, B_ = s["shop_a"], s["shop_b"]
+    # no right in the assertion: an authenticated member of shop A sees NOTHING until Commerce authorised them
     with As(sep, s["member_a"]) as db:
         assert set(_counts(db.connection()).values()) == {0}
-    _grant(sep, s["member_a"], s["shop_a"], "read")
-    with As(sep, s["member_a"]) as db:
+    with As(sep, s["member_a"], rights={A_: ("read",)}) as db:
         assert [c.id for c in db.query(m.Conversation).all()] == [s["conv_a"]]          # shop A — and not shop B
-        assert {x.shop_id for x in db.query(m.Message).all()} == {s["shop_a"]} and db.query(m.Message).count() == 2
+        assert {x.shop_id for x in db.query(m.Message).all()} == {A_} and db.query(m.Message).count() == 2
         assert [a.id for a in db.query(m.Attachment).all()] == [s["att_a"]]
         assert [k.id for k in db.query(m.Call).all()] == [s["call_a"]]
         assert db.query(m.Report).count() == 0                                           # reports are not the shop's
-        assert db.execute(text("SELECT count(*) FROM sf_messages WHERE shop_id = :s"), {"s": s["shop_b"]}).scalar() == 0
+        assert db.execute(text("SELECT count(*) FROM sf_messages WHERE shop_id = :s"), {"s": B_}).scalar() == 0
         assert db.get(m.Conversation, s["conv_b"]) is None
         # read is not reply: the shop's voice needs the reply right
-        db.add(m.Message(conversation_id=s["conv_a"], shop_id=s["shop_a"], seq=10, sender_kind="shop",
+        db.add(m.Message(conversation_id=s["conv_a"], shop_id=A_, seq=10, sender_kind="shop",
                          sender_user_id=s["member_a"], kind="text", body="no right"))
         with pytest.raises(DBAPIError):
             db.flush()
         db.rollback()
         # read is not prompt
-        db.add(m.Prompt(shop_id=s["shop_a"], customer_user_id=s["cust_a"], sender_user_id=s["member_a"],
+        db.add(m.Prompt(shop_id=A_, customer_user_id=s["cust_a"], sender_user_id=s["member_a"],
                         expires_at=m.utcnow()))
         with pytest.raises(DBAPIError):
             db.flush()
         db.rollback()
         # a member never creates a conversation or a call (only a customer does — OD-37 interim, in the database)
-        db.add(m.Conversation(shop_id=s["shop_a"], customer_user_id=s["cust_b"], shop_name="x"))
+        db.add(m.Conversation(shop_id=A_, customer_user_id=s["cust_b"], shop_name="x"))
         with pytest.raises(DBAPIError):
             db.flush()
         db.rollback()
-        db.add(m.Call(conversation_id=s["conv_a"], shop_id=s["shop_a"], customer_user_id=s["cust_a"],
+        db.add(m.Call(conversation_id=s["conv_a"], shop_id=A_, customer_user_id=s["cust_a"],
                       ring_expires_at=m.utcnow()))
         with pytest.raises(DBAPIError):
             db.flush()
         db.rollback()
-        # nobody grants another person, or themselves another shop's rows by writing someone else's grant
-        db.add(m.MemberGrant(shop_id=s["shop_b"], user_id=s["member_b"], right="read", verified_at=m.utcnow(),
-                             expires_at=m.utcnow() + timedelta(hours=1)))
-        with pytest.raises(DBAPIError):
-            db.flush()
-        db.rollback()
-    _grant(sep, s["member_a"], s["shop_a"], "reply", "prompt")
-    with As(sep, s["member_a"]) as db:
-        db.add(m.Message(conversation_id=s["conv_a"], shop_id=s["shop_a"], seq=11, sender_kind="shop",
+    with As(sep, s["member_a"], rights={A_: ("read", "reply", "prompt")}) as db:
+        db.add(m.Message(conversation_id=s["conv_a"], shop_id=A_, seq=11, sender_kind="shop",
                          sender_user_id=s["member_a"], kind="text", body="with the right"))
-        db.add(m.Prompt(shop_id=s["shop_a"], customer_user_id=s["cust_a"], sender_user_id=s["member_a"],
+        db.add(m.Prompt(shop_id=A_, customer_user_id=s["cust_a"], sender_user_id=s["member_a"],
                         expires_at=m.utcnow()))
         db.flush()
         # … but still not into shop B, and not in another member's name
-        for fields in ({"conversation_id": s["conv_b"], "shop_id": s["shop_b"], "sender_user_id": s["member_a"]},
-                       {"conversation_id": s["conv_a"], "shop_id": s["shop_a"], "sender_user_id": s["member_b"]}):
+        for fields in ({"conversation_id": s["conv_b"], "shop_id": B_, "sender_user_id": s["member_a"]},
+                       {"conversation_id": s["conv_a"], "shop_id": A_, "sender_user_id": s["member_b"]}):
             sp = db.begin_nested()
             db.add(m.Message(seq=12, sender_kind="shop", kind="text", body="x", **fields))
             with pytest.raises(DBAPIError):
                 db.flush()
             sp.rollback()
         db.commit()
+    # the right closes with the decision: the same session, rebound without it (a refusal), sees nothing again
+    with As(sep, s["member_a"], rights={A_: ("read",)}) as db:
+        assert db.query(m.Conversation).count() == 1
+        db_context.bind(db, db_context.without_shop_right(db_context.current(db), A_))
+        assert db.query(m.Conversation).count() == 0 and db.query(m.Message).count() == 0
     # shop B's member, with every right in shop B: none of shop A's rows
-    _grant(sep, s["member_b"], s["shop_b"], "read", "reply", "prompt", "answer")
-    with As(sep, s["member_b"]) as db:
+    with As(sep, s["member_b"], rights={B_: ("read", "reply", "prompt", "answer")}) as db:
         assert [c.id for c in db.query(m.Conversation).all()] == [s["conv_b"]]
-        assert {x.shop_id for x in db.query(m.Message).all()} == {s["shop_b"]}
+        assert {x.shop_id for x in db.query(m.Message).all()} == {B_}
         assert db.execute(text("SELECT count(*) FROM sf_messages WHERE body LIKE :p AND shop_id = :s"),
-                          {"p": f"%{SECRET}%", "s": s["shop_a"]}).scalar() == 0
+                          {"p": f"%{SECRET}%", "s": A_}).scalar() == 0
         assert db.get(m.Attachment, s["att_a"]) is None and db.get(m.Call, s["call_a"]) is None
         assert db.get(m.Prompt, s["prompt_a"]) is None
         assert db.execute(text("UPDATE sf_calls SET state = 'ended' WHERE id = :k"), {"k": s["call_a"]}).rowcount == 0
-        assert db.query(m.MemberGrant).count() == 4                                       # their own grants only
-    # an EXPIRED grant opens nothing (the row is still there; the clock decides)
-    _grant(sep, s["bare"], s["shop_a"], "read", "reply", seconds=-5)
-    with As(sep, s["bare"]) as db:
-        assert db.query(m.Conversation).count() == 0 and db.query(m.Message).count() == 0
     # the moderator: reports, and nothing else
     with As(sep, s["staff"]) as db:
         assert db.query(m.Report).count() == 2 and db.query(m.Conversation).count() == 0
         assert db.query(m.Message).count() == 0 and db.query(m.Call).count() == 0
     # the worker credential cannot present the API's principal at all: refused, or no row
-    with As(sep, s["cust_a"], role=sep.worker) as db:
+    with As(sep, s["cust_a"], role=sep.worker, rights=None) as db:
         try:
             assert db.query(m.Conversation).count() == 0
         except DBAPIError:
             pass
+
+
+def test_h13_sf_a_grant_row_is_no_authority_and_no_runtime_credential_can_write_one(seeded):
+    """The M12 defect: a member's own transaction could INSERT its own sf_member_grants row and so open any shop.
+    Now the table is owner-only and its rows are read by nothing."""
+    sep, s = seeded, seeded.sf
+    later = "now() + interval '1 hour'"
+    for role in (sep.app, sep.worker):
+        for who in (s["member_b"], s["member_a"]):
+            # the API credential with the member's genuine principal; the worker credential has no user principal
+            with As(sep, who if role == sep.app else None, role=role, rights={s["shop_b"]: ("read",)}) as db:
+                for stmt in (f"INSERT INTO sf_member_grants (shop_id, user_id, right_name, verified_at, expires_at) "
+                             f"VALUES ('{s['shop_a']}', '{who}', 'read', now(), {later})",
+                             "UPDATE sf_member_grants SET expires_at = now() + interval '1 year'",
+                             "DELETE FROM sf_member_grants"):
+                    try:
+                        with db.begin_nested():
+                            rows = db.execute(text(stmt)).rowcount
+                        assert rows == 0 and not stmt.startswith("INSERT"), (role, stmt)
+                    except DBAPIError:
+                        pass
+    with create_engine(sep.admin_url).connect() as c:
+        assert c.execute(text("SELECT count(*) FROM sf_member_grants")).scalar() == 0
+    # a grant row written by the OWNER (as a restore of the previous release would carry) opens nothing either
+    db, eng = _owner_session(sep)
+    db.execute(text(f"INSERT INTO sf_member_grants (shop_id, user_id, right_name, verified_at, expires_at) "
+                    f"VALUES ('{s['shop_a']}', '{s['member_b']}', 'read', now(), {later})"))
+    db.commit()
+    db.close()
+    eng.dispose()
+    with As(sep, s["member_b"]) as db:
+        assert set(_counts(db.connection()).values()) == {0}
+    with As(sep, s["member_b"], rights={s["shop_b"]: ("read",)}) as db:
+        assert db.query(m.Conversation).count() == 1 and db.get(m.Conversation, s["conv_a"]) is None
+
+
+def test_h13_sf_the_right_is_bound_to_the_account_epoch_and_to_a_well_formed_assertion(seeded):
+    sep, s = seeded, seeded.sf
+    a = s["shop_a"]
+    ok = {"unl": [], "ae": 0, "sfa": {a: ["read"]}}
+    assert _raw_claims(sep, s["member_a"], ok)["sf_conversations"] == 1                  # the genuine shape opens it
+    for extra in ({"unl": [], "sfa": {a: ["read"]}},                                     # no epoch
+                  {"unl": [], "ae": 1, "sfa": {a: ["read"]}},                            # not the account's epoch
+                  {"unl": [], "ae": "0; DROP", "sfa": {a: ["read"]}},
+                  {"unl": [], "ae": 0, "sfa": [[a, "read"]]},                            # not an object
+                  {"unl": [], "ae": 0, "sfa": {a: "read"}},                              # not an array
+                  {"unl": [], "ae": 0, "sfa": {a: ["read", "owner"]}},                   # an unknown right
+                  {"unl": [], "ae": 0, "sfa": {a: ["read", "read", "read", "read", "read"]}},
+                  {"unl": [], "ae": 0, "sfa": {a: [1]}},
+                  {"unl": [], "ae": 0, "sfa": {a: []}},
+                  {"unl": [], "ae": 0, "sfa": {**{f"shop-{i}": ["read"] for i in range(16)}, a: ["read"]}}):
+        got = _raw_claims(sep, s["member_a"], extra)
+        assert got.get("refused") or set(got.values()) == {0}, (extra, got)
+    # the account's epoch moves (sign-out everywhere, a password change): every assertion minted before it is dead
+    assert _raw_claims(sep, s["member_a"], ok)["sf_conversations"] == 1
+    with create_engine(sep.admin_url).begin() as c:
+        c.execute(text("UPDATE users SET auth_epoch = auth_epoch + 1 WHERE id = :u"), {"u": s["member_a"]})
+    assert set(_raw_claims(sep, s["member_a"], ok).values()) == {0}
+    with As(sep, s["member_a"], rights={a: ("read",)}, epoch=0) as db:
+        assert db.query(m.Conversation).count() == 0
+    with As(sep, s["member_a"], rights={a: ("read",)}, epoch=1) as db:
+        assert db.query(m.Conversation).count() == 1
+    # the rights are the API's to sign: the workers' key may not sign a user assertion at all
+    from .conftest import TEST_ASSERTION_KEYS
+    got = _raw_claims(sep, s["member_a"], {"unl": [], "ae": 1, "sfa": {a: ["read"]}}, signer=TEST_ASSERTION_KEYS["worker"])
+    assert "refused" in got, got
+    # … nor may the worker credential present the API's
+    got = _raw_claims(sep, s["member_a"], {"unl": [], "ae": 1, "sfa": {a: ["read"]}}, role=sep.worker)
+    assert got.get("refused") or set(got.values()) == {0}, got
+
+
+def test_h13_sf_an_assertion_with_rights_is_useless_outside_the_transaction_it_was_proven_for(seeded):
+    sep, s = seeded, seeded.sf
+    from .conftest import TEST_ASSERTION_KEYS
+    token = TEST_ASSERTION_KEYS["api"].mint(audience=A.AUD_WEESPAS, purpose="user", subject=s["member_a"],
+                                            extra={"unl": [], "ae": 0, "sfa": {s["shop_a"]: ["read"]}},
+                                            cnf=A.process_presenter().jwk())
+    eng = create_engine(sep.url(sep.app))
+    with eng.connect() as c:
+        with c.begin():
+            challenge = c.execute(text("SELECT pe_auth.challenge()")).scalar()
+            proof = A.process_presenter().proof(challenge, token)
+            c.execute(text("SELECT pe_auth.establish(:a, :aud, :p)"), {"a": token, "aud": A.AUD_WEESPAS, "p": proof})
+            assert _counts(c)["sf_conversations"] == 1
+        with c.begin():                                  # the next transaction: nothing, and the captured proof fails
+            assert set(_counts(c).values()) == {0}
+            with pytest.raises(DBAPIError) as exc:
+                with c.begin_nested():
+                    c.execute(text("SELECT pe_auth.challenge()"))
+                    c.execute(text("SELECT pe_auth.establish(:a, :aud, :p)"),
+                              {"a": token, "aud": A.AUD_WEESPAS, "p": proof})
+            assert "proof of possession" in str(exc.value.orig)
+        with c.begin():                                  # another process's key (a thief holding the token)
+            with pytest.raises(DBAPIError):
+                with c.begin_nested():
+                    A.establish(c, token, A.AUD_WEESPAS, A.Presenter())
+            assert set(_counts(c).values()) == {0}
+        with c.begin():                                  # expired
+            old = TEST_ASSERTION_KEYS["api"].mint(audience=A.AUD_WEESPAS, purpose="user", subject=s["member_a"],
+                                                  extra={"unl": [], "ae": 0, "sfa": {s["shop_a"]: ["read"]}},
+                                                  cnf=A.process_presenter().jwk(), now=time.time() - 600)
+            with pytest.raises(DBAPIError) as exc:
+                with c.begin_nested():
+                    A.establish(c, old, A.AUD_WEESPAS)
+            assert "expired" in str(exc.value.orig)
+            assert set(_counts(c).values()) == {0}
+    eng.dispose()
+
+
+def test_h13_sf_a_permitted_update_never_changes_who_or_where(seeded):
+    """AC-13H-5: row security decides WHICH rows may be updated, the column keeper WHICH columns."""
+    sep, s = seeded, seeded.sf
+    a = s["shop_a"]
+    with As(sep, s["member_a"], rights={a: ("read", "answer")}) as db:
+        for stmt, params in (
+                ("UPDATE sf_conversations SET customer_user_id = :v WHERE id = :i", {"v": s["cust_b"], "i": s["conv_a"]}),
+                ("UPDATE sf_conversations SET shop_id = :v WHERE id = :i", {"v": s["shop_b"], "i": s["conv_a"]}),
+                ("UPDATE sf_calls SET customer_user_id = :v WHERE id = :i", {"v": s["cust_b"], "i": s["call_a"]}),
+                ("UPDATE sf_calls SET accepted_by_user_id = :v WHERE id = :i", {"v": s["member_b"], "i": s["call_a"]})):
+            with pytest.raises(DBAPIError) as exc:
+                with db.begin_nested():
+                    db.execute(text(stmt), params)
+            assert exc.value.orig.pgcode == "42501", stmt
+        # (a customer's attachment is not the member's to update at all: no row)
+        assert db.execute(text("UPDATE sf_attachments SET state = 'clean' WHERE id = :i"), {"i": s["att_a"]}).rowcount == 0
+        # the state columns stay writable — and the accepting member can be set once, to the verified user only
+        assert db.execute(text("UPDATE sf_conversations SET shop_read_seq = 2 WHERE id = :i"), {"i": s["conv_a"]}).rowcount == 1
+        assert db.execute(text("UPDATE sf_calls SET accepted_by_user_id = :v WHERE id = :i"),
+                          {"v": s["member_a"], "i": s["call_a"]}).rowcount == 1
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.execute(text("UPDATE sf_calls SET accepted_by_user_id = NULL WHERE id = :i"), {"i": s["call_a"]})
+        db.commit()
+    # the customer cannot rewrite their prompt's sender or re-point an opened prompt, nor disown their upload
+    with As(sep, s["cust_a"]) as db:
+        with pytest.raises(DBAPIError) as exc:
+            with db.begin_nested():
+                db.execute(text("UPDATE sf_attachments SET uploader_user_id = :v WHERE id = :i"),
+                           {"v": s["cust_b"], "i": s["att_a"]})
+        assert exc.value.orig.pgcode == "42501"
+        with pytest.raises(DBAPIError) as exc:
+            with db.begin_nested():
+                db.execute(text("UPDATE sf_prompts SET sender_user_id = :v WHERE id = :i"),
+                           {"v": s["member_b"], "i": s["prompt_a"]})
+        assert exc.value.orig.pgcode == "42501"
+        assert db.execute(text("UPDATE sf_prompts SET conversation_id = :c WHERE id = :i"),
+                          {"c": s["conv_a"], "i": s["prompt_a"]}).rowcount == 1
+        with pytest.raises(DBAPIError):
+            with db.begin_nested():
+                db.execute(text("UPDATE sf_prompts SET conversation_id = 'elsewhere' WHERE id = :i"), {"i": s["prompt_a"]})
+        db.commit()
+    # the catalogue check names a missing or altered keeper
+    with create_engine(sep.admin_url).begin() as c:
+        c.execute(text("DROP TRIGGER trg_sf_calls_keep_columns ON sf_calls"))
+        c.execute(text("DROP TRIGGER trg_sf_prompts_keep_columns ON sf_prompts"))
+        c.execute(text("CREATE TRIGGER trg_sf_prompts_keep_columns BEFORE UPDATE ON sf_prompts FOR EACH ROW "
+                       "EXECUTE FUNCTION sf_keep_columns('id', '', '')"))
+    with create_engine(sep.admin_url).connect() as c:
+        got = security.findings(c, owner=sep.model.owner)
+    assert any("trg_sf_calls_keep_columns on sf_calls is MISSING" in f for f in got), got
+    assert any("trg_sf_prompts_keep_columns on sf_prompts is not the declared one" in f for f in got), got
 
 
 # ---- the application, on these roles -------------------------------------------------------------
@@ -563,16 +767,17 @@ def test_the_whole_flow_works_through_the_api_on_the_runtime_role_with_row_secur
     assert w.client.post(f"{API}/me/calls/{k}/connected", headers=w.h(customer)).json()["state"] == "connected"
     assert w.client.post(f"{API}/shops/{a}/calls/{k}/end", headers=w.h(member)).json()["state"] == "ended"
     assert w.sync(customer)["calls"] == []
-    # the member's grant was written by the verification and is short-lived
+    # H13-SF: the verifications opened the member's rights in their requests' verified principal — NOTHING was
+    # written: no grant row exists, and a session of the same member without a Commerce decision sees nothing
+    with create_engine(w.sep.admin_url).connect() as c:
+        assert c.execute(text("SELECT count(*) FROM sf_member_grants")).scalar() == 0
     with As(w.sep, member.id) as db:
-        rights = {g.right for g in db.query(m.MemberGrant).all()}
-        assert rights == {"read", "reply", "prompt", "answer"}
-        assert all((g.expires_at - m.utcnow()).total_seconds() <= cfg.grant_ttl_s() + 1 for g in db.query(m.MemberGrant))
+        assert set(_counts(db.connection()).values()) == {0}
     # the membership ends in Commerce: the next request is refused AND the database access is closed with it
     w.commerce.remove(a, member)
     assert w.client.get(f"{API}/shops/{a}/sync", headers=w.h(member)).status_code == 404
-    with As(w.sep, member.id) as db:
-        assert db.query(m.MemberGrant).count() == 0 and db.query(m.Conversation).count() == 0
+    with create_engine(w.sep.admin_url).connect() as c:
+        assert c.execute(text("SELECT count(*) FROM sf_member_grants")).scalar() == 0
     w.commerce.member(a, member)
     # block: the very next shop message is refused
     assert w.client.post(f"{API}/me/conversations/{cid}/block", headers=w.h(customer)).json()["blocked"] is True
