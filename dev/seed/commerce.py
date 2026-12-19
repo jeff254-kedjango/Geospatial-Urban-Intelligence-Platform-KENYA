@@ -28,8 +28,9 @@ Deterministic ids make every item idempotent: a chunk re-run after a crash verif
 Reconciliation (create-or-verify). Before writing, each chunk READS what exists for its deterministic ids in bulk,
 in a READ ONLY transaction through the migration credential (devdata.py — the owner sees every row): present and as
 expected → ``already_present`` (never modified); present but different → ``blocked`` (collision); missing → created
-through the API. Existing shops are REUSED: an unmapped (or differently placed) seeded shop gets the planned point
-through PATCH /shops/{id}/location.
+through the API. Existing shops are REUSED: an UNMAPPED seeded shop gets the planned point through
+PATCH /shops/{id}/location; a shop already mapped at another point, or with a placement recorded for another candidate
+or point, is refused (blocked, no PATCH) — a rerun never moves a shop (exact-point rerun protection, AC-13H-9).
 
 Governance (OD-29 / OD-30) — exactly the platform's rules: the Owner registers the business and its shop locations
 and places them; ONLY the Owner invites a Manager (one per shop location); a Manager invites the Staff of its own
@@ -597,44 +598,68 @@ class Worker:
             ok_shops.append(sid)
             if self.locations is None:
                 return
-            # the location: through the owner's PATCH /shops/{id}/location (normal validation, location_status)
+            # The location — EXACT-POINT RERUN PROTECTION (H13-SEED / AC-13H-9, 2026-12-19). The placement this run
+            # already recorded, and the point the shop already has, are read BEFORE anything is sent; a shop is never
+            # moved by a rerun: a recorded placement for another candidate or point, or a shop mapped at another
+            # point, is refused here — no PATCH is made (there is no authorised relocation process). Only an unmapped
+            # shop is placed, through the owner's PATCH /shops/{id}/location (normal validation, location_status), and
+            # the placement records the point the API CONFIRMED, never just the planned one.
             want_lat, want_lng = self.locations.point(g)
-            if status == "mapped" and lat == want_lat and lng == want_lng:
+            pl = self.locations.placement(g)
+            have = placed.get(sid)
+            if have is not None and (pl is None or have[1] != pl["candidate_id"] or have[2] != want_lat
+                                     or have[3] != want_lng):
+                t.count("shop_locations", county, "blocked",
+                        "a placement is already recorded for the shop with another candidate or point — a rerun never "
+                        "moves a shop", key)
+                return
+            if status == "mapped" and (lat != want_lat or lng != want_lng):
+                t.count("shop_locations", county, "blocked",
+                        f"the shop is already mapped at another point ({lat}, {lng}) — a rerun never moves a shop", key)
+                return
+            if status == "mapped":
                 t.count("shop_locations", county, "already_present")
+                got_lat, got_lng = lat, lng
             else:
                 st, out = self.app.call("PATCH", f"/shops/{sid}/location", owner(b), op=f"location:{b}:{s}",
                                         json={"lat": want_lat, "lng": want_lng})
                 if st == 200 and out.get("location_status") == "mapped" and out.get("lat") == want_lat \
                         and out.get("lng") == want_lng:
                     t.count("shop_locations", county, "created")
+                    got_lat, got_lng = out["lat"], out["lng"]                     # what the API stored
                     if out.get("wsp_id") or out.get("building_identity_status") not in (None, "unchecked"):
                         t.add_note("location_response_with_building_identity")
                 else:
                     t.count("shop_locations", county, "blocked", f"PATCH location {st} {detail_code(out)}", key)
                     return
-            pl = self.locations.placement(g)
             if pl is None:
                 return
-            have = placed.get(sid)
-            if have is not None:
-                if have[1] == pl["candidate_id"] and have[2] == want_lat and have[3] == want_lng:
-                    t.count("placements", county, "already_present")
-                    placed_ok.append(sid)
-                else:
-                    t.count("placements", county, "blocked", "collision: another placement is recorded for the shop",
-                            key)
+            if have is not None:                    # recorded, same candidate, same point (checked above)
+                t.count("placements", county, "already_present")
+                placed_ok.append(sid)
                 return
             placements.append({"shop_id": sid, "m4_processing_run_id": self.locations.run_id,
                                "candidate_id": pl["candidate_id"], "county_code": pl["county_code"],
-                               "lat": want_lat, "lng": want_lng, "placement_method": self.locations.method,
+                               "lat": got_lat, "lng": got_lng, "placement_method": self.locations.method,
                                "tile_ref": pl["tile_ref"], "_county": county})
         self._each(gs, one, key=lambda g: L.shop_of(g)[0])          # one owner's shops in order
         if placements:
             n = self.dev.placements([{k: v for k, v in p.items() if k != "_county"} for p in placements])
+            # the database must agree: the recorded placement IS the point the shop holds (read back, not assumed)
+            stored = {r[0]: (r[1], r[2]) for r in self.dev.read(
+                "SELECT s.id, s.lat, s.lng FROM shops s WHERE s.id = ANY(:ids)", _any(p["shop_id"] for p in placements))}
+            recorded = {r[0]: (r[1], r[2]) for r in self.dev.read(
+                "SELECT shop_id, lat, lng FROM dev_shop_placements WHERE shop_id = ANY(:ids)",
+                _any(p["shop_id"] for p in placements))}
             for p in placements:
-                t.count("placements", p["_county"], "created")
+                if stored.get(p["shop_id"]) == recorded.get(p["shop_id"]) == (p["lat"], p["lng"]):
+                    t.count("placements", p["_county"], "created")
+                    placed_ok.append(p["shop_id"])
+                else:
+                    t.count("placements", p["_county"], "blocked",
+                            f"the recorded placement {recorded.get(p['shop_id'])} differs from the shop's stored point "
+                            f"{stored.get(p['shop_id'])}", f"shop:{p['shop_id']}")
             t.add_note("placement_rows_inserted", n)
-            placed_ok += [p["shop_id"] for p in placements]
         self.prov("shop", sorted(ok_shops), t)
         self.prov("shop_placement", sorted(placed_ok), t)
 

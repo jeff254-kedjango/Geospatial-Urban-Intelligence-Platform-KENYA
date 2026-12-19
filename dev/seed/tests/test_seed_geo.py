@@ -440,8 +440,11 @@ def test_geographic_population_through_the_platform(stack, cli, redis_url, tmp_p
     linked_before = sorted(_q(stack, "commerce", "SELECT id, wsp_id, building_identity_status, "
                                                  "building_identity_checked_at FROM shops"))
     users = len(_q(stack, "weespas", "SELECT id FROM users"))
+    revisions = sorted(_q(stack, "commerce", "SELECT id, lat, lng, location_revision FROM shops"))
     r = cli("--apply", "--profile", "test", *GEO_TARGETS, "--workers", "2", env=env, timeout=3000)
     assert r.returncode == 0, r.stderr[-3000:]
+    # an identical rerun moves nothing: not one location change (H13-SEED / AC-13H-9)
+    assert sorted(_q(stack, "commerce", "SELECT id, lat, lng, location_revision FROM shops")) == revisions
     com = _manifest(cli.state_dir, "commerce")
     for e in ("businesses", "shops", "shop_locations", "placements", "listings", "orders", "fulfilment",
               "shop_profiles"):
@@ -477,6 +480,33 @@ def test_geographic_population_through_the_platform(stack, cli, redis_url, tmp_p
     assert out["phases"]["commerce"]["progress"]["fulfilment"]["status"] == "complete"
     assert sum(c["already_present"] for c in out["phases"]["links"]["counters"]["building_links"].values()) == GEO["shops"]
     assert {t: _n(stack, f"SELECT count(*) FROM {t}") for t in tables} == counts   # the status wrote nothing
+
+    # --- EXACT-POINT RERUN PROTECTION (H13-SEED / AC-13H-9, 2026-12-19): a rerun whose plan moves one shop's point is
+    #     refused for that shop BEFORE any location change is sent — the shop keeps its point and its revision, its
+    #     placement is unchanged; every other shop is already present ---
+    shops_before = sorted(_q(stack, "commerce", "SELECT id, lat, lng, location_revision, location_status FROM shops"))
+    placements_before = sorted(_q(stack, "commerce", "SELECT shop_id, candidate_id, lat, lng FROM dev_shop_placements"))
+    original = plans[0].read_text()
+    shifted = json.loads(original)
+    victim = shifted["shops"][0]
+    victim_id = sid_of[victim["g"]]
+    victim["lat"] = round(victim["lat"] + 0.0004, 7)                                    # ~44 m north
+    plans[0].write_text(json.dumps(shifted))
+    try:
+        r = cli("--apply", "--phase", "commerce", "--steps", "shops", "--profile", "test", *GEO_TARGETS, env=env,
+                timeout=1200)
+    finally:
+        plans[0].write_text(original)
+    assert "Traceback" not in r.stderr, r.stderr[-3000:]
+    loc = _totals(_manifest(cli.state_dir, "commerce"), "shop_locations")
+    assert loc["blocked"] == 1 and loc["created"] == 0 and loc["already_present"] == GEO["shops"] - 1, loc
+    reasons = json.dumps(_manifest(cli.state_dir, "commerce")["reasons"].get("shop_locations"))
+    assert "never moves a shop" in reasons, reasons
+    assert sorted(_q(stack, "commerce", "SELECT id, lat, lng, location_revision, location_status FROM shops")) \
+        == shops_before                                                   # no shop moved, not even the victim
+    assert sorted(_q(stack, "commerce", "SELECT shop_id, candidate_id, lat, lng FROM dev_shop_placements")) \
+        == placements_before
+    assert victim_id in {p[0] for p in placements_before}
 
 
 def test_the_production_tap_refuses_the_development_pathway(stack, cli):

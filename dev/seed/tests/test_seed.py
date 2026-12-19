@@ -629,6 +629,46 @@ def test_network_guard_refuses_non_loopback():
     assert safety.TRIPWIRE.network_refused >= 2
 
 
+def test_the_sales_phase_runs_under_the_network_guard_and_reaches_no_provider(stack, cli):
+    """H13-SEED (AC-13H-7, AC-13H-8), 2026-12-19. The SALES phase in its real execution context (the seeder CLI, its
+    interpreter, its environment — sales_guard_probe.py runs it in-process): a non-loopback connection and a name
+    lookup attempted while the phase opens its database connection are refused BY THE GUARD and counted; the phase
+    still completes over its loopback database connection; its manifest reports network_guard: true; it imported no
+    payment / receipt / settlement / notification / messaging / tax module; the financial tables are unchanged."""
+    probe = Path(__file__).with_name("sales_guard_probe.py")
+    fin_before = {t: _q(stack, "commerce", f"SELECT count(*) FROM {t}")[0][0]  # nosec B608 — literal names
+                  for t in ("financial_records", "shop_receipts", "receipt_outbox", "financial_delegations")}
+    r = subprocess.run([S.python("commerce"), str(probe), "--apply", "--phase", "sales", "--profile", "test"],
+                       env=cli.env(), capture_output=True, text=True, cwd=S.import_root(), timeout=600)  # nosec B603
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-3000:]
+    line = [ln for ln in r.stdout.splitlines() if ln.startswith("SALES-PROBE ")]
+    assert line, r.stdout[-2000:]
+    out = json.loads(line[-1][len("SALES-PROBE "):])
+    assert [a["what"] for a in out["attempts"]] == ["connect 192.0.2.10:80", "resolve pe-seed-probe.invalid"]
+    for a in out["attempts"]:
+        assert a["outcome"] == "refused" and a["by_guard"], a
+    assert out["provider_modules_loaded"] == []
+    trip = _manifest(cli.state_dir, "sales")["notes"]["tripwire"]
+    assert trip["network_guard"] is True
+    assert trip["non_loopback_connections_refused"] == 2 and trip["provider_calls_refused"] == 0
+    assert trip["events"] == ["connect 192.0.2.10", "resolve pe-seed-probe.invalid"]
+    assert _manifest(cli.state_dir, "sales")["notes"]["financial_tables_unchanged"]["unchanged"] is True
+    assert {t: _q(stack, "commerce", f"SELECT count(*) FROM {t}")[0][0]  # nosec B608 — literal names
+            for t in fin_before} == fin_before
+
+
+def test_the_sales_source_names_no_provider_and_no_application_service():
+    """The simulated-sales path has no provider to call: its module imports nothing of Commerce's or Weespas's
+    application (services, routers, adapters) — only the seeder's own plan / safety / devdata (AC-13H-8)."""
+    import ast
+
+    from PE.dev.seed import sales
+    tree = ast.parse(Path(sales.__file__).read_text(encoding="utf-8"))
+    imported = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module} | {
+        a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+    assert all(m.startswith(("PE.dev.seed", "__future__", "time")) for m in imported), imported
+
+
 def test_simulator_is_off_unless_explicitly_started(stack, cli):
     assert cli("--apply", "--profile", "test").returncode == 0
     assert _q(stack, "commerce", "SELECT count(*) FROM shop_view_events")[0][0] == 0

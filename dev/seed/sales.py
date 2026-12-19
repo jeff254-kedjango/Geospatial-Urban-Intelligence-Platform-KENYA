@@ -22,6 +22,12 @@ FINANCIAL_TABLES = ("financial_records", "shop_receipts", "receipts", "receipt_o
 
 
 def execute(env, layout: P.Layout, m, *, run_id: str, batch: int, log=print) -> dict:
+    # The network guard FIRST — before the development-data connection is made and before anything else is imported —
+    # exactly as the commerce, links, accounts and identities phases do: every non-loopback Python socket connection and
+    # name lookup of this process is refused and counted in the tripwire this phase reports. (It cannot see libpq: the
+    # database connection is C code, and it goes only to a target safety.parse_target accepted — the guard is not the
+    # database safety, the target validation and the roles are.) H13-SEED / AC-13H-7, 2026-12-19.
+    safety.install_network_guard()
     from PE.dev.seed import devdata
     started = time.monotonic()
     m.start()
