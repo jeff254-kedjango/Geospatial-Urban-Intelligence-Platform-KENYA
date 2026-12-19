@@ -9,6 +9,7 @@ import PropertyGallery from './components/layout/PropertyGallery';
 import Footer from './components/layout/Footer';
 import AppFooter from './components/layout/AppFooter';
 import MemoBar from './components/memos/MemoBar';
+import { MemoHostProvider } from './components/memos/memoHost';
 import MobileBottomNav from './components/layout/MobileBottomNav';
 import ScrollToTop from './components/layout/ScrollToTop';
 import PropertyList from './components/listings/PropertyList';
@@ -487,7 +488,9 @@ const App: React.FC = () => {
           <ToastProvider>
             <RevealProvider>
               <ShopFloorProvider>
-                <AppContent />
+                <MemoHostProvider>
+                  <AppContent />
+                </MemoHostProvider>
                 <ShopFloorChatWindow />
               </ShopFloorProvider>
               <ToastContainer />

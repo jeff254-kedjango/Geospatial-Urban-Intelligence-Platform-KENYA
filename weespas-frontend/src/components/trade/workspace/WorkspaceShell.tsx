@@ -20,6 +20,7 @@ import PageMeta from '../../ui/PageMeta';
 import Icon from '../../ui/Icon';
 import RadarLoader from '../../ui/RadarLoader';
 import MemoBar from '../../memos/MemoBar';
+import { useClaimEverywhereMemos } from '../../memos/memoHost';
 import { OpsRefusal, ProvisionalNotice } from '../ops/OpsRefusal';
 import { shopBasketPath, shopOpsPath, suppliersPath, type ShopOpsTab } from '../ops/opsPaths';
 import { shopTeamPath } from '../seller/team/teamPaths';
@@ -115,6 +116,7 @@ const WorkspaceBody: React.FC<{
   const mine = useMyShopPermissions(session, shopId);
   const memberships = useMyMemberships(session);
   const permitted = mine.data;
+  useClaimEverywhereMemos();
 
   if (mine.isLoading) return <p className="team__state" role="status"><RadarLoader size="sm" decorative inline />Checking your role in this shop…</p>;
   if (mine.isError || !permitted) return <div className="ws-refusal"><OpsRefusal error={mine.error} lead="This page cannot be shown." /></div>;
@@ -132,6 +134,8 @@ const WorkspaceBody: React.FC<{
       <Rail ctx={ctx} active={section} />
       <main className="ws-main">
         <MemoBar placement="workspace" className="ws-memos" />
+        {/* the app-wide memos too, inline here — never floating over the workspace's own controls */}
+        <MemoBar placement="everywhere" inline className="ws-memos" />
         <header className="ws-head">
           <div>
             <p className="ws-head__eyebrow">{ctx.shopName ?? 'Shop'} · workspace</p>

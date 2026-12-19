@@ -631,7 +631,14 @@ export const COMMENT_MAX_LEN = 2000;
  *  schemas.catalog.ShopProfileOut — seller-published business fields + social proof, no PII. */
 /** One storefront hero slide (commerce schemas.catalog HeroMediaItem): an image OR a video, its url under the
  *  same media policy as banner_url (an /uploads/… path or an approved media origin). */
-export type HeroMedia = { kind: 'image' | 'video'; url: string; alt?: string | null };
+export type HeroMedia = {
+  kind: 'image' | 'video';
+  url: string;
+  alt?: string | null;
+  /** A video's still (an image under the same media rule): shown before playback, if the video cannot play, under
+   *  reduced motion and when the visitor saves data. Only a video has one; null / absent ⇒ none. */
+  poster?: string | null;
+};
 
 /** The most slides a shop's storefront hero holds (commerce HERO_MEDIA_MAX). */
 export const HERO_MEDIA_MAX = 6;
@@ -645,7 +652,11 @@ export function heroMediaOf(value: unknown): HeroMedia[] {
       && ((s as HeroMedia).kind === 'image' || (s as HeroMedia).kind === 'video')
       && typeof (s as HeroMedia).url === 'string' && (s as HeroMedia).url !== '')
     .slice(0, HERO_MEDIA_MAX)
-    .map((s) => ({ kind: s.kind, url: s.url, alt: typeof s.alt === 'string' ? s.alt : null }));
+    .map((s) => ({
+      kind: s.kind, url: s.url, alt: typeof s.alt === 'string' ? s.alt : null,
+      // only a video has a still; the key exists only when it does
+      ...(s.kind === 'video' && typeof s.poster === 'string' && s.poster !== '' ? { poster: s.poster } : {}),
+    }));
 }
 
 export interface ShopProfile {

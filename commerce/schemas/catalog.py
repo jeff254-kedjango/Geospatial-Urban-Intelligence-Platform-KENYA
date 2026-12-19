@@ -102,6 +102,15 @@ class HeroMediaItem(BaseModel):
     kind: HeroMediaKind
     url: MediaUrl = Field(max_length=512)
     alt: str | None = Field(default=None, max_length=HERO_MEDIA_ALT_MAX)
+    # A video's still: shown before the video plays, if it cannot play, under reduced motion and when the visitor
+    # saves data. The same media-URL rule as `url`. Only a video has one.
+    poster: OptionalMediaUrl = Field(default=None, max_length=512)
+
+    @model_validator(mode="after")
+    def _poster_only_for_a_video(self):
+        if self.poster is not None and self.kind != "video":
+            raise ValueError("only a video slide has a poster")
+        return self
 
     @field_validator("alt")
     @classmethod
@@ -116,6 +125,7 @@ class HeroMediaOut(BaseModel):
     kind: HeroMediaKind
     url: str
     alt: str | None = None
+    poster: str | None = None
 
 
 HeroMediaList = Annotated[list[HeroMediaItem], Field(max_length=HERO_MEDIA_MAX)]
@@ -123,8 +133,10 @@ HeroMediaList = Annotated[list[HeroMediaItem], Field(max_length=HERO_MEDIA_MAX)]
 
 def encode_hero_media(items) -> str | None:
     """The stored form of a validated slide list: a JSON array, or NULL for none."""
-    slides = [{"kind": i.kind, "url": i.url, "alt": i.alt} if isinstance(i, HeroMediaItem) else
-              {"kind": i["kind"], "url": i["url"], "alt": i.get("alt")} for i in (items or [])]
+    slides = [{"kind": i.kind, "url": i.url, "alt": i.alt, "poster": i.poster} if isinstance(i, HeroMediaItem) else
+              {"kind": i["kind"], "url": i["url"], "alt": i.get("alt"), "poster": i.get("poster")}
+              for i in (items or [])]
+    slides = [{k: v for k, v in slide.items() if k != "poster" or v} for slide in slides]   # no poster ⇒ no key
     return json.dumps(slides, separators=(",", ":")) if slides else None
 
 
@@ -143,8 +155,9 @@ def decode_hero_media(raw: str | None) -> list[dict]:
     for entry in decoded[:HERO_MEDIA_MAX]:
         if (isinstance(entry, dict) and entry.get("kind") in ("image", "video")
                 and isinstance(entry.get("url"), str) and entry["url"]):
-            alt = entry.get("alt")
-            out.append({"kind": entry["kind"], "url": entry["url"], "alt": alt if isinstance(alt, str) else None})
+            alt, poster = entry.get("alt"), entry.get("poster")
+            out.append({"kind": entry["kind"], "url": entry["url"], "alt": alt if isinstance(alt, str) else None,
+                        "poster": poster if entry["kind"] == "video" and isinstance(poster, str) and poster else None})
     return out
 
 

@@ -117,7 +117,7 @@ describe("ShopOperationsPage", () => {
     const role = await screen.findByTestId("shop-ops-role");
     expect(role).toHaveTextContent("Mama Mboga Kiambu");
     expect(role).toHaveTextContent("your role: Owner");
-    const links = within(rail()!).getAllByRole("link");
+    const links = within(rail() as HTMLElement).getAllByRole("link");
     expect(links.map((l) => l.textContent)).toEqual([
       "Orders", "Catalogue", "Offers", "Stock", "Transfers", "Shop floor", "Money", "Branch & storefront", "Hours", "Team & approvals", "Suppliers",
     ]);
@@ -129,7 +129,7 @@ describe("ShopOperationsPage", () => {
     ]);
     // Navigation only: no tab widgets and no buttons in the rail.
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
-    expect(within(rail()!).queryAllByRole("button")).toEqual([]);
+    expect(within(rail() as HTMLElement).queryAllByRole("button")).toEqual([]);
     expect(railLink("orders")).toHaveClass("ws-rail__item--active");
     expect(railLink("branch")).not.toHaveClass("ws-rail__item--active");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Orders");

@@ -49,9 +49,13 @@ const locationOf = (b: BranchOut): Texts => ({
   entrance: text(b.location.entrance), wayfinding: text(b.location.wayfinding),
 });
 const heroOf = (b: BranchOut): HeroMedia[] => heroMediaOf(b.profile.hero_media);
-/** The slides as they are sent: alt trimmed, an empty one as null. */
+/** The slides as they are sent: alt trimmed, an empty one as null; a video's poster kept when it has one (the
+ *  whole list replaces the stored one, so a poster left out here would be deleted). */
 const heroBody = (slides: HeroMedia[]): HeroMedia[] =>
-  slides.map((s) => ({ kind: s.kind, url: s.url, alt: (s.alt ?? '').trim() === '' ? null : (s.alt ?? '').trim() }));
+  slides.map((s) => ({
+    kind: s.kind, url: s.url, alt: (s.alt ?? '').trim() === '' ? null : (s.alt ?? '').trim(),
+    ...(s.kind === 'video' && s.poster ? { poster: s.poster } : {}),
+  }));
 const settingsOf = (b: BranchOut) => ({
   timezone: b.settings.timezone, collection: b.settings.collection_offered, delivery: b.settings.delivery_offered,
   preparation: b.settings.preparation_minutes == null ? '' : String(b.settings.preparation_minutes),

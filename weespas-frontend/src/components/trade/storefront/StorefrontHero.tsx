@@ -19,35 +19,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import TrustedImage from '../../ui/TrustedImage';
 import { trustedMediaUrl } from '../../../utils/media';
+import { IMAGE_MS, MAX_SLIDES, VIDEO_MAX_MS, type HeroSlide } from './heroSlides';
 import './StorefrontHero.css';
 
-export interface HeroSlide {
-  kind: 'image' | 'video';
-  url: string;
-  alt?: string | null;
-}
-
-export const IMAGE_MS = 6000;
-export const VIDEO_MAX_MS = 30000;
-export const MAX_SLIDES = 6;
-
-/** The slides of a profile answer, defensively: an older Commerce has no `hero_media`; a malformed entry
- *  is dropped; the banner is the single slide when there is nothing else. */
-export function heroSlidesOf(profile: unknown, bannerUrl?: string | null): HeroSlide[] {
-  const raw = (profile as { hero_media?: unknown } | null | undefined)?.hero_media;
-  const out: HeroSlide[] = [];
-  if (Array.isArray(raw)) {
-    for (const entry of raw) {
-      if (!entry || typeof entry !== 'object') continue;
-      const { kind, url, alt } = entry as Record<string, unknown>;
-      if ((kind === 'image' || kind === 'video') && typeof url === 'string' && url) {
-        out.push({ kind, url, alt: typeof alt === 'string' ? alt : null });
-      }
-      if (out.length === MAX_SLIDES) break;
-    }
-  }
-  if (out.length === 0 && bannerUrl) out.push({ kind: 'image', url: bannerUrl, alt: null });
-  return out;
+/** The visitor asked the browser to save data (Network Information API, where the browser offers it). */
+function savesData(): boolean {
+  const c = (typeof navigator !== 'undefined' ? (navigator as Navigator & { connection?: { saveData?: boolean } }).connection : undefined);
+  return c?.saveData === true;
 }
 
 function prefersReducedMotion(): boolean {
@@ -74,12 +52,25 @@ const StorefrontHero: React.FC<StorefrontHeroProps> = ({ slides: offered, tint, 
   const [hovered, setHovered] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [reduced] = useState(prefersReducedMotion);
+  const [saveData] = useState(savesData);
+  // Videos that could not be played (decode / network error): shown by their poster, or skipped by the rotation.
+  const [failed, setFailed] = useState<ReadonlySet<number>>(() => new Set());
   const videos = useRef<Map<number, HTMLVideoElement>>(new Map());
   const count = slides.length;
   const active = count ? index % count : 0;
   const rotating = count > 1 && !paused && !hovered && !hidden && !reduced;
 
   const next = useCallback(() => setIndex((i) => (count ? (i + 1) % count : 0)), [count]);
+
+  /** A video slide is shown as its still — no video is loaded — under reduced motion, when the visitor saves data,
+   *  or after the video failed. */
+  const asStill = (i: number) => slides[i]?.kind === 'video' && (reduced || saveData || failed.has(i));
+  const onVideoError = (i: number) => {
+    setFailed((prev) => new Set(prev).add(i));
+    if (i === active && count > 1 && !slides[i]?.poster) next();       // nothing to show: hand over at once
+  };
+
+  const activeStill = asStill(active);
 
   useEffect(() => {
     const onVisibility = () => setHidden(document.visibilityState === 'hidden');
@@ -91,10 +82,10 @@ const StorefrontHero: React.FC<StorefrontHeroProps> = ({ slides: offered, tint, 
   useEffect(() => {
     if (!rotating) return undefined;
     const slide = slides[active];
-    const ms = slide?.kind === 'video' ? VIDEO_MAX_MS : IMAGE_MS;
+    const ms = slide?.kind === 'video' && !activeStill ? VIDEO_MAX_MS : IMAGE_MS;
     const t = window.setTimeout(next, ms);
     return () => window.clearTimeout(t);
-  }, [rotating, active, slides, next]);
+  }, [rotating, active, slides, next, activeStill]);
 
   // Play the active video from the start; hold every other one.
   useEffect(() => {
@@ -141,17 +132,26 @@ const StorefrontHero: React.FC<StorefrontHeroProps> = ({ slides: offered, tint, 
           >
             {!mounted(i) ? null : slide.kind === 'image' ? (
               <TrustedImage src={slide.url} alt={slide.alt ?? ''} className="st-hero__media" loading={i === 0 ? 'eager' : 'lazy'} />
+            ) : asStill(i) ? (
+              slide.poster
+                ? <TrustedImage src={slide.poster} alt={slide.alt ?? ''} className="st-hero__media" data-testid="storefront-hero-still"
+                                loading={i === 0 ? 'eager' : 'lazy'} />
+                : <span className="st-hero__media st-hero__media--empty" aria-hidden="true" data-testid="storefront-hero-still" />
             ) : (
               <video
                 ref={setVideo(i)}
                 className="st-hero__media"
                 src={trustedMediaUrl(slide.url)}
+                poster={trustedMediaUrl(slide.poster)}
                 muted
                 playsInline
-                preload={i === active || i === (active + 1) % count ? 'auto' : 'metadata'}
+                // the active and next slide load; the rest wait (their poster is the picture until they play)
+                preload={i === active || i === (active + 1) % count ? 'auto' : slide.poster ? 'none' : 'metadata'}
                 loop={count === 1}
                 onEnded={count > 1 && rotating ? next : undefined}
+                onError={() => onVideoError(i)}
                 aria-label={slide.alt ?? 'Shop video'}
+                data-testid="storefront-hero-video"
               />
             )}
           </div>
@@ -170,7 +170,7 @@ const StorefrontHero: React.FC<StorefrontHeroProps> = ({ slides: offered, tint, 
                 aria-selected={i === active}
                 aria-label={`Slide ${i + 1}${s.kind === 'video' ? ' (video)' : ''}`}
                 className={`st-hero__dot${i === active ? ' st-hero__dot--active' : ''}`}
-                style={i === active && rotating ? { ['--st-dot-ms' as string]: `${s.kind === 'video' ? VIDEO_MAX_MS : IMAGE_MS}ms` } : undefined}
+                style={i === active && rotating ? { ['--st-dot-ms' as string]: `${s.kind === 'video' && !asStill(i) ? VIDEO_MAX_MS : IMAGE_MS}ms` } : undefined}
                 onClick={() => setIndex(i)}
                 data-testid="storefront-hero-dot"
               />

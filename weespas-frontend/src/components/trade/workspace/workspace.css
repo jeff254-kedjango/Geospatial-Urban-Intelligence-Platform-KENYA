@@ -43,7 +43,8 @@
   height: 42px;
   border-radius: var(--radius-md);
   background: var(--fill-strong-accent);
-  color: var(--color-primary);
+  /* the rail's own colour on its accent: emerald on lime (Light), cream on red (Sunset) — both above 4.5:1 */
+  color: var(--fill-strong);
   font: 800 var(--text-lg) var(--font-heading);
 }
 .ws-rail__shop-text { display: grid; min-width: 0; }
@@ -70,7 +71,7 @@
 .ws-rail__item:hover { background: rgba(255, 255, 255, 0.08); opacity: 1; }
 .ws-rail__item--active {
   background: var(--fill-strong-accent);
-  color: var(--color-primary);
+  color: var(--fill-strong);              /* not --color-primary: navy on Sunset's red measured 2.22:1 (2026-12-19) */
   opacity: 1;
   box-shadow: 0 8px 20px -10px rgba(var(--accent-rgb), 0.8);
 }

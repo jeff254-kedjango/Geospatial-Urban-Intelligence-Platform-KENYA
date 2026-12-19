@@ -24,7 +24,8 @@ import { usePublicHours } from '../../hooks/useShopOperations';
 import ShopFloorLauncher from '../shopfloor/ShopFloorLauncher';
 import { CATEGORY_META, CATEGORY_NEUTRAL_VAR } from '../../utils/categories';
 import ShopAvatar from './ShopAvatar';
-import StorefrontHero, { heroSlidesOf } from './storefront/StorefrontHero';
+import StorefrontHero from './storefront/StorefrontHero';
+import { heroSlidesOf } from './storefront/heroSlides';
 import ShopOrdering, { ShopFacts } from './storefront/ShopOrdering';
 import { OpsRefusal } from './ops/OpsRefusal';
 import type { CommerceSession, PublicStorefront, ReviewOut, ShopProfile } from '../../api/commerce';
@@ -162,7 +163,7 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
   // another seller's shop under this storefront's name and rating.
   const listed = shops.find((s) => s.shop.id === branchId);
   const unlisted = !!query.data && !!branchId && !listed;
-  const branchProfile = useShopProfile(session, unlisted ? branchId! : '', unlisted);
+  const branchProfile = useShopProfile(session, unlisted && branchId ? branchId : '', unlisted);
   const ownBranch = unlisted && branchProfile.data?.seller_id === query.data?.seller_id;
   const current = listed ?? (unlisted && (ownBranch || branchProfile.isLoading) ? undefined : shops[0]);
   const shopId = current?.shop.id ?? (ownBranch ? branchId : null);

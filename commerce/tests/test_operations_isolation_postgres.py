@@ -697,3 +697,30 @@ def new_db():
     yield _make
     for name in made:
         _admin(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
+
+
+def test_hero_media_is_writable_in_the_database_exactly_where_the_banner_is(ops):
+    """(2026-12-19, storefront acceptance J) The hero slides ride on the SAME database boundary as the banner — never
+    wider. For every kind of principal, aimed at its own branch, a sibling branch and another business's shop, an
+    UPDATE of hero_media touches exactly the rows an UPDATE of banner_url touches; then both are rolled back."""
+    it = ops
+    hero = "UPDATE shops SET hero_media = '[{\"kind\":\"video\",\"url\":\"/uploads/v.mp4\"}]' WHERE id = :s"
+    banner = "UPDATE shops SET banner_url = '/uploads/b.png' WHERE id = :s"
+    targets = {"A1": it.a1, "A2": it.a2, "B1": it.b1}      # business A's two branches, business B's shop
+    seen = {}
+    for who in (ALICE, BOB, AMGR, A1MGR, A2MGR, BMGR, ASTF, CAROL, ERIN):
+        for label, shop_id in targets.items():
+            counts = []
+            for sql in (hero, banner):
+                with _as(ops) as c, c.begin():
+                    establish(ops, c, who)
+                    counts.append(_touches(c, sql, s=shop_id))
+                    c.rollback()
+            assert counts[0] == counts[1], (who, label, counts)
+            seen[(who, label)] = counts[0]
+    # the boundary itself, as the operations specification states it
+    assert seen[(ALICE, "A1")] == 1 and seen[(ALICE, "A2")] == 1 and seen[(ALICE, "B1")] == 0    # A's Owner
+    assert seen[(A1MGR, "A1")] == 1 and seen[(A1MGR, "A2")] == 0 and seen[(A1MGR, "B1")] == 0   # A1's Manager
+    assert seen[(BOB, "A1")] == 0 and seen[(BMGR, "A1")] == 0 and seen[(BOB, "B1")] == 1        # the other tenant
+    for customer in (CAROL, ERIN):
+        assert all(seen[(customer, label)] == 0 for label in targets), customer

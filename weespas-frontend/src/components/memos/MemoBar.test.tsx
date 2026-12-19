@@ -1,3 +1,4 @@
+import React from 'react';
 // MemoBar — Weespas memos as open items until the reader closes them. The data comes from useMemos (mocked
 // here; the hook has its own tests): the bar renders what it returns, Close asks the hook to dismiss, a link is
 // followed only when it is an in-app path or https, and a critical memo is announced as an alert.
@@ -10,6 +11,7 @@ vi.mock('../../hooks/useMemos', () => ({ useMemos: vi.fn() }));
 import { useMemos } from '../../hooks/useMemos';
 import type { Memo } from '../../api/memos';
 import MemoBar from './MemoBar';
+import { MemoHostProvider, useClaimEverywhereMemos } from './memoHost';
 
 const mockUseMemos = vi.mocked(useMemos);
 const dismiss = vi.fn();
@@ -125,11 +127,37 @@ describe('MemoBar', () => {
     'evil.example.com',
     'mailto:a@b.c',
     '',
+    // (2026-12-19) the same rule as the server and the compose form — not a looser copy
+    'https://user:secret@weespas.example/notice',
+    '/path with space',
+    '/back\\slash',
   ])('“%s” is not rendered as a link', (url) => {
     given([memo({ link_url: url, link_label: 'Click' })]);
     const { container } = renderBar();
     expect(within(memoById('memo-1')).queryByTestId('memo-link')).not.toBeInTheDocument();
     expect(container.querySelector('a')).toBeNull();
     expect(memoById('memo-1')).toHaveTextContent('Stock-take on Friday');
+  });
+});
+
+describe('MemoBar — the app-wide memos never float over a page that shows them inline (memoHost)', () => {
+  const Claimer: React.FC = () => { useClaimEverywhereMemos(); return null; };
+
+  it('floating while nothing claims them; stands down while a page claims them; back when that page leaves', () => {
+    given([memo({ id: 'memo-9', placement: 'everywhere', title: 'Planned maintenance' })]);
+    const view = render(
+      <MemoryRouter><MemoHostProvider><MemoBar placement="everywhere" /></MemoHostProvider></MemoryRouter>,
+    );
+    expect(screen.getByTestId('memo-bar-everywhere')).toBeInTheDocument();
+    view.rerender(
+      <MemoryRouter><MemoHostProvider><Claimer /><MemoBar placement="everywhere" /><MemoBar placement="everywhere" inline /></MemoHostProvider></MemoryRouter>,
+    );
+    expect(screen.queryByTestId('memo-bar-everywhere')).not.toBeInTheDocument();          // no floating copy
+    expect(screen.getByTestId('memo-bar-everywhere-inline')).toHaveTextContent('Planned maintenance');
+    expect(screen.getAllByTestId('memo')).toHaveLength(1);                                // shown exactly once
+    view.rerender(
+      <MemoryRouter><MemoHostProvider><MemoBar placement="everywhere" /></MemoHostProvider></MemoryRouter>,
+    );
+    expect(screen.getByTestId('memo-bar-everywhere')).toBeInTheDocument();
   });
 });

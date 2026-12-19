@@ -12,9 +12,7 @@ import {
   createMemo, listAllMemos, withdrawMemo,
   type AdminMemo, type MemoCreatePayload, type MemoPlacement, type MemoSeverity, type MemoStatus,
 } from '../../api/memos';
-
-export const TITLE_MAX = 120;
-export const BODY_MAX = 1000;
+import { BODY_MAX, TITLE_MAX, isAllowedMemoLink } from './memoRules';
 
 const SEVERITIES: { value: MemoSeverity; label: string }[] = [
   { value: 'info', label: 'Info' },
@@ -28,18 +26,6 @@ const PLACEMENTS: { value: MemoPlacement; label: string }[] = [
 const STATUS_LABEL: Record<MemoStatus, string> = {
   scheduled: 'Scheduled', active: 'Active', ended: 'Ended', withdrawn: 'Withdrawn',
 };
-
-/** Client-side mirror of the server's link rule: a relative path ("/…", not "//…") or an https URL. */
-export function isAllowedMemoLink(url: string): boolean {
-  if (/[\s\\]/.test(url)) return false;
-  if (url.startsWith('/')) return !url.startsWith('//');
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && !!u.hostname && !u.username && !u.password;
-  } catch {
-    return false;
-  }
-}
 
 /** `<input type="datetime-local">` value (local time) → ISO string (UTC), or null when empty. */
 function localToIso(value: string): string | null {

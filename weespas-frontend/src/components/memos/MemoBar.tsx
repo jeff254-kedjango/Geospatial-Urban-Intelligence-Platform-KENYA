@@ -11,17 +11,16 @@ import React from 'react';
 import { Link } from 'react-router';
 import { useMemos } from '../../hooks/useMemos';
 import type { Memo } from '../../api/memos';
+import { isAllowedMemoLink } from '../admin/memoRules';
+import { useEverywhereMemosClaimed } from './memoHost';
 import './MemoBar.css';
 
+/** The memo's call-to-action, only when it passes the SAME link rule the server and the compose form apply (an in-app
+ *  path, not "//…", or an https URL without credentials). */
 function safeLink(url: string | null | undefined): { internal: boolean; href: string } | null {
-  if (!url) return null;
-  if (url.startsWith('/') && !url.startsWith('//')) return { internal: true, href: url };
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' ? { internal: false, href: u.toString() } : null;
-  } catch {
-    return null;
-  }
+  if (!url || !isAllowedMemoLink(url)) return null;
+  if (url.startsWith('/')) return { internal: true, href: url };
+  return { internal: false, href: new URL(url).toString() };
 }
 
 const SEVERITY_LABEL: Record<string, string> = { info: 'Memo', important: 'Important', critical: 'Action needed' };
@@ -45,11 +44,15 @@ export const MemoItem: React.FC<{ memo: Memo; onClose: () => void }> = ({ memo, 
   );
 };
 
-const MemoBar: React.FC<{ placement: 'workspace' | 'everywhere'; className?: string }> = ({ placement, className }) => {
+const MemoBar: React.FC<{ placement: 'workspace' | 'everywhere'; className?: string; inline?: boolean }> = ({ placement, className, inline = false }) => {
   const { memos, dismiss } = useMemos(placement);
+  const claimed = useEverywhereMemosClaimed();
+  // the floating app-wide bar stands down while a page shows the app-wide memos inline (memoHost.ts)
+  if (placement === 'everywhere' && !inline && claimed) return null;
   if (!memos.length) return null;
   return (
-    <section className={`memo-bar memo-bar--${placement}${className ? ` ${className}` : ''}`} aria-label="Memos from Weespas" data-testid={`memo-bar-${placement}`}>
+    <section className={`memo-bar memo-bar--${placement}${inline ? ' memo-bar--inline' : ''}${className ? ` ${className}` : ''}`}
+             aria-label="Memos from Weespas" data-testid={`memo-bar-${placement}${inline ? '-inline' : ''}`}>
       {memos.map((m) => <MemoItem key={m.id} memo={m} onClose={() => dismiss(m.id)} />)}
     </section>
   );

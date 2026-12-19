@@ -29,7 +29,11 @@
   height: 100%;
   object-fit: cover;
   display: block;
+  /* until a video's first frame (or its poster) paints, the slide shows the hero's own band — never black */
+  background: transparent;
 }
+/* A video with no still that is not being played: the hero band shows through (no black frame, no broken player). */
+.st-hero__media--empty { background: transparent; }
 
 /* Legibility of the identity block over any photo: a bottom-left weighted scrim. */
 .st-hero__scrim {

@@ -46,6 +46,7 @@ const REVIEWED: Record<string, Record<string, string>> = {
   },
   'a src / srcset assignment': {
     [POPUP_CONTENT]: 'same single assignment as above',
+    '/src/utils/videoStill.ts': 'a <video> src only, and only a blob: URL of a file the user just picked (URL.createObjectURL) — no network request; the still it makes is uploaded and shown through TrustedImage',
   },
 };
 

@@ -13,12 +13,12 @@
 // returns the same order instead of placing a second one; a definite refusal, or any change to what is asked
 // (basket, method, note), makes the next attempt a new action with a new key. NO PAYMENT IS TAKEN, and the
 // panel says so where a person could assume otherwise.
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useToast } from '../../../context/ToastContext';
 import {
-  useAbandonBasket, useBasket, useCatalogueCategories, useCheckout, useIdempotencyKey, usePublicHours,
-  usePublicItems, useSetBasketItem,
+  useAbandonBasket, useBasket, useCatalogueCategories, useCheckout, useIdempotencyKey, usePublicItems,
+  useSetBasketItem,
 } from '../../../hooks/useShopOperations';
 import type { CommerceSession } from '../../../api/commerce';
 import {
@@ -35,6 +35,25 @@ import { basketProblemLabel, formatMoney, methodLabel, offerTerms, weekdayName }
 /** Items are loaded page by page until this many are on screen, so search and the category counts cover the
  *  whole of an ordinary shop; a larger catalogue keeps a "Show more" at the end. */
 const AUTO_LOAD_LIMIT = 200;
+/** Below this width the order panel is a bottom sheet (storefront.css uses the same breakpoint). */
+const SHEET_QUERY = '(max-width: 1100px)';
+
+/** Whether `query` matches now, kept current across resizes and rotations. */
+function useMatches(query: string): boolean {
+  const get = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
+  const [matches, setMatches] = useState(get);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia(query);
+    const on = () => setMatches(mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, [query]);
+  return matches;
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 type SetLine = (listingId: string, variantId: string | null, quantity: number) => void;
 
@@ -325,6 +344,36 @@ const ShopOrdering: React.FC<ShopOrderingProps> = ({ session, shopId, hours }) =
   const [category, setCategory] = useState<string>('');
   const [placed, setPlaced] = useState<{ order: ShopOrder; replayed: boolean } | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // On a narrow screen the open sheet is a MODAL dialog: focus moves into it, Tab stays in it, Escape and the scrim close
+  // it, the page behind does not scroll, and closing hands focus back to the bar that opened it. On a wide screen the
+  // panel is the always-visible order summary and none of this applies.
+  const narrow = useMatches(SHEET_QUERY);
+  const modal = narrow && sheetOpen;
+  const panelRef = useRef<HTMLElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const barRef = useRef<HTMLButtonElement>(null);
+  const reopenFocus = useRef(false);
+  const closeSheet = useCallback(() => { reopenFocus.current = true; setSheetOpen(false); }, []);
+  useEffect(() => {
+    if (!modal) return undefined;
+    closeRef.current?.focus();
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); closeSheet(); return; }
+      if (e.key !== 'Tab' || !panelRef.current) return;
+      const els = Array.from(panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (els.length === 0) return;
+      const first = els[0], last = els[els.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); document.body.style.overflow = prev; };
+  }, [modal, closeSheet]);
+  useEffect(() => {
+    if (!sheetOpen && reopenFocus.current) { reopenFocus.current = false; barRef.current?.focus(); }
+  }, [sheetOpen]);
 
   const list = useMemo(() => items.data?.pages.flatMap((p) => p.items) ?? [], [items.data]);
   // Load the rest of an ordinary catalogue so search and the counts are about the whole shop.
@@ -396,8 +445,17 @@ const ShopOrdering: React.FC<ShopOrderingProps> = ({ session, shopId, hours }) =
         {setItem.isError && <OpsRefusal error={setItem.error} lead="The basket was not changed." />}
       </div>
 
-      <aside className={`st-shop__panel${sheetOpen ? ' st-shop__panel--open' : ''}`} aria-label="Your order">
-        <button type="button" className="st-sheet-close" onClick={() => setSheetOpen(false)} aria-label="Close your order">×</button>
+      {modal && <div className="st-sheet-scrim" aria-hidden="true" onClick={closeSheet} data-testid="sheet-scrim" />}
+      <aside
+        ref={panelRef}
+        className={`st-shop__panel${sheetOpen ? ' st-shop__panel--open' : ''}`}
+        aria-label="Your order"
+        role={modal ? 'dialog' : undefined}
+        aria-modal={modal || undefined}
+        data-testid="order-panel"
+      >
+        <button ref={closeRef} type="button" className="st-sheet-close" onClick={closeSheet} aria-label="Close your order"
+                data-testid="sheet-close">×</button>
         {placed
           ? <Placed order={placed.order} replayed={placed.replayed} onDone={() => setPlaced(null)} />
           : <OrderPanel session={session} shopId={shopId} hours={hours} basket={basket} busy={busy} set={set} onOrdered={onOrdered} checkout={checkout} idem={idem} />}
@@ -405,7 +463,8 @@ const ShopOrdering: React.FC<ShopOrderingProps> = ({ session, shopId, hours }) =
 
       {/* Narrow screens: the panel is a sheet, opened from this bar. */}
       {mine && count > 0 && !sheetOpen && (
-        <button type="button" className="st-basket-bar" onClick={() => setSheetOpen(true)} data-testid="basket-bar">
+        <button ref={barRef} type="button" className="st-basket-bar" onClick={() => setSheetOpen(true)} data-testid="basket-bar"
+                aria-haspopup="dialog">
           <span className="st-basket-bar__count">{count}</span>
           <span>View your order</span>
           <strong>{formatMoney(mine.total_cents, mine.currency)}</strong>

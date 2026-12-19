@@ -6,7 +6,7 @@
 // It is rendered through a small harness that loads the hours the way Storefront does (usePublicHours, then
 // ShopFacts + ShopOrdering once the hours have answered). Page-level behaviour (sign-in gate, an unknown shop)
 // is covered by Storefront.test.tsx and ShopPage.test.tsx.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { Route, Routes } from "react-router";
 
@@ -632,6 +632,67 @@ describe("ShopOrdering — the basket", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Close your order" }));
     expect(panel).not.toHaveClass("st-shop__panel--open");
     expect(screen.getByTestId("basket-bar")).toBeInTheDocument();
+  });
+});
+
+describe("ShopOrdering — the order sheet on a narrow screen (storefront acceptance D)", () => {
+  const narrowScreen = (matches: boolean) => {
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: matches && query.includes("max-width: 1100px"), media: query, onchange: null,
+      addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+  };
+  afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia; document.body.style.overflow = ""; });
+  const TWO_LINES = () => basket([
+    basketLine(),
+    basketLine({ line_id: "line-2", listing_id: KANGA, variant_id: "var-3", title: "Kanga", variant_name: "Green", quantity: 1,
+      list_price_cents: 100050, unit_price_cents: 100050, offer: null, line_total_cents: 100050 }),
+  ]);
+
+  it("closed: not a dialog; open: a modal dialog that takes focus, keeps Tab inside, locks the page and closes on Escape", async () => {
+    narrowScreen(true);
+    mockBasket.mockResolvedValue(TWO_LINES());
+    renderOrdering();
+    const bar = await screen.findByTestId("basket-bar");
+    const panel = screen.getByTestId("order-panel");
+    expect(panel).not.toHaveAttribute("role");
+    expect(screen.queryByTestId("sheet-scrim")).not.toBeInTheDocument();
+    fireEvent.click(bar);
+    expect(panel).toHaveAttribute("role", "dialog");
+    expect(panel).toHaveAttribute("aria-modal", "true");
+    expect(screen.getByTestId("sheet-close")).toHaveFocus();
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(screen.getByTestId("sheet-scrim")).toBeInTheDocument();
+    // Shift+Tab on the first control wraps to the last one inside the sheet — focus never reaches the page behind
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+    expect(panel.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(panel).not.toHaveClass("st-shop__panel--open");
+    expect(panel).not.toHaveAttribute("role");
+    expect(document.body.style.overflow).toBe("");
+    await waitFor(() => expect(screen.getByTestId("basket-bar")).toHaveFocus());     // focus returns to what opened it
+  });
+
+  it("the scrim closes the sheet; the close button does too and hands focus back", async () => {
+    narrowScreen(true);
+    mockBasket.mockResolvedValue(TWO_LINES());
+    renderOrdering();
+    fireEvent.click(await screen.findByTestId("basket-bar"));
+    fireEvent.click(screen.getByTestId("sheet-scrim"));
+    expect(screen.getByTestId("order-panel")).not.toHaveClass("st-shop__panel--open");
+    fireEvent.click(await screen.findByTestId("basket-bar"));
+    fireEvent.click(screen.getByTestId("sheet-close"));
+    await waitFor(() => expect(screen.getByTestId("basket-bar")).toHaveFocus());
+  });
+
+  it("a wide screen: the panel is the always-visible summary — no dialog, no scrim, no focus moved", async () => {
+    narrowScreen(false);
+    mockBasket.mockResolvedValue(TWO_LINES());
+    renderOrdering();
+    await screen.findByTestId("basket-lines");
+    expect(screen.getByTestId("order-panel")).not.toHaveAttribute("role");
+    expect(screen.queryByTestId("sheet-scrim")).not.toBeInTheDocument();
+    expect(document.body.style.overflow).toBe("");
   });
 });
 

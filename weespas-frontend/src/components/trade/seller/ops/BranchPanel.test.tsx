@@ -16,7 +16,12 @@ vi.mock("../../../../api/commerce", async (importOriginal) => ({
   uploadTradeMedia: vi.fn(() => Promise.reject(new Error("unexpected call: uploadTradeMedia"))),
 }));
 
+// The still of a picked video is taken in the browser (utils/videoStill); jsdom cannot decode video, so the capture is
+// replaced here and each test says what it returns (default: no still could be made).
+vi.mock("../../../../utils/videoStill", () => ({ captureVideoStill: vi.fn(async () => null) }));
+
 import * as ops from "../../../../api/shopOperations";
+import { captureVideoStill } from "../../../../utils/videoStill";
 import { uploadTradeMedia, type HeroMedia } from "../../../../api/commerce";
 import type { PermissionsMineOut } from "../../../../api/governance";
 import { CATEGORY_SLUGS, categoryLabel } from "../../../../utils/categories";
@@ -511,6 +516,66 @@ describe("BranchPanel — the storefront hero", () => {
     expect(updateProfile.mock.calls).toStrictEqual([[SESSION, SHOP, {
       hero_media: [{ kind: "video", url: "/uploads/trade/videos/new.mp4", alt: null }],
     }]]);
+  });
+
+  it("add a video: a still is taken from the file and uploaded as the slide's cover image (its poster)", async () => {
+    const still = new Blob(["jpeg"], { type: "image/jpeg" });
+    vi.mocked(captureVideoStill).mockResolvedValue(still);
+    upload.mockImplementation(async (_t: string, files: { images: File[]; video?: File | null }) =>
+      (files.video ? uploaded("/uploads/trade/videos/new.mp4", true) : uploaded("/uploads/trade/images/new-cover.jpg")));
+    updateProfile.mockResolvedValue(branch());
+    renderPanel();
+    await screen.findByRole("form", { name: "Storefront hero" });
+    const file = new File(["x"], "clip.mp4", { type: "video/mp4" });
+    pick("hero-video-input", file);
+    await waitFor(() => expect(screen.getByTestId("hero-poster-state")).toHaveTextContent("Cover image set"));
+    expect(captureVideoStill).toHaveBeenCalledWith(file);
+    expect(upload).toHaveBeenCalledTimes(2);
+    const cover = upload.mock.calls[1][1].images[0] as File;
+    expect(cover.type).toBe("image/jpeg");
+    expect(cover.name).toBe("clip-cover.jpg");
+    expect(screen.getByTestId("hero-poster-preview")).toBeInTheDocument();
+    expect(screen.queryByTestId("hero-poster-notice")).toBeNull();
+    fireEvent.click(heroForm().getByRole("button", { name: "Save storefront hero" }));
+    await waitFor(() => expect(updateProfile).toHaveBeenCalled());
+    expect(updateProfile.mock.calls).toStrictEqual([[SESSION, SHOP, {
+      hero_media: [{ kind: "video", url: "/uploads/trade/videos/new.mp4", alt: null, poster: "/uploads/trade/images/new-cover.jpg" }],
+    }]]);
+  });
+
+  it("add a video whose still cannot be made: the video is kept and the owner is asked for a cover", async () => {
+    upload.mockResolvedValue(uploaded("/uploads/trade/videos/new.mp4", true));
+    renderPanel();
+    await screen.findByRole("form", { name: "Storefront hero" });
+    pick("hero-video-input", new File(["x"], "clip.mov", { type: "video/quicktime" }));
+    await waitFor(() => expect(kinds()).toStrictEqual(["video"]));
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("hero-poster-notice")).toHaveTextContent("no cover image could be made");
+    expect(screen.getByTestId("hero-poster-state")).toHaveTextContent("No cover image");
+    expect(heroForm().getByRole("button", { name: "Add the cover image of slide 1" })).toBeEnabled();
+  });
+
+  it("a video's cover can be replaced from an image file, or removed; an image slide has no cover controls", async () => {
+    const VIDP: HeroMedia = { ...VID, poster: "/uploads/trade/images/old-cover.jpg" };
+    const NEWP: HeroMedia = { ...VID, poster: "/uploads/trade/images/new-cover.jpg" };
+    getBranch.mockResolvedValueOnce(withSlides([IMG, VIDP])).mockResolvedValue(withSlides([IMG, NEWP]));
+    upload.mockResolvedValue(uploaded("/uploads/trade/images/new-cover.jpg"));
+    updateProfile.mockResolvedValueOnce(withSlides([IMG, NEWP])).mockResolvedValue(withSlides([IMG, VID]));
+    renderPanel();
+    await screen.findByRole("form", { name: "Storefront hero" });
+    const [first, second] = screen.getAllByTestId("hero-slide");
+    expect(within(first).queryByTestId("hero-poster-controls")).toBeNull();
+    fireEvent.click(within(second).getByRole("button", { name: "Change the cover image of slide 2" }));
+    const img = new File(["p"], "cover.png", { type: "image/png" });
+    pick("hero-poster-input", img);
+    await waitFor(() => expect(upload).toHaveBeenCalledWith("weespas-token", { images: [img] }));
+    fireEvent.click(heroForm().getByRole("button", { name: "Save storefront hero" }));
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(1));
+    expect(updateProfile.mock.calls[0][2]).toStrictEqual({ hero_media: [IMG, { ...VID, poster: "/uploads/trade/images/new-cover.jpg" }] });
+    fireEvent.click(within(screen.getAllByTestId("hero-slide")[1]).getByRole("button", { name: "Remove the cover image of slide 2" }));
+    fireEvent.click(heroForm().getByRole("button", { name: "Save storefront hero" }));
+    await waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(2));
+    expect(updateProfile.mock.calls[1][2]).toStrictEqual({ hero_media: [IMG, VID] });
   });
 
   it("a failed upload adds nothing and says so", async () => {

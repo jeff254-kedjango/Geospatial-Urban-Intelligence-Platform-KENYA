@@ -24,6 +24,12 @@ from .operations_support import build_world, detail_code, ok, ops_client
 IMG = {"kind": "image", "url": "/uploads/trade/images/hero-1.webp", "alt": "Fresh greens on the stall"}
 VID = {"kind": "video", "url": "/uploads/trade/videos/hero-2.mp4", "alt": None}
 IMG2 = {"kind": "image", "url": "/uploads/trade/images/hero-3.jpg", "alt": None}
+POSTER = "/uploads/trade/images/hero-2-poster.jpg"
+
+
+def _out(*slides):
+    """A slide as the API answers it: every slide carries `poster` (null unless a video has a still)."""
+    return [{**s, "poster": s.get("poster")} for s in slides]
 
 
 @pytest.fixture
@@ -55,22 +61,22 @@ def test_round_trip_in_order_on_the_branch_and_the_public_profile(client, world,
     assert ok(client.get(f"{API}/shops/{w['a']}/profile", headers=auth(w["customer"])))["hero_media"] == []
 
     got = ok(_patch(client, w["owner"], w["a"], {"hero_media": [IMG, VID, IMG2]}))
-    assert got["profile"]["hero_media"] == [IMG, VID, IMG2]
-    assert json.loads(_stored(db_session, w["a"])) == [IMG, VID, IMG2]
+    assert got["profile"]["hero_media"] == _out(IMG, VID, IMG2)
+    assert json.loads(_stored(db_session, w["a"])) == [IMG, VID, IMG2]         # stored: no poster ⇒ no key
     card = ok(client.get(f"{API}/shops/{w['a']}/profile", headers=auth(w["customer"])))
-    assert card["hero_media"] == [IMG, VID, IMG2]
+    assert card["hero_media"] == _out(IMG, VID, IMG2)
 
     # reorder: the list is replaced as a whole, in the order sent; alt is trimmed / blank ⇒ null
     got = ok(_patch(client, w["manager_a"], w["a"],
                     {"hero_media": [VID, {**IMG, "alt": "  Fresh   greens  "}, {**IMG2, "alt": "   "}]}))
-    assert got["profile"]["hero_media"] == [VID, {**IMG, "alt": "Fresh greens"}, IMG2]
+    assert got["profile"]["hero_media"] == _out(VID, {**IMG, "alt": "Fresh greens"}, IMG2)
     # the other branch is untouched
     assert ok(client.get(f"{API}/shops/{w['b']}/profile", headers=auth(w["customer"])))["hero_media"] == []
 
     # [] clears (stored NULL); a profile edit without hero_media leaves the slides as they are
     ok(_patch(client, w["owner"], w["a"], {"hero_media": [IMG]}))
     ok(_patch(client, w["owner"], w["a"], {"description": "fresh every day"}))
-    assert ok(client.get(f"{API}/shops/{w['a']}/profile", headers=auth(w["customer"])))["hero_media"] == [IMG]
+    assert ok(client.get(f"{API}/shops/{w['a']}/profile", headers=auth(w["customer"])))["hero_media"] == _out(IMG)
     got = ok(_patch(client, w["owner"], w["a"], {"hero_media": []}))
     assert got["profile"]["hero_media"] == [] and _stored(db_session, w["a"]) is None
 
@@ -109,7 +115,11 @@ def test_banner_url_is_unchanged_and_independent(client, world):
     pytest.param({"hero_media": [{**VID, "url": "javascript:alert(1)"}]}, id="javascript-url"),
     pytest.param({"hero_media": [{**IMG, "url": "/uploads/../secret.png"}]}, id="dot-segments"),
     pytest.param({"hero_media": [{**IMG, "alt": "x" * 141}]}, id="alt-too-long"),
-    pytest.param({"hero_media": [{**IMG, "poster": "/uploads/p.png"}]}, id="unknown-slide-field"),
+    pytest.param({"hero_media": [{**IMG, "colour": "red"}]}, id="unknown-slide-field"),
+    pytest.param({"hero_media": [{**IMG, "poster": "/uploads/p.png"}]}, id="poster-on-an-image"),
+    pytest.param({"hero_media": [{**VID, "poster": "https://evil.example/still.jpg"}]}, id="untrusted-poster"),
+    pytest.param({"hero_media": [{**VID, "poster": "//evil.example/still.jpg"}]}, id="protocol-relative-poster"),
+    pytest.param({"hero_media": [{**VID, "poster": "/uploads/../still.jpg"}]}, id="poster-dot-segments"),
     pytest.param({"hero_media": None}, id="null"),
     pytest.param({"hero_media": "not-a-list"}, id="not-a-list"),
 ])
@@ -118,13 +128,13 @@ def test_invalid_slides_are_refused_and_nothing_is_stored(client, world, db_sess
     ok(_patch(client, w["owner"], w["a"], {"hero_media": [IMG2]}))
     r = _patch(client, w["owner"], w["a"], body)
     assert r.status_code == 422, r.text
-    assert decode_hero_media(_stored(db_session, w["a"])) == [IMG2]
+    assert decode_hero_media(_stored(db_session, w["a"])) == _out(IMG2)
 
 
 def test_six_slides_are_accepted(client, world):
     w = world
     six = [{"kind": "image" if i % 2 else "video", "url": f"/uploads/trade/x/{i}.bin", "alt": None} for i in range(6)]
-    assert ok(_patch(client, w["owner"], w["a"], {"hero_media": six}))["profile"]["hero_media"] == six
+    assert ok(_patch(client, w["owner"], w["a"], {"hero_media": six}))["profile"]["hero_media"] == _out(*six)
 
 
 def test_a_configured_media_origin_is_accepted_for_a_video_only_while_configured(client, world, monkeypatch):
@@ -132,7 +142,7 @@ def test_a_configured_media_origin_is_accepted_for_a_video_only_while_configured
     w = world
     cdn = {"kind": "video", "url": "https://cdn.example.com/v/clip.webm", "alt": None}
     monkeypatch.setattr(settings, "media_origins", "https://cdn.example.com")
-    assert ok(_patch(client, w["owner"], w["a"], {"hero_media": [cdn]}))["profile"]["hero_media"] == [cdn]
+    assert ok(_patch(client, w["owner"], w["a"], {"hero_media": [cdn]}))["profile"]["hero_media"] == _out(cdn)
     monkeypatch.setattr(settings, "media_origins", "")
     assert _patch(client, w["owner"], w["a"], {"hero_media": [cdn]}).status_code == 422
 
@@ -146,11 +156,25 @@ def test_a_member_without_the_profile_permission_is_refused(client, world, db_se
     assert r.status_code == 404 and detail_code(r) == "not-found"
     r = _patch(client, w["customer"], w["a"], {"hero_media": [VID]})           # not a member at all
     assert r.status_code == 404
-    assert decode_hero_media(_stored(db_session, w["a"])) == [IMG]
+    assert decode_hero_media(_stored(db_session, w["a"])) == _out(IMG)
 
 
 def test_a_malformed_stored_value_reads_as_no_slides():
     assert decode_hero_media(None) == [] and decode_hero_media("") == [] and decode_hero_media("{oops") == []
     assert decode_hero_media(json.dumps({"kind": "image"})) == []
-    assert decode_hero_media(json.dumps([{"kind": "gif", "url": "/uploads/a"}, IMG, "x", {"kind": "video"}])) == [IMG]
-    assert decode_hero_media(json.dumps([IMG] * 9)) == [IMG] * 6
+    assert decode_hero_media(json.dumps([{"kind": "gif", "url": "/uploads/a"}, IMG, "x", {"kind": "video"}])) == _out(IMG)
+    assert decode_hero_media(json.dumps([IMG] * 9)) == _out(*[IMG] * 6)
+
+
+def test_a_video_slide_keeps_its_poster_through_storage_and_both_reads(client, world, db_session):
+    """(2026-12-19, storefront acceptance G) A video's still is stored with it and published with it."""
+    w = world
+    slides = [IMG, {**VID, "poster": POSTER}]
+    got = ok(_patch(client, w["owner"], w["a"], {"hero_media": slides}))
+    assert got["profile"]["hero_media"] == _out(*slides)
+    assert json.loads(_stored(db_session, w["a"]))[1]["poster"] == POSTER
+    card = ok(client.get(f"{API}/shops/{w['a']}/profile", headers=auth(w["customer"])))
+    assert card["hero_media"][1] == {**VID, "poster": POSTER}
+    # a stored poster on an image (written by something other than this API) is never published
+    from PE.commerce.schemas.catalog import decode_hero_media as decode
+    assert decode(json.dumps([{**IMG, "poster": POSTER}]))[0]["poster"] is None

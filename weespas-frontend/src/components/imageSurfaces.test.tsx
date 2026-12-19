@@ -490,7 +490,7 @@ describe('public storefront (Storefront): hero banner, shop avatar, item covers,
     const { container } = await renderStorefront('/uploads/trade/images/cover.jpg');
     const expected = `${BACKEND}/uploads/trade/images/cover.jpg`;
     // The banner is the hero's single slide when the shop published no hero media.
-    expect(container.querySelector('.st-hero__slide img')!.getAttribute('src')).toBe(expected);
+    expect(container.querySelector('.st-hero__slide img')?.getAttribute('src')).toBe(expected);
     expect(container.querySelector('[data-testid="shop-avatar-img"]')!.getAttribute('src')).toBe(expected);
     expect(Array.from(container.querySelectorAll('.st-card__media img')).map((i) => i.getAttribute('src'))).toEqual([
       expected,
@@ -516,7 +516,7 @@ describe('public storefront (Storefront): hero banner, shop avatar, item covers,
     const thumbs = container.querySelectorAll('.st-line__thumb');
     expect(thumbs).toHaveLength(2);
     expect(thumbs[0].querySelector('img')).toBeNull();
-    expect(thumbs[1].querySelector('img')!.getAttribute('src')).toBe(`${BACKEND}/uploads/trade/images/onions.jpg`);
+    expect(thumbs[1].querySelector('img')?.getAttribute('src')).toBe(`${BACKEND}/uploads/trade/images/onions.jpg`);
     expect(container.textContent).toContain('Fresh tomatoes');
     expectNoUntrustedImage(container);
   });
@@ -532,7 +532,7 @@ describe('public storefront (Storefront): hero banner, shop avatar, item covers,
     ]);
     const slides = container.querySelectorAll('[data-testid="storefront-hero-slide"]');
     expect(Array.from(slides).map((s) => s.getAttribute('data-kind'))).toEqual(['image', 'video']);
-    expect(slides[0].querySelector('img')!.getAttribute('src')).toBe(`${BACKEND}/uploads/trade/images/hero.jpg`);
+    expect(slides[0].querySelector('img')?.getAttribute('src')).toBe(`${BACKEND}/uploads/trade/images/hero.jpg`);
     const videos = container.querySelectorAll('video');
     expect(videos).toHaveLength(1);
     expect(videos[0].getAttribute('src')).toBe(`${BACKEND}/uploads/trade/videos/hero.mp4`);

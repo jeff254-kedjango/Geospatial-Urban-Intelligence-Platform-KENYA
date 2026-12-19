@@ -392,6 +392,7 @@ test('(e) the customer sees every state, the shop as “The shop”, a cancellat
   await expect(page).toHaveURL(/\/trade\/orders$/);
   await expectClearOfNavbar(page, page.getByRole('heading', { level: 1, name: 'My orders' }), 'the page heading');
   await expect(page.getByTestId('my-orders-money-note')).toContainText('says nothing about money');
+  await expect(page.getByTestId('my-order-row')).toHaveCount(3);          // the list has loaded (evaluateAll does not wait)
   const states = await page.getByTestId('my-order-row').evaluateAll((trs) => Object.fromEntries(trs.map((tr) => [tr.getAttribute('data-order-id'), tr.getAttribute('data-status')])));
   expect(states).toEqual({ [S.order]: 'collected', [S.cancelled]: 'cancelled', [S.delivered]: 'delivered' });
   await expect(page.locator(`[data-testid="my-order-row"][data-order-id="${S.order}"]`)).toContainText('Collected');

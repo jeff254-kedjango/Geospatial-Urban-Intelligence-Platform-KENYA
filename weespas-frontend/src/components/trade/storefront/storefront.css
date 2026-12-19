@@ -383,6 +383,7 @@
 .st-placed__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; margin-top: var(--space-2); }
 
 .st-basket-bar { display: none; }
+.st-sheet-scrim { display: none; }
 
 /* ── states, skeletons, reviews ── */
 .st-state { padding: var(--space-6) 0; color: var(--color-text-secondary); display: flex; align-items: center; gap: var(--space-2); }
@@ -419,13 +420,30 @@
     transition: transform var(--duration-slow) var(--ease-out), visibility 0s linear var(--duration-slow);
     padding-bottom: var(--safe-area-bottom);
   }
+  .st-sheet-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-modal) - 1);
+    background: rgba(var(--scrim-rgb), 0.42);
+    animation: st-scrim-in var(--duration-normal) var(--ease-out);
+  }
+  @keyframes st-scrim-in { from { opacity: 0; } to { opacity: 1; } }
   .st-shop__panel--open { transform: translateY(0); visibility: visible; transition: transform var(--duration-slow) var(--ease-out), visibility 0s; }
+  /* On a phone the sheet scrolls as ONE column (the basket lines are never squeezed behind the totals), the close
+     button stays at the top while it scrolls, and the header leaves room for it. */
+  .st-shop__panel { overflow-y: auto; overscroll-behavior: contain; }
+  .st-shop__panel .st-order { flex: none; }
+  .st-shop__panel .st-order__lines { flex: none; overflow: visible; }
+  .st-shop__panel .st-order__head { padding-right: calc(var(--space-5) + 44px); }
   .st-sheet-close {
     display: grid;
     place-items: center;
-    position: absolute;
+    position: sticky;
     top: 14px;
-    right: 14px;
+    align-self: flex-end;
+    flex: none;
+    margin: 14px 14px -48px 0;
     z-index: 1;
     width: 34px;
     height: 34px;

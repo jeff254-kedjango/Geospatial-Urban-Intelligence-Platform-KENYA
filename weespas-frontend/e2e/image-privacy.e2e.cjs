@@ -401,17 +401,51 @@ test('listing cards and the featured gallery: untrusted images are never request
   await expectLoaded(page.locator(`.property-card__image img[src="${MEDIA}/ok/card-ok.png"]`), 'configured media origin on a card');
   expect(servers.mediaPaths('/ok/card-ok.png').length).toBeGreaterThan(0);
 
-  // Gallery: the strip shows a letter tile for the first listing and images for the other two.
-  const strip = page.locator('.carousel-item:not([aria-hidden="true"])');
-  await expect(strip).toHaveCount(3);
-  await expect(strip.nth(0).locator('img')).toHaveCount(0);
-  await expect(strip.nth(0).locator('.thumbnail-visual__letter')).toBeVisible();
-  expect(await strip.nth(1).locator('img').getAttribute('src')).toBe(`${API_ORIGIN}/uploads/e2e/gallery-full.png`);
-  expect(await strip.nth(1).locator('img').getAttribute('srcset')).toBeNull(); // the untrusted candidate was dropped
-  expect(await strip.nth(2).locator('img').getAttribute('srcset')).toBe(
-    `${API_ORIGIN}/uploads/e2e/gallery-thumb-2.png 200w, ${API_ORIGIN}/uploads/e2e/gallery-full-2.png 600w`,
-  );
-  await expectLoaded(strip.nth(2).locator('img'), 'gallery image with srcset');
+  // The featured listings: on a desktop viewport the gallery strip (PropertyGallery), on a phone (≤ 767 px,
+  // MOBILE_ADVERT_QUERY) the stacked-card carousel (MobileAdvertStack) INSTEAD — the same three listings, the same
+  // media policy. Each layout is checked for what it actually renders (2026-12-19: the strip assertions alone could
+  // never pass on the mobile project, so the phone had no image-privacy baseline).
+  const phone = (page.viewportSize()?.width ?? 1280) <= 767;
+  if (!phone) {
+    // Gallery: the strip shows a letter tile for the first listing and images for the other two.
+    const strip = page.locator('.carousel-item:not([aria-hidden="true"])');
+    await expect(strip).toHaveCount(3);
+    await expect(strip.nth(0).locator('img')).toHaveCount(0);
+    await expect(strip.nth(0).locator('.thumbnail-visual__letter')).toBeVisible();
+    expect(await strip.nth(1).locator('img').getAttribute('src')).toBe(`${API_ORIGIN}/uploads/e2e/gallery-full.png`);
+    expect(await strip.nth(1).locator('img').getAttribute('srcset')).toBeNull(); // the untrusted candidate was dropped
+    expect(await strip.nth(2).locator('img').getAttribute('srcset')).toBe(
+      `${API_ORIGIN}/uploads/e2e/gallery-thumb-2.png 200w, ${API_ORIGIN}/uploads/e2e/gallery-full-2.png 600w`,
+    );
+    await expectLoaded(strip.nth(2).locator('img'), 'gallery image with srcset');
+  } else {
+    const stack = page.locator('.mad');
+    await expect(stack).toBeVisible();
+    await expect(page.locator('.carousel-item')).toHaveCount(0);           // the strip is not rendered on a phone
+    await stack.getByTestId('mad-toggle').click();                         // hold the autoplay while each card is read
+    const current = () => page.locator('.mad__card--current');
+    const seen = new Map();
+    for (let i = 0; i < 3; i += 1) {
+      const card = current();
+      await expect(card).toHaveCount(1);
+      const title = (await card.locator('.mad__title').innerText()).trim();
+      const img = card.locator('img.mad__media');
+      seen.set(title, (await img.count()) === 0 ? null
+        : { src: await img.getAttribute('src'), srcset: await img.getAttribute('srcset') });
+      await stack.getByTestId('mad-next').click();
+    }
+    expect(seen.size, 'every featured listing came to the front').toBe(3);
+    const shown = [...seen.values()];
+    // the listing whose image AND thumbnail are untrusted: no image element at all, the "unavailable" state instead
+    expect(shown.filter((v) => v === null)).toHaveLength(1);
+    // the one with an untrusted thumbnail: the full image only — the untrusted srcset candidate was dropped
+    expect(shown).toContainEqual({ src: `${API_ORIGIN}/uploads/e2e/gallery-full.png`, srcset: null });
+    // the legitimate one: its srcset, both candidates on the approved origin
+    expect(shown).toContainEqual({
+      src: `${API_ORIGIN}/uploads/e2e/gallery-full-2.png`,
+      srcset: `${API_ORIGIN}/uploads/e2e/gallery-thumb-2.png 200w, ${API_ORIGIN}/uploads/e2e/gallery-full-2.png 600w`,
+    });
+  }
 
   // Every <img> on the page points at an approved origin, and none carries a referrer.
   const images = await page.locator('img').evaluateAll((els) => els.map((el) => ({ src: el.currentSrc || el.src, policy: el.referrerPolicy })));
@@ -538,28 +572,47 @@ test('trade: an untrusted shop banner, shop picture and listing covers are never
   const track = await instrument(page);
   const hostile = untrustedUrls('trade');
   const cors = { 'access-control-allow-origin': WEB_ORIGIN, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
-  const listing = (id, title, media_urls) => ({
-    id, shop_id: 'shop1', seller_id: 'sel1', property_uuid: null, title, description: null,
-    price_cents: 5000, currency: 'KES', media_urls, pricing_mode: 'fixed', post_kind: 'product',
-    created_at: '2026-06-29T00:00:00Z',
+  // The ONE storefront (2026-12-19): the hero (the owner's slides, else the banner), the shop's picture, and the
+  // catalogue from the shop's PUBLIC items — each URL from Commerce, each checked against the media policy.
+  const item = (id, title, media_urls) => ({
+    id, shop_id: 'shop1', business_id: 'biz1', title, description: null, media_urls, item_kind: 'product',
+    product_category: 'vegetables', currency: 'KES', pricing_mode: 'fixed', price_cents: 5000,
+    effective_price_cents: 5000, offer: null, in_stock: true, has_variants: false, variants: [],
   });
+  const items = [
+    item('l1', 'Tomatoes (external cover)', [hostile[0]]),
+    item('l2', 'Onions (protocol-relative cover)', [hostile[1], '/uploads/e2e/trade-second.png']),
+    item('l3', 'Kale (legitimate cover)', ['/uploads/e2e/trade-ok.png']),
+    item('l4', 'Beans (lookalike cover)', [hostile[3]]),
+    item('l5', 'Maize (configured media origin)', [`${MEDIA}/ok/trade-ok.png`]),
+  ];
   const storefront = {
     seller_id: 'sel1', display_name: 'Njeri', rating: 4.5, review_count: 0,
     shops: [{
       shop: { id: 'shop1', seller_id: 'sel1', name: 'Mama Njeri Groceries', handle: null, property_uuid: null, lat: -1.29, lng: 36.82, created_at: '2026-06-29T00:00:00Z' },
-      listings: [
-        listing('l1', 'Tomatoes (external cover)', [hostile[0]]),
-        listing('l2', 'Onions (protocol-relative cover)', [hostile[1], '/uploads/e2e/trade-second.png']),
-        listing('l3', 'Kale (legitimate cover)', ['/uploads/e2e/trade-ok.png']),
-        listing('l4', 'Beans (lookalike cover)', [hostile[3]]),
-        listing('l5', 'Maize (configured media origin)', [`${MEDIA}/ok/trade-ok.png`]),
-      ],
+      listings: [],
     }],
   };
   const profile = {
     shop_id: 'shop1', seller_id: 'sel1', name: 'Mama Njeri Groceries', avatar_url: hostile[4], banner_url: hostile[0],
+    // hero slides: an untrusted image, an untrusted video with an untrusted poster, and a LEGITIMATE video whose
+    // poster is untrusted — only that video may be loaded, and never its poster
+    hero_media: [
+      { kind: 'image', url: hostile[1], alt: 'planted image' },
+      { kind: 'video', url: `${UNTRUSTED}/planted/trade-clip.mp4`, alt: null, poster: hostile[2] },
+      { kind: 'video', url: '/uploads/e2e/trade-clip.mp4', alt: 'The stall', poster: hostile[0] },
+    ],
     description: null, contact: null, category: 'greengrocer', property_uuid: null,
     follower_count: 4, following: false, rating: 4.5, review_count: 0,
+  };
+  const hours = {
+    shop_id: 'shop1', timezone: 'Africa/Nairobi', weekly: [], exceptions: [],
+    status: { state: 'unknown', next_change_local: null, timezone: 'Africa/Nairobi', evaluated_at: '2026-12-19T10:00:00Z' },
+    fulfilment: { collection_offered: true, delivery_offered: false, preparation_minutes: null },
+  };
+  const basket = {
+    basket_id: null, shop_id: 'shop1', status: 'none', currency: 'KES', lines: [], line_count: 0, subtotal_cents: 0,
+    discount_cents: 0, total_cents: 0, fulfilment: hours.fulfilment, updated_at: null,
   };
   const answered = [];
 
@@ -576,6 +629,14 @@ test('trade: an untrusted shop banner, shop picture and listing covers are never
     answered.push(pathname);
     if (/\/sellers\/sel1\/storefront$/.test(pathname)) return route.fulfill({ status: 200, headers: cors, json: storefront });
     if (/\/shops\/shop1\/profile$/.test(pathname)) return route.fulfill({ status: 200, headers: cors, json: profile });
+    if (/\/shops\/shop1\/hours$/.test(pathname)) return route.fulfill({ status: 200, headers: cors, json: hours });
+    if (/\/shops\/shop1\/items$/.test(pathname)) {
+      return route.fulfill({ status: 200, headers: cors, json: { shop_id: 'shop1', items, next_cursor: null } });
+    }
+    if (/\/shops\/shop1\/basket$/.test(pathname)) return route.fulfill({ status: 200, headers: cors, json: basket });
+    if (/\/catalogue\/categories$/.test(pathname)) {
+      return route.fulfill({ status: 200, headers: cors, json: { categories: [{ slug: 'vegetables', name: 'Vegetables', kind: 'product' }] } });
+    }
     if (/\/sellers\/sel1\/reviews$/.test(pathname)) {
       return route.fulfill({ status: 200, headers: cors, json: { summary: { average: null, count: 0 }, items: [], next_cursor: null } });
     }
@@ -586,27 +647,36 @@ test('trade: an untrusted shop banner, shop picture and listing covers are never
   await signIn(page);
   await page.goto('/shop/sel1');
   await expect(page.getByTestId('storefront-name')).toHaveText('Mama Njeri Groceries');
-  const cards = page.locator('.storefront__card');
+  const cards = page.getByTestId('shop-item');
   await expect(cards).toHaveCount(5);
   await expect.poll(() => answered.some((p) => p.endsWith('/shops/shop1/profile'))).toBe(true);
   await track.quiet();
 
-  // Banner and shop picture: refused → empty banner band and initials.
-  await expect(page.locator('img.storefront__banner-img')).toHaveCount(0);
-  await expect(page.locator('.storefront__banner--empty')).toHaveCount(1);
+  // Hero: the untrusted image slide and the untrusted video are dropped; the banner is never used while a slide
+  // remains; the legitimate video is the one slide — loaded from the API origin, with NO poster (its poster is
+  // untrusted). No <img> in the hero at all.
+  const hero = page.getByTestId('storefront-hero');
+  await expect(hero.getByTestId('storefront-hero-slide')).toHaveCount(1);
+  await expect(hero.locator('img')).toHaveCount(0);
+  const video = hero.getByTestId('storefront-hero-video');
+  if (await video.count()) {                       // until the (absent) file fails; then the empty still, never a poster
+    expect(await video.getAttribute('src')).toBe(`${API_ORIGIN}/uploads/e2e/trade-clip.mp4`);
+    expect(await video.getAttribute('poster')).toBeNull();
+  }
+  // Shop picture: refused → initials.
   await expect(page.locator('.storefront [data-testid="shop-avatar-img"]')).toHaveCount(0);
   await expect(page.locator('.storefront [data-testid="shop-avatar-initial"]')).toHaveText('M');
 
-  // Covers: only the two legitimate listings show an image, and both load.
-  await expect(page.locator('.storefront__card-media img')).toHaveCount(2);
-  await expect(page.locator('.storefront__card-media--empty')).toHaveCount(3);
+  // Covers: only the two legitimate items show an image, and both load.
+  await expect(page.locator('.st-card__media img')).toHaveCount(2);
+  await expect(page.locator('.st-card__media-fallback')).toHaveCount(3);
   const kale = cards.filter({ hasText: 'Kale' }).locator('img');
   expect(await kale.getAttribute('src')).toBe(`${API_ORIGIN}/uploads/e2e/trade-ok.png`);
   await expectLoaded(kale, 'legitimate trade cover (relative upload)');
   await expectLoaded(cards.filter({ hasText: 'Maize' }).locator('img'), 'trade cover on the configured media origin');
   for (const title of ['Tomatoes', 'Onions', 'Beans']) {
     await expect(cards.filter({ hasText: title }).locator('img')).toHaveCount(0);
-    await expect(cards.filter({ hasText: title }).locator('.storefront__card-price')).toContainText('KES');
+    await expect(cards.filter({ hasText: title }).getByTestId('item-price')).toContainText('KES');
   }
 
   await expectNoContact(track, 'shop page');

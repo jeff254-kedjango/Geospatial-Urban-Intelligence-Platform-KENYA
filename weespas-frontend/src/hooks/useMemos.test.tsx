@@ -60,7 +60,7 @@ describe('useMemos', () => {
 
   it('removes a dismissed memo at once (optimistic) and tells the server', async () => {
     mockList.mockResolvedValue([memo('A'), memo('B')]);
-    let resolve: () => void = () => {};
+    let resolve: () => void = () => undefined;
     mockDismiss.mockImplementation(() => new Promise<void>((r) => { resolve = r; }));
     const { result } = setup();
     await waitFor(() => expect(result.current.memos).toHaveLength(2));

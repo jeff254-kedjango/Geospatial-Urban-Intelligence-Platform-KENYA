@@ -102,7 +102,9 @@ PUBLISHED = {
                                         "banner_url", "category", "property_uuid", "follower_count", "following",
                                         "rating", "review_count",
                                         # 2026-12-19: the storefront hero slides — published shop MEDIA (§14.2)
-                                        "hero_media", "kind", "url", "alt"},
+                                        "hero_media", "kind", "url", "alt",
+                                        # 2026-12-19 (storefront acceptance G): a hero video's still — the same media
+                                        "poster"},
     "/api/v1/weesstock/markets": None,
     "/api/v1/weesstock/markets/{seller_id}": None,
     # --- M9 / WP-C9 (reviewed 2026-12-07 against §14.2: published name, description, media, category, variant
@@ -157,6 +159,11 @@ BEYOND_14_2 = {
 }
 
 
+HERO = [{"kind": "image", "url": "/uploads/trade/images/c8-hero.webp", "alt": "The stall"},
+        {"kind": "video", "url": "/uploads/trade/videos/c8-hero.mp4", "alt": None,
+         "poster": "/uploads/trade/images/c8-hero-still.jpg"}]
+
+
 def _keys(value) -> set:
     out = set()
     if isinstance(value, dict):
@@ -183,6 +190,9 @@ def business(client, db_session):
     r = client.post(f"{API}/orders/{w['settled_order_id']}/review", json={"rating": 5, "body": "a public review"},
                     headers=auth(BUYER))                                                      # a verified review
     assert r.status_code == 201, r.text
+    # (2026-12-19) storefront hero slides, so the sweep below SEES their nested fields instead of only permitting them
+    r = client.patch(f"{API}/shops/{w['shop_id']}/branch/profile", headers=auth(OWNER), json={"hero_media": HERO})
+    assert r.status_code == 200, r.text
     return w
 
 
@@ -291,3 +301,15 @@ def test_ac_c8_3_no_governance_response_model_is_reachable_from_a_discovery_rout
         assert not reachable & governance, f"{method} {template} can return {sorted(reachable & governance)}"
         checked += 1
     assert checked >= 20
+
+
+
+def test_hero_slides_are_published_on_the_shop_profile_only_and_carry_nothing_else(client, business):
+    """(2026-12-19, storefront acceptance I) The hero slides are owner-published shop media: on the public profile
+    exactly as saved — kind, url, alt, poster and nothing more — and on no other discovery response."""
+    profile = client.get(f"{API}/shops/{business['shop_id']}/profile", headers=auth(VISITOR)).json()
+    assert profile["hero_media"] == [{**slide, "poster": slide.get("poster")} for slide in HERO]
+    assert all(set(slide) == {"kind", "url", "alt", "poster"} for slide in profile["hero_media"])
+    for template, fields in PUBLISHED.items():
+        if template != "/api/v1/shops/{shop_id}/profile" and fields is not None:
+            assert "hero_media" not in fields, template

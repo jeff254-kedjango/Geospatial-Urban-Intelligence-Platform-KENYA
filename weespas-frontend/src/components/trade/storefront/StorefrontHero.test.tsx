@@ -3,7 +3,8 @@
 // reduced-motion still.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import StorefrontHero, { IMAGE_MS, MAX_SLIDES, VIDEO_MAX_MS, heroSlidesOf, type HeroSlide } from './StorefrontHero';
+import StorefrontHero from './StorefrontHero';
+import { IMAGE_MS, MAX_SLIDES, VIDEO_MAX_MS, heroSlidesOf, type HeroSlide } from './heroSlides';
 
 const IMG_A: HeroSlide = { kind: 'image', url: '/uploads/trade/images/a.jpg', alt: 'Fresh mangoes' };
 const IMG_B: HeroSlide = { kind: 'image', url: '/uploads/trade/images/b.jpg', alt: null };
@@ -118,7 +119,7 @@ describe('StorefrontHero — rendering', () => {
   it('a video slide plays muted and inline from a trusted src', () => {
     render(<StorefrontHero slides={[IMG_A, VID]} tint="red" />);
     expect(slides().map((s) => s.getAttribute('data-kind'))).toEqual(['image', 'video']);
-    const video = document.querySelector('video')!;
+    const video = document.querySelector('video') as HTMLVideoElement;
     expect(video).not.toBeNull();
     expect(video.getAttribute('src')).toContain('/uploads/trade/videos/c.mp4');
     expect(video.muted).toBe(true);
@@ -157,7 +158,7 @@ describe('StorefrontHero — rotation', () => {
   it('a video hands over when it ends', () => {
     vi.useFakeTimers();
     render(<StorefrontHero slides={[VID, IMG_A]} tint="red" />);
-    fireEvent.ended(document.querySelector('video')!);
+    fireEvent.ended(document.querySelector('video') as HTMLVideoElement);
     expect(activeIndex()).toBe(1);
   });
 
@@ -206,5 +207,70 @@ describe('StorefrontHero — rotation', () => {
     expect(activeIndex()).toBe(0);
     expect(screen.queryByTestId('storefront-hero-pause')).not.toBeInTheDocument();
     expect(play).not.toHaveBeenCalled();
+  });
+});
+
+describe('StorefrontHero — a video slide and its poster (storefront acceptance G)', () => {
+  const STILL = '/uploads/trade/images/c-still.jpg';
+  const VID_P: HeroSlide = { ...VID, poster: STILL };
+
+  it('heroSlidesOf keeps a video poster, drops a poster on an image or one that is not a string', () => {
+    expect(heroSlidesOf({ hero_media: [
+      { kind: 'video', url: '/uploads/v.mp4', poster: '/uploads/s.jpg' },
+      { kind: 'image', url: '/uploads/i.jpg', poster: '/uploads/s.jpg' },
+      { kind: 'video', url: '/uploads/w.mp4', poster: 9 },
+    ] })).toEqual([
+      { kind: 'video', url: '/uploads/v.mp4', alt: null, poster: '/uploads/s.jpg' },
+      { kind: 'image', url: '/uploads/i.jpg', alt: null },
+      { kind: 'video', url: '/uploads/w.mp4', alt: null },
+    ]);
+  });
+
+  it('the video shows its poster before it plays (a trusted poster attribute)', () => {
+    render(<StorefrontHero slides={[VID_P]} tint="red" />);
+    const video = screen.getByTestId('storefront-hero-video') as HTMLVideoElement;
+    expect(video.getAttribute('poster')).toMatch(/\/uploads\/trade\/images\/c-still\.jpg$/);
+    expect(video.muted).toBe(true);
+  });
+
+  it('an untrusted poster is never put on the video', () => {
+    render(<StorefrontHero slides={[{ ...VID, poster: 'https://evil.example/s.jpg' }]} tint="red" />);
+    expect(screen.getByTestId('storefront-hero-video').getAttribute('poster')).toBeNull();
+    expect(document.body.innerHTML).not.toContain('evil.example');
+  });
+
+  it('prefers-reduced-motion: the poster is shown as a picture and no video element is created', () => {
+    setReducedMotion(true);
+    render(<StorefrontHero slides={[VID_P, IMG_A]} tint="red" />);
+    expect(screen.queryByTestId('storefront-hero-video')).toBeNull();
+    expect(screen.getAllByTestId('storefront-hero-still')[0].tagName).toBe('IMG');
+  });
+
+  it('save-data: the poster instead of the video, and the still rotates on IMAGE_MS', () => {
+    Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true });
+    try {
+      vi.useFakeTimers();
+      render(<StorefrontHero slides={[VID_P, IMG_A]} tint="red" />);
+      expect(screen.queryByTestId('storefront-hero-video')).toBeNull();
+      act(() => { vi.advanceTimersByTime(IMAGE_MS); });
+      expect(activeIndex()).toBe(1);
+    } finally {
+      Object.defineProperty(navigator, 'connection', { value: undefined, configurable: true });
+    }
+  });
+
+  it('a video that fails to play falls back to its poster; one with no poster hands over at once', () => {
+    render(<StorefrontHero slides={[VID_P, IMG_A]} tint="red" />);
+    fireEvent.error(screen.getByTestId('storefront-hero-video'));
+    expect(screen.queryByTestId('storefront-hero-video')).toBeNull();
+    expect(screen.getAllByTestId('storefront-hero-still')[0].tagName).toBe('IMG');
+    expect(activeIndex()).toBe(0);                                   // the poster holds the slide
+  });
+
+  it('a failing video without a poster: the next slide takes over, nothing black or broken is left', () => {
+    render(<StorefrontHero slides={[VID, IMG_A]} tint="red" />);
+    fireEvent.error(screen.getByTestId('storefront-hero-video'));
+    expect(activeIndex()).toBe(1);
+    expect(screen.queryByTestId('storefront-hero-video')).toBeNull();
   });
 });

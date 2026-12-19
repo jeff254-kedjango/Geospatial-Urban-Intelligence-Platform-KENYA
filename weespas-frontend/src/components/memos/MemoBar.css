@@ -8,9 +8,11 @@
   z-index: var(--z-dropdown);
   width: min(440px, calc(100vw - 2 * var(--space-4)));
 }
-.memo-bar--everywhere .memo { grid-template-columns: auto minmax(0, 1fr) auto; box-shadow: var(--shadow-elevated); }
-.memo-bar--everywhere .memo__action { grid-column: 2 / 3; justify-self: start; }
-.memo-bar--everywhere .memo__close { grid-row: 1; grid-column: 3; }
+/* shown inline by a page that claimed them (memoHost.ts): an ordinary block in that page's memo stack */
+.memo-bar--everywhere.memo-bar--inline { position: static; width: auto; z-index: auto; }
+.memo-bar--everywhere:not(.memo-bar--inline) .memo { grid-template-columns: auto minmax(0, 1fr) auto; box-shadow: var(--shadow-elevated); }
+.memo-bar--everywhere:not(.memo-bar--inline) .memo__action { grid-column: 2 / 3; justify-self: start; }
+.memo-bar--everywhere:not(.memo-bar--inline) .memo__close { grid-row: 1; grid-column: 3; }
 
 .memo {
   position: relative;

@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ToastProvider } from '../../context/ToastContext';
-import MemosManager, { isAllowedMemoLink } from './MemosManager';
+import MemosManager from './MemosManager';
+import { isAllowedMemoLink } from './memoRules';
 
 vi.mock('../../api/memos', () => ({
   createMemo: vi.fn(),

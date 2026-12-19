@@ -27,7 +27,7 @@ export function useMemos(placement: MemoPlacement): {
 
   const query = useQuery<Memo[], Error>({
     queryKey: key,
-    queryFn: () => listMemos(token!, placement),
+    queryFn: () => listMemos(token ?? '', placement),             // runs only while `enabled` (signed in)
     enabled,
     staleTime: 60_000,
     refetchInterval: MEMOS_REFETCH_MS,
@@ -35,7 +35,7 @@ export function useMemos(placement: MemoPlacement): {
   });
 
   const mutation = useMutation<void, Error, string, { previous: [readonly unknown[], Memo[] | undefined][] }>({
-    mutationFn: (id: string) => dismissMemo(token!, id),
+    mutationFn: (id: string) => dismissMemo(token ?? '', id),
     onMutate: async (id) => {
       // A memo is in exactly one placement, but drop it from every cached memo list to be safe.
       await qc.cancelQueries({ queryKey: ['memos'] });
