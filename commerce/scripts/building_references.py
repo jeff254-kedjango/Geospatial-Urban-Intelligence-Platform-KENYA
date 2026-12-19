@@ -72,6 +72,29 @@ from typing import Optional
 
 
 EXIT_DONE, EXIT_REFUSED, EXIT_PARTIAL = 0, 2, 3
+
+
+def _visibility_refusal(db) -> Optional[str]:
+    """Why this session cannot see every shop (None = it can). On PostgreSQL the shops are under row-level security:
+    only the commerce_references purpose role (or a reader that bypasses row security) sees all of them. Development
+    without COMMERCE_REFERENCES_DATABASE_URL falls back to the runtime credential (tenancy.purpose_session), which
+    sees NO shop without a principal — an export would be empty and an apply would skip every entry as "unknown"
+    and still report it complete (reproduced on the standing seed, 2026-12-19: 5 000 of 5 000). Refused here,
+    before anything is read or written (H13-REF / AC-13H-12)."""
+    from sqlalchemy import text
+
+    from PE.commerce.core import tenancy
+    if db.get_bind().dialect.name != "postgresql" or tenancy.purpose_of(db) == "references":
+        return None
+    who, bypass, rls = db.execute(text(
+        "SELECT current_user, r.rolsuper OR r.rolbypassrls, "
+        "COALESCE((SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass('public.shops')), false) "
+        "FROM pg_roles r WHERE r.rolname = current_user")).one()
+    if rls and not bypass:
+        return (f"the session runs as {who}, which is subject to row-level security on shops and is not the "
+                "commerce_references purpose role: it would see no shop (an export would be empty, an apply would skip "
+                "every entry as unknown). Set COMMERCE_REFERENCES_DATABASE_URL to the references credential.")
+    return None
 TOKEN_MAX = 16_384
 
 
@@ -229,6 +252,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"building_references: could not start: {exc}", file=sys.stderr)
         return EXIT_REFUSED
     try:
+        refusal = _visibility_refusal(db)
+        if refusal:
+            print(f"building_references: refused: {refusal}", file=sys.stderr)
+            return EXIT_REFUSED
         if args.command == "export":
             bundle, stats = bi.export_bundle(db)
             bi.write_private(args.out, bundle)
@@ -253,6 +280,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         db.rollback()  # export / reviews wrote nothing; apply / accept already committed or rolled back
         ctx.__exit__(None, None, None)
     print(json.dumps(summary, indent=1, sort_keys=True))
+    if args.command == "apply" and summary.get("entries") and summary.get("skipped_unknown_shops") == summary["entries"]:
+        # not one entry names a shop this credential can see: a visibility failure, never a completed round
+        print(f"building_references: FAILED: none of the {summary['entries']} entries names a shop this credential can "
+              "see (all skipped as unknown) — the wrong database or credential, not a completed round", file=sys.stderr)
+        return EXIT_REFUSED
     if args.command == "apply" and summary.get("status") == bi.STATUS_PARTIAL:
         print(f"building_references: PARTIAL: {summary['not_applied_stale']} requested change(s) were NOT applied "
               "(stale: the shop's point changed after the export) — run another round", file=sys.stderr)

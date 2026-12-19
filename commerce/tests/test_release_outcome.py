@@ -51,6 +51,28 @@ def test_all_applied_is_complete_exit_0_and_a_repeat_is_idempotent(client, cli_d
     assert _state(cli_db, a["id"]) == (WSP_A, "linked") and _state(cli_db, b["id"]) == (WSP_A, "linked")
 
 
+def test_a_release_that_names_no_shop_this_database_has_fails_and_is_never_complete(client, cli_db, tmp_path, capsys):
+    """H13-REF / AC-13H-12 (2026-12-19): every entry skipped as unknown — the wrong database or a credential that sees
+    no shop (reproduced on the standing seed: 5 000 of 5 000 under the runtime role) — is a FAILURE (exit 2), never an
+    exit-0 "complete" round; nothing is written."""
+    a = _shop(client, "owner-1", "A")
+    cli_db.rollback()
+    bundle = tmp_path / "bundle.json"
+    assert cli.main(["export", "--out", str(bundle)]) == 0
+    capsys.readouterr()
+    doc = json.loads(bundle.read_text())
+    for ref in doc["references"]:
+        ref["external_id"] = ref["external_id"].replace(a["id"], "shop-that-does-not-exist")
+    result = tmp_path / "result.json"
+    result.write_text(json.dumps(_twin(doc)))
+    before = _state(cli_db, a["id"])
+    assert cli.main(["apply", str(result)]) == cli.EXIT_REFUSED == 2
+    io = capsys.readouterr()
+    assert json.loads(io.out)["skipped_unknown_shops"] == json.loads(io.out)["entries"] == 1
+    assert "FAILED" in io.err and "none of the 1 entries names a shop this credential can see" in io.err
+    assert _state(cli_db, a["id"]) == before
+
+
 def test_a_release_with_a_stale_entry_is_partial_exit_3_and_never_forced(client, cli_db, tmp_path, capsys):
     a, b = _shop(client, "owner-1", "A"), _shop(client, "owner-2", "B", lat=P2[0], lng=P2[1])
     cli_db.rollback()

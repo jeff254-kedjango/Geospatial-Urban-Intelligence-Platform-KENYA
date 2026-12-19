@@ -531,6 +531,36 @@ def test_the_references_role_moves_building_references_but_never_a_business(iso)
         c.rollback()
 
 
+def test_the_reference_cli_refuses_a_credential_that_cannot_see_the_shops(iso, monkeypatch, tmp_path, capsys):
+    """H13-REF / AC-13H-12 (2026-12-19). Development without COMMERCE_REFERENCES_DATABASE_URL: the references session
+    falls back to DATABASE_URL — the runtime role, which sees no shop under row-level security. The CLI refuses BEFORE
+    reading (exit 2, the role and the missing credential named, no bundle written) instead of exporting nothing or
+    applying nothing as "complete". On the commerce_references purpose credential it exports every shop."""
+    import json
+
+    from sqlalchemy.orm import sessionmaker
+
+    from PE.commerce.core import database, tenancy
+    from PE.commerce.scripts import building_references as cli
+    out = tmp_path / "bundle.json"
+    tenancy.override_purpose_engines({})
+    monkeypatch.setattr(database, "SessionLocal", sessionmaker(bind=iso.engine("commerce_app")))
+    try:
+        for command in (["export", "--out", str(out)], ["reviews"]):
+            assert cli.main(command) == cli.EXIT_REFUSED, command
+            err = capsys.readouterr().err
+            assert "row-level security on shops" in err and "COMMERCE_REFERENCES_DATABASE_URL" in err, err
+            assert iso.role("commerce_app") in err
+        assert not out.exists()
+        tenancy.override_purpose_engines({"references": iso.engine("commerce_references")})
+        assert cli.main(["export", "--out", str(out)]) == cli.EXIT_DONE
+        summary = json.loads(capsys.readouterr().out)
+        assert summary["references"] + summary["skipped_unexportable"] == 2      # both shops of the fixture
+        assert len(json.loads(out.read_text())["references"]) == summary["references"]
+    finally:
+        tenancy.override_purpose_engines({})
+
+
 def test_the_runtime_role_cannot_become_a_purpose_role_or_switch_row_security_off(iso):
     with iso.engine("commerce_app", isolation_level="AUTOCOMMIT").connect() as c:
         for stmt in [f"SET ROLE {iso.role(r)}" for r in ("commerce_sweeper", "commerce_references", "commerce_staff",
