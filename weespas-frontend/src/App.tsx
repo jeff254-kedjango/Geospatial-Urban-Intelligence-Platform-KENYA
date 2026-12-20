@@ -1,5 +1,5 @@
 // src/App.tsx
-import React, { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, lazy, Suspense } from 'react';
 import { reportSessionGeo } from './api/analytics';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useMatch, useNavigate } from 'react-router';
 import Navbar from './components/layout/Navbar';
@@ -13,15 +13,11 @@ import { MemoHostProvider } from './components/memos/memoHost';
 import MobileBottomNav from './components/layout/MobileBottomNav';
 import ScrollToTop from './components/layout/ScrollToTop';
 import PropertyList from './components/listings/PropertyList';
-import PropertyMap from './components/map/PropertyMap';
 import SortControls from './components/ui/SortControls';
 import ViewToggle, { ViewMode } from './components/ui/ViewToggle';
 import SaveSearchButton from './components/ui/SaveSearchButton';
 import ContentModeToggle, { ContentMode } from './components/ui/ContentModeToggle';
 import ShortsShelf from './components/shorts/ShortsShelf';
-import VerticalVideoFeed from './components/shorts/VerticalVideoFeed';
-import AdvancedSearchModal from './components/ui/AdvancedSearchModal';
-import PropertyDetails from './components/property/PropertyDetails';
 import RouteErrorBoundary from './components/ui/RouteErrorBoundary';
 import PageTransition from './components/ui/PageTransition';
 import PageMeta from './components/ui/PageMeta';
@@ -56,6 +52,15 @@ const DiscoverPage = lazy(() => import('./pages/DiscoverPage'));
 const MyShopOrdersPage = lazy(() => import('./pages/MyShopOrdersPage'));
 const MarketsPage = lazy(() => import('./pages/MarketsPage'));
 const MarketDetailPage = lazy(() => import('./pages/MarketDetailPage'));
+// Not needed to paint any page, so not in the first bundle (2026-12-20 performance pass): the map view of the listings
+// and the details panel (both bring Leaflet), the vertical video feed and the advanced-search dialog load on first use.
+const PropertyMap = lazy(() => import('./components/map/PropertyMap'));
+const PropertyDetails = lazy(() => import('./components/property/PropertyDetails'));
+const VerticalVideoFeed = lazy(() => import('./components/shorts/VerticalVideoFeed'));
+const AdvancedSearchModal = lazy(() => import('./components/ui/AdvancedSearchModal'));
+// The floating chat window (thread, calls, attachments) is mounted on every page but shows nothing until there is a
+// prompt or a conversation: it loads beside the page instead of in front of it.
+const ShopFloorChatWindow = lazy(() => import('./components/shopfloor/ShopFloorChatWindow'));
 // §8 storefront page — /shop/:key handles both the canonical shareable URL (/shop/@<handle>) and
 // the legacy fallback (/shop/<sellerId>). The "@" prefix inside the SAME param slot disambiguates
 // the two families — no route ordering ambiguity, no shadow matches.
@@ -65,7 +70,6 @@ import { ToastProvider, useToast } from './context/ToastContext';
 import { RevealProvider, useReveal } from './context/RevealContext';
 import ThemeProvider from './theme/ThemeProvider';
 import { ShopFloorProvider } from './components/shopfloor/ShopFloorContext';
-import ShopFloorChatWindow from './components/shopfloor/ShopFloorChatWindow';
 import ToastContainer from './components/ui/Toast';
 import SoftGate from './components/billing/SoftGate';
 import SessionGate from './components/auth/SessionGate';
@@ -101,6 +105,9 @@ const AppContent: React.FC = () => {
   // (/shop/…), trade and markets included. Only the business workspace (/trade/sell…, a tool with its own
   // shell) keeps the slim footer, in the same shell colour.
   const workspaceSurface = /^\/trade\/sell(\/|$)/.test(pathname);
+  // The home feed (listings + short videos) is asked for only where it is shown: `/` and the `/properties/:id`
+  // deep link over it. Before 2026-12-20 every page — a storefront included — fetched both on load.
+  const onHome = pathname === '/' || /^\/properties\/[^/]+$/.test(pathname);
 
   // Report browser geolocation once per session for analytics (silent — only if already granted).
   useEffect(() => {
@@ -155,6 +162,7 @@ const AppContent: React.FC = () => {
   } = usePropertySearch(
     searchApplied ? filters : { skip: 0, limit: 12, sort_by: filters.sort_by, sort_order: filters.sort_order },
     token,
+    onHome,
   );
 
   const SHELF_PAGE_SIZE = 6; // shorts per inline shelf
@@ -164,7 +172,7 @@ const AppContent: React.FC = () => {
     hasNextPage: hasNextShortsPage,
     isLoading: shortsLoading,
     isError: shortsError,
-  } = useShortsFeed(token, SHELF_PAGE_SIZE);
+  } = useShortsFeed(token, SHELF_PAGE_SIZE, onHome);
 
   const {
     properties: nearbyProperties,
@@ -247,10 +255,12 @@ const AppContent: React.FC = () => {
     }
   };
 
-  const handleDismiss = (property: Property) => {
+  // Stable handlers: the memoised cards (PropertyCard) re-render only when their own listing changes.
+  const handleDismiss = useCallback((property: Property) => {
     dismiss(property.id);
     toast.success("Listing hidden — you won't see this again");
-  };
+  }, [dismiss, toast]);
+  const handleSelect = useCallback((property: Property) => setSelectedPropertyId(property.id), []);
 
   // The home view. Rendered by BOTH `/` and the `/properties/:id` deep-link route so the
   // property details panel (driven by `selectedPropertyId`) appears OVER the normal home page,
@@ -309,26 +319,25 @@ const AppContent: React.FC = () => {
                       <div className="interleaved-feed">
                         {filteredPages.map((pageItems, pageIdx) => {
                           if (pageItems.length === 0) return null;
-                          const shelfStart = (pageIdx - 1) * SHELF_PAGE_SIZE;
-                          const shelfShorts = pageIdx > 0
-                            ? visibleShorts.slice(shelfStart, shelfStart + SHELF_PAGE_SIZE)
-                            : [];
+                          // Video first (Owner, 2026-12-20): every page of cards — the first included — is
+                          // preceded by its slice of short videos; "Load more" brings the next slice with the
+                          // next page of cards.
+                          const shelfStart = pageIdx * SHELF_PAGE_SIZE;
+                          const shelfShorts = visibleShorts.slice(shelfStart, shelfStart + SHELF_PAGE_SIZE);
                           return (
                             <React.Fragment key={`page-${pageIdx}`}>
-                              {pageIdx > 0 && (
-                                <ShortsShelf
-                                  shorts={shelfShorts}
-                                  isLoading={shortsLoading && shelfShorts.length === 0}
-                                  isError={shortsError}
-                                  onSelect={(id) => { setVideoFeedInitialId(id); setContentMode('video'); }}
-                                  onDismiss={(id) => { dismiss(id); toast.success("Listing hidden — you won't see this again"); }}
-                                  onSeeAll={() => { setVideoFeedInitialId(null); setContentMode('video'); }}
-                                  heading={pageIdx === 1 ? 'Watch homes near you' : 'More homes on video'}
-                                />
-                              )}
+                              <ShortsShelf
+                                shorts={shelfShorts}
+                                isLoading={shortsLoading && shelfShorts.length === 0}
+                                isError={shortsError}
+                                onSelect={(id) => { setVideoFeedInitialId(id); setContentMode('video'); }}
+                                onDismiss={(id) => { dismiss(id); toast.success("Listing hidden — you won't see this again"); }}
+                                onSeeAll={() => { setVideoFeedInitialId(null); setContentMode('video'); }}
+                                heading={pageIdx === 0 ? 'Watch homes near you' : 'More homes on video'}
+                              />
                               <PropertyList
                                 properties={pageItems}
-                                onSelect={(property: Property) => setSelectedPropertyId(property.id)}
+                                onSelect={handleSelect}
                                 onDismiss={handleDismiss}
                                 loading={false}
                                 error={null}
@@ -336,11 +345,15 @@ const AppContent: React.FC = () => {
                             </React.Fragment>
                           );
                         })}
-                        {/* First-load / error states — only when there are no pages yet. */}
+                        {/* First-load / error states — only when there are no pages yet. The video shelf holds its
+                            place above the card skeletons while both load, so the cards do not jump down. */}
+                        {filteredPages.length === 0 && listLoading && shortsLoading && (
+                          <ShortsShelf shorts={[]} isLoading isError={false} onSelect={() => undefined} onSeeAll={() => undefined} />
+                        )}
                         {filteredPages.length === 0 && (
                           <PropertyList
                             properties={[]}
-                            onSelect={(property: Property) => setSelectedPropertyId(property.id)}
+                            onSelect={handleSelect}
                             onDismiss={handleDismiss}
                             loading={listLoading}
                             error={listError ? String(listError) : null}
@@ -350,7 +363,7 @@ const AppContent: React.FC = () => {
                     ) : (
                       <PropertyList
                         properties={displayProperties}
-                        onSelect={(property: Property) => setSelectedPropertyId(property.id)}
+                        onSelect={handleSelect}
                         onDismiss={handleDismiss}
                         loading={listLoading}
                         error={listError ? String(listError) : null}
@@ -365,16 +378,18 @@ const AppContent: React.FC = () => {
                     )}
                   </>
                 ) : (
-                  <PropertyMap
-                    properties={displayProperties}
-                    onSelect={(property: Property) => setSelectedPropertyId(property.id)}
-                    loading={listLoading}
-                    center={filters.latitude && filters.longitude ? [filters.latitude, filters.longitude] : undefined}
-                    onGetDirections={async (property: Property) => {
-                      const coords = await requestReveal(property.id);
-                      if (coords) openDirections(coords);
-                    }}
-                  />
+                  <Suspense fallback={<RouteLoader />}>
+                    <PropertyMap
+                      properties={displayProperties}
+                      onSelect={(property: Property) => setSelectedPropertyId(property.id)}
+                      loading={listLoading}
+                      center={filters.latitude && filters.longitude ? [filters.latitude, filters.longitude] : undefined}
+                      onGetDirections={async (property: Property) => {
+                        const coords = await requestReveal(property.id);
+                        if (coords) openDirections(coords);
+                      }}
+                    />
+                  </Suspense>
                 )}
               </div>
             </>
@@ -437,33 +452,41 @@ const AppContent: React.FC = () => {
       </Routes>
       </PageTransition>
       {contentMode === 'video' && (
-        <VerticalVideoFeed
-          token={token}
-          onSelect={(id) => setSelectedPropertyId(id)}
-          onDismiss={(id) => { dismiss(id); toast.success("Listing hidden — you won't see this again"); }}
-          isDismissed={isDismissed}
-          onExit={() => { setContentMode('image'); setVideoFeedInitialId(null); }}
-          initialShortId={videoFeedInitialId}
-        />
+        <Suspense fallback={null}>
+          <VerticalVideoFeed
+            token={token}
+            onSelect={(id) => setSelectedPropertyId(id)}
+            onDismiss={(id) => { dismiss(id); toast.success("Listing hidden — you won't see this again"); }}
+            isDismissed={isDismissed}
+            onExit={() => { setContentMode('image'); setVideoFeedInitialId(null); }}
+            initialShortId={videoFeedInitialId}
+          />
+        </Suspense>
       )}
       {/* PropertyDetails is rendered AFTER VerticalVideoFeed so that — when both are
           mounted (user clicked Details from inside the video feed) — the details panel
           stacks above the feed. Both use --z-modal, so DOM order is the tiebreaker. */}
       {selectedPropertyId && activeProperty?.id === selectedPropertyId && (
-        <PropertyDetails
-          property={activeProperty}
-          onClose={closeDetails}
-        />
+        <Suspense fallback={null}>
+          <PropertyDetails
+            property={activeProperty}
+            onClose={closeDetails}
+          />
+        </Suspense>
       )}
-      <AdvancedSearchModal
-        isOpen={advancedOpen}
-        onClose={() => setAdvancedOpen(false)}
-        filters={filters}
-        onApply={(advFilters) => {
-          handleFilterChange(advFilters);
-          handleSearch();
-        }}
-      />
+      {advancedOpen && (
+        <Suspense fallback={null}>
+          <AdvancedSearchModal
+            isOpen
+            onClose={() => setAdvancedOpen(false)}
+            filters={filters}
+            onApply={(advFilters) => {
+              handleFilterChange(advFilters);
+              handleSearch();
+            }}
+          />
+        </Suspense>
+      )}
       {/* One site footer everywhere (Owner, 2026-12-20); the business workspace keeps its slim footer. */}
       {workspaceSurface ? <AppFooter /> : <Footer />}
       <MemoBar placement="everywhere" />
@@ -493,7 +516,7 @@ const App: React.FC = () => {
                 <MemoHostProvider>
                   <AppContent />
                 </MemoHostProvider>
-                <ShopFloorChatWindow />
+                <Suspense fallback={null}><ShopFloorChatWindow /></Suspense>
               </ShopFloorProvider>
               <ToastContainer />
               <SoftGate />

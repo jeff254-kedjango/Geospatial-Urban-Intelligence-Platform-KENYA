@@ -76,14 +76,14 @@
 /* ── Inline variant (desktop): box in the navbar, dropdown anchored below ── */
 .navbar-search--inline {
   position: relative;
-  width: 280px;
-  max-width: 340px;
+  width: 305px;            /* Owner, 2026-12-20: 25px longer than the former 280px */
+  max-width: 365px;
 }
 
 /* A little breathing room + slight grow when the box is focused, so it reads as the active element.
    Resting/focused/max all shift together by the same 10px so the focus grow-delta stays 40px. */
 .navbar-search--inline:focus-within {
-  width: 320px;
+  width: 345px;
 }
 
 .navbar-search__dropdown {

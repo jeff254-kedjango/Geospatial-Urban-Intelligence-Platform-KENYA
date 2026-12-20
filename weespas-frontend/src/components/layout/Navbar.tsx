@@ -9,7 +9,7 @@
    hides on mobile scroll-down.
    ========================================================================== */
 
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useAuth } from '../../context/AuthContext';
 import { useFavorites } from '../../hooks/useFavorites';
@@ -39,27 +39,34 @@ const Navbar: React.FC = () => {
   const [scrolled, setScrolled] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [lastScrollY, setLastScrollY] = useState(0);
   const helpWrapRef = useRef<HTMLDivElement>(null);
   const megaAnchorRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<number | null>(null);
 
-  /* Hide the bar on mobile scroll-down; lift the dock (stronger shadow) once the page has scrolled. */
-  const handleScroll = useCallback(() => {
-    const currentY = window.scrollY;
-    if (window.innerWidth <= 768) {
-      setHidden(currentY > lastScrollY && currentY > 120);
-    } else {
-      setHidden(false);
-    }
-    setScrolled(currentY > 8);
-    setLastScrollY(currentY);
-  }, [lastScrollY]);
-
+  /* Hide the bar on mobile scroll-down; lift the dock (stronger shadow) once the page has scrolled.
+     Scrolling must stay cheap: the last position lives in a ref (not state), the work is done at most once
+     per frame, and React re-renders the bar only when one of the two booleans actually flips — not on
+     every scroll event, as it did before 2026-12-20. */
   useEffect(() => {
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [handleScroll]);
+    let lastY = window.scrollY;
+    let queued = false;
+    const apply = () => {
+      queued = false;
+      const y = window.scrollY;
+      const hide = window.innerWidth <= 768 && y > lastY && y > 120;
+      const lifted = y > 8;
+      lastY = y;
+      setHidden((was) => (was === hide ? was : hide));
+      setScrolled((was) => (was === lifted ? was : lifted));
+    };
+    const onScroll = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(apply);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   /* Close the mega menu on Escape */
   useEffect(() => {

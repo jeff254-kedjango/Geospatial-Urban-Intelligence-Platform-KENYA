@@ -78,3 +78,14 @@
     gap: var(--space-4);
   }
 }
+
+/* Phones: two cards per row, like the storefront's products (PropertyCard.css has the compact card). */
+@media (max-width: 640px) {
+  .property-grid,
+  .property-grid--loading {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  .property-card--skeleton { min-height: 200px; padding: var(--space-2); gap: var(--space-2); }
+  .skeleton-image { height: 110px; }
+}

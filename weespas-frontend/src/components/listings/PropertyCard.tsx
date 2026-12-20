@@ -6,6 +6,7 @@ import TrustedImage from '../ui/TrustedImage';
 import VerifiedBadge from '../ui/VerifiedBadge';
 import ListingTypeBadge from '../ui/ListingTypeBadge';
 import DismissButton from '../ui/DismissButton';
+import FloorPlanChip from './FloorPlanChip';
 import './PropertyCard.css';
 
 interface PropertyCardProps {
@@ -27,7 +28,7 @@ const formatLocation = (property: Property): string | null => {
   return deduped.slice(0, 2).join(', ');
 };
 
-const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect, onDismiss }) => {
+const PropertyCardBase: React.FC<PropertyCardProps> = ({ property, onSelect, onDismiss }) => {
   // Resolve image: main_image (from list endpoint) → images[0] (from detail endpoint) → null
   const image = property.main_image
     ?? property.images?.find((img) => img.is_main)
@@ -59,6 +60,7 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect, onDismi
           src={image?.thumbnail_url || image?.url}
           alt={image?.alt_text ?? property.title}
           loading="lazy"
+          decoding="async"
           width={160}
           height={120}
           fallback={<span>{property.title?.slice(0, 1)}</span>}
@@ -66,6 +68,8 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect, onDismi
         {property.listing_type && (
           <ListingTypeBadge type={property.listing_type} className="property-card__listing-badge" />
         )}
+        {/* Floor plan: point at it (or tap it on a phone) to see the plan the owner shares — asked for only then. */}
+        <FloorPlanChip propertyId={property.id} title={property.title} />
       </div>
       <div className="property-card__body">
         <div className="property-card__row">
@@ -108,5 +112,9 @@ const PropertyCard: React.FC<PropertyCardProps> = ({ property, onSelect, onDismi
     </div>
   );
 };
+
+/** Memoised: a page of cards does not re-render when something else on the home page changes (a scroll flag, the
+ *  sort control, another page of results arriving) — only when its own listing or handlers do. */
+const PropertyCard = React.memo(PropertyCardBase);
 
 export default PropertyCard;

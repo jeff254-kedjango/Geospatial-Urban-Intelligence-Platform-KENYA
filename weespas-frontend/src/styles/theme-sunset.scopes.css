@@ -154,7 +154,144 @@
   color: var(--color-text);
 }
 
-/* ── surface — 195 selectors ── */
+/* ── page · @media (max-width: 768px) — 1 selector ── */
+@media (max-width: 768px) {
+  :root[data-theme="sunset"] .navbar .navbar__inner {
+    --color-bg: #003049;
+    --color-text: #fdf0d5;
+    --color-text-primary: #fdf0d5;
+    --color-text-strong: #ffffff;
+    --color-text-secondary: #bec0b2;
+    --color-text-muted: #bec0b2;
+    --color-muted: #bec0b2;
+    --color-text-tertiary: #b1b6ab;
+    --color-primary-text: #fdf0d5;
+    --color-primary-text-hover: #8fb9d3;
+    --color-primary-text-strong: #ffffff;
+    --color-primary-border: #fdf0d5;
+    --color-primary-border-hover: #ffffff;
+    --color-emerald-deep: #fdf0d5;
+    --color-accent-text: #8fb9d3;
+    --color-accent-text-hover: #b3d2e4;
+    --color-accent-border: #669bbc;
+    --color-indicator: #669bbc;
+    --color-accent-muted: rgba(102, 155, 188, 0.2);
+    --ink-rgb: 253, 240, 213;
+    --tint-rgb: 253, 240, 213;
+    --color-border: rgba(253, 240, 213, 0.22);
+    --color-border-subtle: rgba(253, 240, 213, 0.07);
+    --color-border-strong: rgba(253, 240, 213, 0.5);
+    --color-hairline: rgba(253, 240, 213, 0.14);
+    --color-hairline-strong: rgba(253, 240, 213, 0.28);
+    --color-surface-alt: rgba(253, 240, 213, 0.08);
+    --color-surface-2: rgba(253, 240, 213, 0.06);
+    --color-surface-sunken: rgba(253, 240, 213, 0.08);
+    --color-surface-hover: rgba(253, 240, 213, 0.12);
+    --color-surface-muted: rgba(253, 240, 213, 0.08);
+    --color-bg-subtle: rgba(253, 240, 213, 0.06);
+    --color-bg-elevated: rgba(253, 240, 213, 0.1);
+    --glass-bg-light: rgba(253, 240, 213, 0.05);
+    --glass-border-light: 1.5px solid rgba(253, 240, 213, 0.18);
+    --field-bg: #fdf0d5;
+    --field-fg: #003049;
+    --field-border: rgba(253, 240, 213, 0.5);
+    --action-bg: #c1121f;
+    --action-bg-hover: #a30f1a;
+    --action-bg-active: #8a0c15;
+    --action-fg: #ffffff;
+    --action-fg-rgb: 255, 255, 255;
+    --cta-bg: #c1121f;
+    --cta-bg-hover: #a30f1a;
+    --cta-fg: #ffffff;
+    --cta-fg-rgb: 255, 255, 255;
+    --selected-bg: #669bbc;
+    --selected-bg-hover: #7babc8;
+    --selected-fg: #001d2d;
+    --selected-fg-rgb: 0, 29, 45;
+    --selected-ring: transparent;
+    --fill-strong: #fdf0d5;
+    --fill-strong-fg: #003049;
+    --fill-strong-fg-rgb: 0, 48, 73;
+    --fill-strong-accent: #c1121f;
+    --color-success: #34d399;
+    --color-success-fg: #5fd4a8;
+    --color-success-bg: rgba(52, 211, 153, 0.16);
+    --color-error: #ff9d94;
+    --color-danger: #ff9d94;
+    --color-danger-strong: #ffc2bc;
+    --color-warning: #f5c26b;
+    --color-warn: #f5c26b;
+    --color-warning-dark: #f5c26b;
+    --color-warn-soft: rgba(245, 194, 107, 0.16);
+    --color-info: #8fb9d3;
+    --color-primary-strong: #8fb9d3;
+    --color-primary-soft: rgba(102, 155, 188, 0.16);
+    --color-rent: #b9d3ff;
+    --color-heart: #e5383b;
+    --color-heart-bg: rgba(229, 56, 59, 0.16);
+    --color-cat-general: #fdf0d5;
+    --color-cat-hardware: #a9b4c2;
+    --skeleton-base: rgba(253, 240, 213, 0.1);
+    --skeleton-shine: rgba(253, 240, 213, 0.2);
+    --loader-ring: #fdf0d5;
+    --loader-beam: #fdf0d5;
+    --loader-core: #c1121f;
+    --loader-sweep: #fdf0d5;
+    --loader-glow: #c1121f;
+    --gray-50: rgba(253, 240, 213, 0.05);
+    --gray-100: rgba(253, 240, 213, 0.09);
+    --gray-200: rgba(253, 240, 213, 0.2);
+    --gray-300: rgba(253, 240, 213, 0.34);
+    --gray-400: #b1b6ab;
+    --gray-500: #bec0b2;
+    --gray-600: #cacab9;
+    --gray-700: #fdf0d5;
+    --gray-800: #fdf0d5;
+    --gray-900: #ffffff;
+    --slate-50: rgba(253, 240, 213, 0.05);
+    --slate-100: rgba(253, 240, 213, 0.09);
+    --slate-200: rgba(253, 240, 213, 0.2);
+    --slate-300: rgba(253, 240, 213, 0.34);
+    --slate-400: #b1b6ab;
+    --slate-500: #bec0b2;
+    --slate-600: #cacab9;
+    --slate-700: #fdf0d5;
+    --slate-800: #fdf0d5;
+    --slate-900: #ffffff;
+    --text: #fdf0d5;
+    --text-muted: #bec0b2;
+    --border: rgba(253, 240, 213, 0.22);
+    --surface: #fdf0d5;
+    --surface-alt: rgba(253, 240, 213, 0.08);
+    --surface-hover: rgba(253, 240, 213, 0.12);
+    --accent: #c1121f;
+    --accent-hover: #a30f1a;
+    --accent-soft: rgba(193, 18, 31, 0.12);
+    --danger: #ff9d94;
+    --danger-hover: #ffc2bc;
+    --success: #5fd4a8;
+  }
+  :root[data-theme="sunset"] :is(
+    .navbar .navbar__inner
+  ) > * {
+    --focus-ring-color: #fdf0d5;
+    --focus-ring-color-soft: #fdf0d5;
+    --focus-ring-color-accent: #fdf0d5;
+    --focus-ring-halo: #003049;
+  }
+  :where(:root[data-theme="sunset"]) :where(
+    .navbar .navbar__inner
+  ) {
+    color: var(--color-text);
+  }
+  :where(:root[data-theme="sunset"]) :where(
+    .navbar .navbar__inner
+  ):is(a, button, input, select, textarea) {
+    color: var(--color-text);
+  }
+}
+
+/* ── surface — 197 selectors ── */
 :root[data-theme="sunset"] .secondary-button,
 :root[data-theme="sunset"] .analytics-tile,
 :root[data-theme="sunset"] .analytics-chart-card,
@@ -192,6 +329,8 @@
 :root[data-theme="sunset"] .search-panel,
 :root[data-theme="sunset"] .field-group input:focus,
 :root[data-theme="sunset"] .field-group select:focus,
+:root[data-theme="sunset"] .fplan-chip,
+:root[data-theme="sunset"] .fplan,
 :root[data-theme="sunset"] .property-card,
 :root[data-theme="sunset"] .property-card--skeleton,
 :root[data-theme="sunset"] .empty-state,
@@ -503,6 +642,8 @@
   .search-panel,
   .field-group input:focus,
   .field-group select:focus,
+  .fplan-chip,
+  .fplan,
   .property-card,
   .property-card--skeleton,
   .empty-state,
@@ -705,6 +846,8 @@
   .search-panel,
   .field-group input:focus,
   .field-group select:focus,
+  .fplan-chip,
+  .fplan,
   .property-card,
   .property-card--skeleton,
   .empty-state,
@@ -904,6 +1047,8 @@
   .search-panel,
   .field-group input:focus,
   .field-group select:focus,
+  .fplan-chip,
+  .fplan,
   .property-card,
   .property-card--skeleton,
   .empty-state,
@@ -2151,7 +2296,7 @@
   }
 }
 
-/* ── on-action — 62 selectors ── */
+/* ── on-action — 63 selectors ── */
 :root[data-theme="sunset"] .code-entry__submit,
 :root[data-theme="sunset"] .code-entry__submit:hover:not(:disabled),
 :root[data-theme="sunset"] .footer__submit,
@@ -2159,6 +2304,7 @@
 :root[data-theme="sunset"] .footer__submit:active,
 :root[data-theme="sunset"] .mad__more,
 :root[data-theme="sunset"] .navbar__badge--cta,
+:root[data-theme="sunset"] .fplan__open,
 :root[data-theme="sunset"] .map-popup__cta,
 :root[data-theme="sunset"] .map-popup__cta:hover,
 :root[data-theme="sunset"] .memo__action,
@@ -2241,6 +2387,7 @@
   .footer__submit:active,
   .mad__more,
   .navbar__badge--cta,
+  .fplan__open,
   .map-popup__cta,
   .map-popup__cta:hover,
   .memo__action,
@@ -2307,6 +2454,7 @@
   .footer__submit:active,
   .mad__more,
   .navbar__badge--cta,
+  .fplan__open,
   .map-popup__cta,
   .map-popup__cta:hover,
   .memo__action,

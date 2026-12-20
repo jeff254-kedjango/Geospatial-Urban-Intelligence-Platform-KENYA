@@ -18,9 +18,9 @@
   height: 64px;
   padding: 0 6px;
   border-radius: var(--radius-full);
-  background: var(--navbar-bg);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  /* no backdrop blur: a fixed bar that re-blurs the page on every scrolled frame is the costliest paint on a phone */
+  /* …so the shell colour is laid over the opaque page colour: nothing shows through the bar */
+  background: linear-gradient(var(--navbar-bg), var(--navbar-bg)), var(--color-bg);
   border: 1px solid var(--color-hairline);
   box-shadow: 0 2px 6px rgba(var(--ink-shadow-rgb), 0.08), 0 18px 40px -16px rgba(var(--ink-shadow-rgb), 0.55);
 }

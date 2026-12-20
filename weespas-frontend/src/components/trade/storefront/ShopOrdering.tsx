@@ -72,7 +72,9 @@ const Stepper: React.FC<{ quantity: number; busy: boolean; name: string; onSet: 
   </span>
 );
 
-const ItemCard: React.FC<{ item: PublicItem; basket: BasketOut | undefined; busy: boolean; onSet: SetLine }> = ({ item, basket, busy, onSet }) => {
+/** Memoised: typing in the shop's search, switching a category or opening the order sheet re-renders only the cards
+ *  whose own props changed — not the whole catalogue (up to AUTO_LOAD_LIMIT cards). */
+const ItemCard = React.memo<{ item: PublicItem; basket: BasketOut | undefined; busy: boolean; onSet: SetLine }>(({ item, basket, busy, onSet }) => {
   const [variantId, setVariantId] = useState('');
   const variant = item.variants.find((v) => v.id === variantId);
   const chosen = item.has_variants ? variant : item;
@@ -144,7 +146,8 @@ const ItemCard: React.FC<{ item: PublicItem; basket: BasketOut | undefined; busy
       </div>
     </li>
   );
-};
+});
+ItemCard.displayName = 'ItemCard';
 
 const BasketLineRow: React.FC<{ line: BasketLine; currency: string; busy: boolean; onSet: (line: BasketLine, quantity: number) => void }> = ({ line, currency, busy, onSet }) => {
   const name = `${line.title}${line.variant_name ? ` — ${line.variant_name}` : ''}`;
@@ -378,6 +381,10 @@ const ShopOrdering: React.FC<ShopOrderingProps> = ({ session, shopId, hours }) =
     setPlaced(null);
     setItem.mutate({ listing_id: listingId, variant_id: variantId, quantity: Math.max(0, quantity) });
   };
+  // The cards get ONE handler for the life of the page (it calls the latest `set`), so they stay memoised.
+  const latestSet = useRef(set);
+  useEffect(() => { latestSet.current = set; });
+  const setFromCard = useCallback<SetLine>((listingId, variantId, quantity) => latestSet.current(listingId, variantId, quantity), []);
   const onOrdered = (order: ShopOrder, replayed: boolean) => {
     toast.success(replayed ? 'This order was already placed.' : 'Order placed. No payment was taken.');
     setPlaced({ order, replayed });
@@ -413,7 +420,7 @@ const ShopOrdering: React.FC<ShopOrderingProps> = ({ session, shopId, hours }) =
         {shown.length > 0 && (
           <ul className="st-grid">
             {/* Nothing can be added until the server's basket is known: the quantity sent builds on its line. */}
-            {shown.map((item) => <ItemCard key={item.id} item={item} basket={mine} busy={busy || !mine} onSet={set} />)}
+            {shown.map((item) => <ItemCard key={item.id} item={item} basket={mine} busy={busy || !mine} onSet={setFromCard} />)}
           </ul>
         )}
         {items.hasNextPage && list.length >= AUTO_LOAD_LIMIT && (

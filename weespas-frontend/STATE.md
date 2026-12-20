@@ -31,6 +31,9 @@ maps via Leaflet; charts via Recharts. Native `fetch` (no axios).
   hours, and "View on map" → `map/BranchMap.tsx` with directions) and
   `storefront/StorefrontHours.tsx` (status in words, the week with today lit, upcoming
   changed days, ways of receiving an order) — then the catalogue and the order panel.
+- **listings/** — PropertyCard / PropertyList (the home grid; two cards per row on phones) and
+  FloorPlanChip: the "Floor plan" label on every card — a hover pop-up with a pointer, a
+  bottom sheet on touch — reading `GET /properties/{id}/documents` (+ `/file`) only when used.
 - **property/** — PropertyDetails (+ById), gallery/lightbox.
 - **shorts/** — vertical video feed / Reels (ShortsShelf, VerticalVideoFeed,
   ShortItem, ShortCard).
@@ -93,3 +96,20 @@ page-level interaction tests next.
 ## Hygiene note
 A `.gitignore` now excludes `node_modules/`, `dist/`, and `.env` (none were
 ignored before). The on-disk `dist/` is a build artifact and is not tracked.
+
+## Home page order (2026-12-20)
+Hero → featured gallery → "Latest properties near you": each page of results is preceded by its
+slice of the short-video shelf (video first; the shelf is absent when the feed has no videos),
+then the listing cards.
+
+## What a page loads (2026-12-20 performance pass)
+- The home feed (`/properties`, `/properties/shorts`) is requested only on `/` and
+  `/properties/:id` — not on every route.
+- Loaded on first use, not in the first bundle: the listings map and the details panel (Leaflet),
+  the vertical video feed, the advanced-search dialog, the storefront's branch map.
+- Motion follows `styles/interactions.css`: only transform / opacity are animated, nothing loops at
+  rest, hover effects sit behind `(hover: hover)`, every animation has a reduced-motion rule. No
+  backdrop blur on the phone's fixed bars or on dialog scrims.
+- Long lists (storefront products, listing cards) use `content-visibility: auto` and memoised
+  cards; the navbar reacts to scrolling at most once per frame and re-renders only on a change.
+- Measured with `e2e/perf-audit.e2e.cjs` (real browser, production build, disposable stack).

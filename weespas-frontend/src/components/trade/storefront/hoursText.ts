@@ -88,11 +88,17 @@ export function shortStatus(status: OpeningStatus): string {
   return w.state === 'open' ? `Open · closes ${when}` : `Closed · opens ${when}`;
 }
 
+export interface DayRange {
+  opens: string;
+  closes: string;
+  overnight: boolean;
+}
+
 export interface DayHours {
   weekday: number;
   short: string;
   long: string;
-  ranges: string[];
+  ranges: DayRange[];
 }
 
 /** One range as the service stated it: "08:00 – 18:00", "20:00 – 02:00 (next day)". */
@@ -106,7 +112,8 @@ export function weekOf(weekly: WeeklyInterval[]): DayHours[] {
     weekday,
     short,
     long: WEEKDAY_LONG[weekday],
-    ranges: weekly.filter((w) => w.weekday === weekday).sort((a, b) => a.opens.localeCompare(b.opens)).map(formatRange),
+    ranges: weekly.filter((w) => w.weekday === weekday).sort((a, b) => a.opens.localeCompare(b.opens))
+      .map(({ opens, closes, overnight }) => ({ opens, closes, overnight })),
   }));
 }
 

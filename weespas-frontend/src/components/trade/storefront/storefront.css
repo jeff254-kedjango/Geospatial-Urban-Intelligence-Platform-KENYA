@@ -20,7 +20,10 @@
   font-size: var(--text-2xl);
 }
 .st-identity__text { flex: 1 1 280px; min-width: 0; }
-.st-identity__tags { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-2); }
+/* The tag row and the action row keep their height while the profile, the hours and the chat are still loading,
+   so the hero does not grow — and push the page down — when they arrive. */
+.st-identity__tags { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-2); min-height: 26px; }
+.st-identity__actions--reserve { min-height: 42px; }
 .st-identity__name {
   margin: 0;
   font-family: var(--font-heading);
@@ -69,15 +72,18 @@
 .st-follow--on { background: #fff; color: var(--color-primary); border-color: #fff; }
 .st-identity__chat .sf-btn { height: 42px; border-radius: var(--radius-full); padding: 0 var(--space-5); }
 
-/* ── about + visit (2026-12-20: branch picker and a living hours card replace the printed facts) ── */
+/* ── about + visit (2026-12-20: branch picker and a living hours card replace the printed facts) ──
+   Stacked: the shop's bio first, the Visit card under it (Owner, 2026-12-20). While the branch list is OPEN the
+   block is raised above what follows it on the page — the order panel, the product cards, the phone's basket bar —
+   so the list is never covered (it stays under the navbar, the bottom dock and every dialog). Only while open: at
+   rest the cards must scroll UNDER the phone's fixed basket bar, not over it. */
+.st-about--raised { position: relative; z-index: calc(var(--z-sticky) + 10); }
 .st-about {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: var(--space-5);
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
   margin-top: var(--space-6);
 }
-.st-about--single { grid-template-columns: minmax(0, 1fr); }
 .st-info {
   position: relative;
   padding: var(--space-5) var(--space-6) var(--space-6);
@@ -85,9 +91,17 @@
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-soft);
-  animation: st-rise var(--duration-slow) var(--ease-out) both;
+  /* `backwards`, not `both`: a finished animation that keeps filling would keep the card a stacking context */
+  animation: st-rise var(--duration-slow) var(--ease-out) backwards;
 }
 .st-visit { animation-delay: 60ms; }
+/* Wide screens: the branch picker beside the hours, so neither stretches across the whole page. */
+@media (min-width: 900px) {
+  .st-visit { display: grid; grid-template-columns: minmax(280px, 400px) minmax(0, 1fr); column-gap: var(--space-8); align-items: start; }
+  .st-visit > .st-info__eyebrow { grid-column: 1 / -1; }
+  .st-visit > .st-hours { margin-top: 0; padding-top: 0; border-top: 0; }
+  .st-visit > .st-hours:first-of-type:nth-child(2) { grid-column: 1 / -1; }
+}
 .st-info__eyebrow {
   display: inline-flex;
   align-items: center;
@@ -129,6 +143,18 @@
 @keyframes st-ping { 0% { transform: scale(0.6); opacity: 0.9; } 80%, 100% { transform: scale(1.6); opacity: 0; } }
 
 .st-hours { display: grid; gap: var(--space-4); margin-top: var(--space-4); }
+/* Placeholders that hold the cards' height while the profile and the hours load, so what is below them (the tabs,
+   the catalogue) does not jump down when they arrive. */
+.st-hours--loading { min-height: 148px; align-content: start; }
+.st-ph { display: block; border-radius: var(--radius-md); background: var(--color-surface-sunken); }
+.st-ph--line { height: 14px; width: 100%; }
+.st-ph--line + .st-ph--line { margin-top: 10px; width: 62%; }
+/* the bio's placeholder is the height of a typical bio (label + three or four lines on a phone, two on a desktop) */
+.st-about__card[aria-hidden='true'] { min-height: 96px; }
+@media (max-width: 640px) { .st-about__card[aria-hidden='true'] { min-height: 143px; } }
+.st-ph--status { height: 24px; width: 220px; max-width: 70%; }
+.st-ph--week { height: 52px; }
+.st-ph--chips { height: 34px; width: 280px; max-width: 80%; border-radius: var(--radius-full); }
 .st-week {
   list-style: none;
   margin: 0;
@@ -149,7 +175,7 @@
   min-width: 0;
   transition: transform var(--duration-fast) var(--ease-out);
 }
-.st-week__day:hover { transform: translateY(-2px); }
+@media (hover: hover) { .st-week__day:hover { transform: translateY(-2px); } }
 .st-week__name { font-size: var(--text-2xs); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-secondary); }
 .st-week__time { font-size: var(--text-2xs); font-weight: 700; color: var(--color-text); line-height: 1.3; font-variant-numeric: tabular-nums; }
 .st-week__time--closed { color: var(--color-text-tertiary); font-weight: 600; }
@@ -322,12 +348,13 @@
 }
 .st-branch-map-btn:hover { border-color: var(--color-primary-border); }
 .st-branch-single .st-branch-map-btn { margin-right: 0; }
-.st-visit .st-hours { padding-top: var(--space-4); margin-top: var(--space-4); border-top: 1px dashed var(--color-hairline-strong); }
-.st-visit .st-branch-picker + .st-hours, .st-visit .st-branch-single + .st-hours { margin-top: var(--space-4); }
+@media (max-width: 899px) {
+  .st-visit .st-hours { padding-top: var(--space-4); margin-top: var(--space-4); border-top: 1px dashed var(--color-hairline-strong); }
+}
 
 /* map dialog */
 .st-mapdlg { position: fixed; inset: 0; z-index: var(--z-modal); display: grid; place-items: center; padding: var(--space-6); }
-.st-mapdlg__scrim { position: absolute; inset: 0; background: rgba(var(--scrim-rgb), 0.5); backdrop-filter: blur(3px); animation: st-fade var(--duration-normal) var(--ease-out); }
+.st-mapdlg__scrim { position: absolute; inset: 0; background: rgba(var(--scrim-rgb), 0.55); animation: st-fade var(--duration-normal) var(--ease-out); }
 .st-mapdlg__panel {
   position: relative;
   width: min(1040px, 100%);
@@ -506,8 +533,13 @@
   overflow: hidden;
   box-shadow: var(--shadow-soft);
   transition: transform var(--duration-normal) var(--ease-out), box-shadow var(--duration-normal) var(--ease-out);
+  /* a long catalogue: cards far below the fold are laid out and painted only as they come near the viewport */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 330px;
 }
-.st-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-elevated); }
+@media (hover: hover) {
+  .st-card:hover { transform: translateY(-3px); box-shadow: var(--shadow-elevated); }
+}
 .st-card__media {
   position: relative;
   aspect-ratio: 4 / 3;
@@ -808,8 +840,13 @@
   .st-follow { flex: 1; }
   .st-bar { margin-top: var(--space-6); }
   .st-info { padding: var(--space-4); }
-  .st-week { grid-template-columns: repeat(7, minmax(62px, 1fr)); overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
-  .st-week::-webkit-scrollbar { display: none; }
+  /* The week FITS the phone: seven narrow tiles, each time range on two lines (opens over closes) — nothing to slide. */
+  .st-week { gap: 3px; }
+  .st-week__day { padding: 6px 1px; }
+  .st-week__name { font-size: 9px; letter-spacing: 0.02em; }
+  .st-week__time { display: flex; flex-direction: column; align-items: center; line-height: 1.25; }
+  .st-week__time + .st-week__time { margin-top: 3px; padding-top: 3px; border-top: 1px solid var(--color-hairline-strong); }
+  .st-week__dash, .st-week__next { display: none; }
   .st-branch-card { flex-direction: column; }
   .st-branch-card .st-branch-map-btn { align-self: flex-start; margin: 0 0 10px 44px; }
 }

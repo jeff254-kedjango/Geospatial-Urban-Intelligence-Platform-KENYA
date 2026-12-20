@@ -11,6 +11,17 @@
    state (opacity 1, no translate) is visually identical, so the animation itself looks unchanged. */
 .page-transition {
   animation: pageEnter var(--duration-normal, 300ms) var(--ease-out, ease-out);
+  /* A page is at least one screen tall, so the footer is never on screen while a route's code or data is still
+     loading and then thrown down the page when the content arrives (the largest layout shift measured on the
+     storefront, 2026-12-20). */
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Phones: a little more than one screen, so the footer's top edge is clear of the viewport in every browser's idea
+   of "one screen" (toolbars showing or not); the bottom dock covers that strip anyway. */
+@media (max-width: 768px) {
+  .page-transition { min-height: calc(100vh + 64px); min-height: calc(100dvh + 64px); }
 }
 
 @keyframes pageEnter {

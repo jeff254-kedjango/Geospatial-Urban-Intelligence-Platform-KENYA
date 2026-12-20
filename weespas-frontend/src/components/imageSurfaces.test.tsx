@@ -166,14 +166,15 @@ afterEach(() => {
 
 describe('listing card (PropertyCard)', () => {
   it('shows a legitimate upload', () => {
-    const { container } = render(<PropertyCard property={listing(UPLOAD)} onSelect={vi.fn()} />);
+    // (the card's Floor plan label reads through react-query: the card is rendered inside the app's providers)
+    const { container } = render(withProviders(<PropertyCard property={listing(UPLOAD)} onSelect={vi.fn()} />));
     expect(container.querySelector('.property-card__image img')!.getAttribute('src')).toBe(UPLOAD_ABS);
   });
 
   it.each(UNTRUSTED)('%s → the initial-letter placeholder, and the card still works', (_label, url) => {
     const onSelect = vi.fn();
     const property = listing(url, { images: [image(url)] });
-    const { container } = render(<PropertyCard property={property} onSelect={onSelect} />);
+    const { container } = render(withProviders(<PropertyCard property={property} onSelect={onSelect} />));
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('.property-card__image span')!.textContent).toBe('T');
     expect(container.textContent).toContain('Two-bedroom flat');

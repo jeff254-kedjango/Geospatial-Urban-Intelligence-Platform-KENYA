@@ -109,7 +109,7 @@ const Identity: React.FC<{
           <span data-testid="storefront-followers">{followerCount} follower{followerCount === 1 ? '' : 's'}</span>
         </p>
       </div>
-      <div className="st-identity__actions">
+      <div className={`st-identity__actions${canFollow ? ' st-identity__actions--reserve' : ''}`}>
         {/* Follow only with a profile and a session: an anonymous viewer gets no dead button. */}
         {canFollow && profile ? (
           <button
@@ -202,6 +202,7 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
   useShopFloorPresence(session ? shopId : null);
 
   const [tab, setTab] = useState<Tab>('shop');
+  const [branchesOpen, setBranchesOpen] = useState(false);
 
   if (query.isLoading) {
     return (
@@ -243,7 +244,12 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
         />
       </StorefrontHero>
 
-      <div className={`st-about${profile.data?.description ? '' : ' st-about--single'}`}>
+      <div className={`st-about${branchesOpen ? ' st-about--raised' : ''}`}>
+        {profile.isLoading && (
+          <section className="st-info st-about__card" aria-hidden="true" data-testid="storefront-about-loading">
+            <span className="st-ph st-ph--line" /><span className="st-ph st-ph--line" />
+          </section>
+        )}
         {profile.data?.description && (
           <section className="st-info st-about__card" aria-labelledby="st-about-h">
             <h2 id="st-about-h" className="st-info__eyebrow"><Icon name="info" size={14} /> About</h2>
@@ -255,9 +261,14 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
           <h2 id="st-visit-h" className="st-info__eyebrow"><Icon name="mapPin" size={14} /> Visit</h2>
           {shopId && (
             <BranchPicker session={session} branches={branchesOf(storefront, shopId, shopName)} currentId={shopId}
-                          onSelect={(id) => onBranchChange?.(id)} />
+                          onSelect={(id) => onBranchChange?.(id)} onOpenChange={setBranchesOpen} />
           )}
           {hours.data && <StorefrontHours hours={hours.data} />}
+          {hours.isLoading && (
+            <div className="st-hours st-hours--loading" aria-hidden="true" data-testid="shop-hours-loading">
+              <span className="st-ph st-ph--status" /><span className="st-ph st-ph--week" /><span className="st-ph st-ph--chips" />
+            </div>
+          )}
         </section>
       </div>
 

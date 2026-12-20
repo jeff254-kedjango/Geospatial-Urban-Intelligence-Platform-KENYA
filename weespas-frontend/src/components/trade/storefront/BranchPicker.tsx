@@ -41,6 +41,8 @@ interface BranchPickerProps {
   /** The branch being shopped (null while the page is still deciding). */
   currentId: string | null;
   onSelect: (id: string) => void;
+  /** Told when the list opens / closes, so the page can raise the card above what follows it. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 const StatusText: React.FC<{ row: BranchRow }> = ({ row }) => {
@@ -170,7 +172,7 @@ export const BranchMapDialog: React.FC<MapDialogProps> = ({ rows, focusId, curre
 
 // ───────────────────────────── the picker ─────────────────────────────
 
-const BranchPicker: React.FC<BranchPickerProps> = ({ session, branches, currentId, onSelect }) => {
+const BranchPicker: React.FC<BranchPickerProps> = ({ session, branches, currentId, onSelect, onOpenChange }) => {
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const [interested, setInterested] = useState(false);
@@ -182,10 +184,11 @@ const BranchPicker: React.FC<BranchPickerProps> = ({ session, branches, currentI
 
   // Opened low on a phone, the list would slide under the bottom dock: bring it into view.
   useEffect(() => {
+    onOpenChange?.(open);
     if (!open) return undefined;
     const id = window.setTimeout(() => panelRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }), 120);
     return () => window.clearTimeout(id);
-  }, [open]);
+  }, [open, onOpenChange]);
 
   const viewer = useViewerPosition(open || mapFocus != null);
   const ids = useMemo(() => branches.map((b) => b.id), [branches]);
@@ -215,7 +218,8 @@ const BranchPicker: React.FC<BranchPickerProps> = ({ session, branches, currentI
   useEffect(() => {
     if (!open) return undefined;
     const onPointer = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+      // (the map dialog is outside this element but belongs to the list: using it must not close the list)
+      if (mapFocus == null && rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && mapFocus == null) close(true); };
     document.addEventListener('mousedown', onPointer);

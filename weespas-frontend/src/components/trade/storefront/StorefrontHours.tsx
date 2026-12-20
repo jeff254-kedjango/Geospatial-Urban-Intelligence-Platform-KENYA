@@ -49,8 +49,14 @@ const StorefrontHours: React.FC<{ hours: PublicHoursOut }> = ({ hours }) => {
                   <span aria-hidden="true">{isToday ? 'Today' : d.short}</span>
                   <span className="st-sr">{d.long}{isToday ? ' (today)' : ''}</span>
                 </span>
+                {/* opens / closes as separate parts, so a phone can stack them and the week fits without sliding */}
                 {d.ranges.length
-                  ? d.ranges.map((r) => <span key={r} className="st-week__time">{r}</span>)
+                  ? d.ranges.map((r) => (
+                    <span key={r.opens} className="st-week__time">
+                      <span>{r.opens}</span><span className="st-week__dash"> – </span><span>{r.closes}</span>
+                      {r.overnight && <span className="st-week__next"> (next day)</span>}
+                    </span>
+                  ))
                   : <span className="st-week__time st-week__time--closed">Closed</span>}
               </li>
             );

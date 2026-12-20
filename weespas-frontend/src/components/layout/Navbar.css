@@ -192,9 +192,9 @@
   color: var(--color-text-secondary);
   cursor: pointer;
   white-space: nowrap;
+  /* no layout property is animated (interactions.css motion rules): the active pill appears, it does not grow */
   transition: color var(--duration-fast) var(--ease-out),
               background var(--duration-fast) var(--ease-out),
-              padding var(--duration-normal) var(--ease-out),
     scale var(--press-duration) var(--ease-out);
 }
 
@@ -328,6 +328,14 @@
   .navbar__dock { background: none; padding: 0; }
 
   .navbar__mobile-search { display: inline-flex; }
+
+  /* Phones: no backdrop blur behind the bar — re-blurring the page under a fixed bar on every scrolled frame is the
+     most expensive paint on a mid-range phone. The bar is all but opaque, so it reads the same. */
+  .navbar .navbar__inner {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: linear-gradient(var(--navbar-bg), var(--navbar-bg)), var(--color-bg);   /* opaque: nothing shows through */
+  }
 
   /* the bell's panel spans the screen under the bar */
   .navbar .notif__panel {

@@ -13,8 +13,7 @@
 .msheet__scrim {
   position: absolute;
   inset: 0;
-  background: rgba(var(--scrim-rgb), 0.45);
-  backdrop-filter: blur(4px);
+  background: rgba(var(--scrim-rgb), 0.5);
   animation: msheet-fade var(--duration-normal) var(--ease-out);
 }
 

@@ -40,6 +40,8 @@ const shouldUseFilterEndpoint = (filters: PropertyFilterParams) => {
 export function usePropertySearch(
   filters: PropertyFilterParams = {},
   token: string | null = null,
+  // When false nothing is fetched: the home feed is asked for only on the pages that show it (App.tsx).
+  enabled = true,
 ) {
   const normalizedFilters: PropertyFilterParams = {
     ...filters,
@@ -64,6 +66,7 @@ export function usePropertySearch(
       return nextPage < lastPage.total ? nextPage : undefined;
     },
     initialPageParam: 0,
+    enabled,
     // Match the backend personalized-feed TTL (feed_cache_ttl = 300s) so we
     // don't hammer the API faster than the server can rebuild rankings, while
     // still re-fetching on mount after the window expires.
