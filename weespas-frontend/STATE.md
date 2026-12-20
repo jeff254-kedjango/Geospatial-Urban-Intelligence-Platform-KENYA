@@ -18,14 +18,26 @@ maps via Leaflet; charts via Recharts. Native `fetch` (no axios).
 `/agents/:agentId`.
 
 ## Feature areas (`src/components/`)
-- **layout/** — Navbar (route-aware), Hero, Footer, SearchPanel, MobileBottomNav,
-  MegaMenu, Splash, ScrollToTop, PropertyGallery.
+- **layout/** — Navbar (the floating desktop dock: search, icon dock with the current
+  item as a labelled pill, Services → MegaMenu, theme, Trade, account; on a phone a slim
+  top bar), MobileBottomNav (the phone's floating bottom dock; its centre button opens
+  MobileMenuSheet — the phone "mega menu", a full-screen sheet of service tiles, never a
+  dropdown), Footer (the one site footer on every customer page, the storefront included,
+  in the navbar's colour; AppFooter only in the business workspace), Hero, SearchPanel,
+  Splash, ScrollToTop, PropertyGallery. (Navigation refresh 2026-12-20.)
+- **trade/** — the ONE storefront `/shop/:key` (`Storefront.tsx`): hero, About + Visit
+  cards — `storefront/BranchPicker.tsx` (a dropdown of the business's branches with the
+  distance from the visitor, computed on the device, open / closed from each branch's own
+  hours, and "View on map" → `map/BranchMap.tsx` with directions) and
+  `storefront/StorefrontHours.tsx` (status in words, the week with today lit, upcoming
+  changed days, ways of receiving an order) — then the catalogue and the order panel.
 - **property/** — PropertyDetails (+ById), gallery/lightbox.
 - **shorts/** — vertical video feed / Reels (ShortsShelf, VerticalVideoFeed,
   ShortItem, ShortCard).
 - **analytics/** — agent/admin dashboards (engagement, category-interest,
   price-range, conversion-funnel, heatmap, summary strip).
-- **map/** — PropertyMap + PropertyLocationMap (Leaflet).
+- **map/** — PropertyMap + PropertyLocationMap + BranchMap (Leaflet; content handed to
+  Leaflet only as text elements — popupContent.ts, htmlSinks.test.ts).
 - **ui/** — badges, modals (Add/Edit property, advanced search, confirm-delete),
   pagination, sort/view toggles, unified search panel, image gallery, etc.
 

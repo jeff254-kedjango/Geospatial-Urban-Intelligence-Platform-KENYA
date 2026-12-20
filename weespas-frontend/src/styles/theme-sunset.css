@@ -80,26 +80,26 @@
   --brand-wordmark-color: var(--sunset-cream);
   --brand-mark-color: var(--sunset-cream);
 
-  /* Owner, 2026-12: the footer is the accent blue #669bbc. Its foreground is navy — white or cream
-     text on #669bbc is 3.0 / 2.6:1 and fails AA (the same reason the blue promo cards use navy). */
-  --footer-bg: var(--sunset-accent-blue);
-  --footer-heading: #001d2d;
-  --footer-text: #001d2d;
-  --footer-text-muted: #001d2d;
-  --footer-link: #001d2d;
-  --footer-link-hover: #003049;
-  --footer-icon: #001d2d;
-  --footer-text-faint-strong: #001d2d;
-  --footer-text-faint: #003049;
-  --footer-placeholder: rgba(0, 29, 45, 0.86);
-  --footer-divider: rgba(0, 29, 45, 0.28);
-  --footer-chip-bg: rgba(253, 240, 213, 0.3);
-  --footer-field-bg: rgba(253, 240, 213, 0.3);
-  --footer-field-bg-focus: rgba(253, 240, 213, 0.5);
-  --footer-field-border: rgba(0, 29, 45, 0.78);
-  --footer-field-border-hover: #001d2d;
-  --footer-success: #002f23;
-  --footer-error: #5c0000;
+  /* Owner, 2026-12-20: the footer is the navbar's colour — the navy shell (it was the accent blue #669bbc from
+     the Owner's earlier 2026-12 instruction; superseded). Cream foreground, as on the navbar. */
+  --footer-bg: var(--navbar-bg);
+  --footer-heading: #fdf0d5;
+  --footer-text: #fdf0d5;
+  --footer-text-muted: #bec0b2;
+  --footer-link: #bec0b2;
+  --footer-link-hover: #ffffff;
+  --footer-icon: #bec0b2;
+  --footer-text-faint-strong: #bec0b2;
+  --footer-text-faint: #b1b6ab;
+  --footer-placeholder: #b1b6ab;
+  --footer-divider: rgba(253, 240, 213, 0.14);
+  --footer-chip-bg: rgba(253, 240, 213, 0.08);
+  --footer-field-bg: rgba(253, 240, 213, 0.06);
+  --footer-field-bg-focus: rgba(253, 240, 213, 0.1);
+  --footer-field-border: rgba(253, 240, 213, 0.5);
+  --footer-field-border-hover: #fdf0d5;
+  --footer-success: #6ee7b7;
+  --footer-error: #ff9d94;
 
   --media-placeholder-from: var(--sunset-bg-main);
   --media-placeholder-to: var(--sunset-navy-raised);
@@ -790,9 +790,9 @@
     linear-gradient(180deg, rgba(0, 29, 45, 0) 55%, rgba(0, 29, 45, 0.55) 100%);
 }
 
-/* Owner, 2026-12: the footer logo (wordmark + crosshair) is cream on the blue footer. The mark
-   follows it (--brand-mark-color is currentColor inside the footer). Decorative brand art: cream on
-   #669bbc is 2.6:1 — recorded in themeContrast.test.ts as an Owner-directed exception. */
+/* Owner, 2026-12: the footer logo (wordmark + crosshair) is cream. Since 2026-12-20 the footer is the navy
+   navbar colour, so the cream logo — and its cream mark (the page bundle's --brand-mark-color) — read at
+   > 13:1 there; the earlier 2.6:1 exception on the blue footer no longer applies. */
 :root[data-theme="sunset"] .footer__logo {
   color: var(--sunset-cream);
 }

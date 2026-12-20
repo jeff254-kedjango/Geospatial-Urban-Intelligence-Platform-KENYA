@@ -404,19 +404,18 @@ test('F switching the theme keeps the address, the open sheet and the basket', a
   // the basket is the customer's (server-side): wait until the line just added is shown, then take the exact lines
   await expect(panel.getByTestId('basket-line').filter({ hasText: S.items[0].title })).toBeVisible();
   const lines = await panel.getByTestId('basket-line').allInnerTexts();
-  // the theme control lives in the navigation drawer on a phone; the sheet is modal, so close it with Escape,
-  // switch, and reopen: the basket and the address are unchanged
+  // the theme control lives in the phone menu sheet (the bottom dock's centre button, 2026-12-20); the order sheet
+  // is modal, so close it with Escape, switch, and reopen: the basket and the address are unchanged
   await page.keyboard.press('Escape');
-  await expect(panel).toBeHidden();                                 // the sheet has finished sliding out
-  // the phone header hides on scroll-down (Navbar: navbar--hidden) and adding an item scrolled the page: scroll up,
-  // as a person does, until the header is back in view
-  const menu = page.getByRole('button', { name: 'Open menu' });
-  await page.mouse.wheel(0, -4000);
-  await expect(menu).toBeInViewport();
+  await expect(panel).toBeHidden();                                 // the order sheet has finished sliding out
+  const menu = page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('button', { name: 'Open menu' });
+  await expect(menu).toBeInViewport();                              // the dock floats at the bottom, always in view
   await menu.click();
-  await page.getByRole('radio', { name: 'Sunset (Dark)' }).first().click();
+  const sheet = page.getByRole('dialog', { name: 'Menu' });
+  await sheet.getByRole('radio', { name: 'Sunset (Dark)' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'sunset');
   await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
   expect(page.url()).toBe(url);
   await page.getByTestId('basket-bar').click();
   await expect(panel.getByTestId('basket-line')).toHaveCount(lines.length);

@@ -36,7 +36,6 @@ export const THEME_FILE = 'src/styles/theme-sunset.css';
  *  emission follows EMIT_ORDER so that, at equal specificity, a filled state wins over a surface. */
 export const SURFACE_KINDS = [
   { kind: 'promo', pattern: /var\(\s*--color-surface-promo\s*[,)]/ },
-  { kind: 'brand', pattern: /var\(\s*--footer-bg\s*[,)]/ },
   { kind: 'on-action', pattern: /var\(\s*--action-bg(-hover|-active)?\s*[,)]/ },
   { kind: 'on-cta', pattern: /var\(\s*--cta-bg(-hover)?\s*[,)]/ },
   { kind: 'on-selected', pattern: /var\(\s*--selected-bg(-hover)?\s*[,)]/ },
@@ -45,7 +44,8 @@ export const SURFACE_KINDS = [
   // A dark chip / gradient drawn over a photo or video (close buttons, counters, caption strips).
   // Dialog backdrops are not matched: they use rgba(var(--scrim-rgb), a).
   { kind: 'media', pattern: /rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*(0?\.[4-9]\d*|1(\.0+)?)\s*\)/ },
-  { kind: 'page', pattern: /var\(\s*--(navbar-bg|nav-shell-bg|drawer-bg|color-section-bg)\s*[,)]/ },
+  // Owner, 2026-12-20: the footer is the navbar's colour, so --footer-bg (its alias) is a page surface too.
+  { kind: 'page', pattern: /var\(\s*--(navbar-bg|nav-shell-bg|drawer-bg|color-section-bg|footer-bg)\s*[,)]/ },
   { kind: 'surface', pattern: /var\(\s*--(color-bg-white|color-surface|surface)\s*[,)]|rgba\(\s*var\(\s*--surface-rgb\s*\)/ },
 ];
 export const EMIT_ORDER = ['page', 'surface', 'media', 'on-fill', 'promo', 'brand', 'on-selected', 'on-cta', 'on-action'];

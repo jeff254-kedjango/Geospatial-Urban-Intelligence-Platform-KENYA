@@ -1,19 +1,18 @@
 /* ==========================================================================
-   MEGA MENU — Desktop only. Hidden under 768px (mobile uses drawer).
+   MEGA MENU — Desktop only. Hidden at ≤ 768px (the phone uses MobileMenuSheet).
    Anchored to the right edge of .navbar__links (i.e. under the Sign Up CTA),
    extends horizontally to the left. min-height 50vh.
    ========================================================================== */
 
 .mega-menu {
   position: absolute;
-  top: 8px;            /* sits 8px below the navbar (parent anchor is at top: 100%) */
+  top: 14px;           /* sits under the floating bar (parent anchor is at top: 100%) */
   right: 0;
   left: auto;
   transform: translateY(-6px);
   width: min(960px, calc(100vw - 32px));
-  min-height: 50vh;
   background: var(--color-bg-white);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-2xl);
   box-shadow: var(--shadow-lg, 0 16px 40px rgba(var(--ink-shadow-rgb), 0.18));
   border: 1px solid rgba(var(--ink-rgb), 0.08);
   opacity: 0;
@@ -37,9 +36,7 @@
      entries (4–5 total) — they flow onto a second row instead of clipping. */
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--space-4);
-  padding: var(--space-6);
-  height: 100%;
-  min-height: 50vh;
+  padding: 0 var(--space-6) var(--space-6);
   align-content: start;
 }
 
@@ -72,22 +69,54 @@
   /* no `outline: none` here: the shared focus ring (styles/interactions.css) applies */
 }
 
+.mega-menu__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6) var(--space-4);
+}
+
+.mega-menu__kicker {
+  font-family: var(--font-heading);
+  font-size: var(--text-xl);
+  font-weight: 800;
+  color: var(--color-primary-text);
+}
+
+.mega-menu__lede {
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.mega-menu__col {
+  --hue-bg: var(--fill-strong);
+  --hue-fg: var(--color-accent-text);
+}
+
+/* each service in its own colour (the same hues as the phone's menu sheet) */
+.mega-menu__col--blue    { --hue-bg: rgba(59, 130, 246, 0.16);  --hue-fg: #1d4ed8; }
+.mega-menu__col--amber   { --hue-bg: rgba(245, 158, 11, 0.2);   --hue-fg: #92400e; }
+.mega-menu__col--lime    { --hue-bg: rgba(132, 204, 22, 0.24);  --hue-fg: #3f6212; }
+.mega-menu__col--teal    { --hue-bg: rgba(20, 184, 166, 0.18);  --hue-fg: #0f766e; }
+.mega-menu__col--violet  { --hue-bg: rgba(139, 92, 246, 0.16);  --hue-fg: #6d28d9; }
+.mega-menu__col--emerald { --hue-bg: rgba(16, 185, 129, 0.18);  --hue-fg: #047857; }
+
 .mega-menu__icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 56px;
   height: 56px;
-  border-radius: var(--radius-full);
-  background: var(--fill-strong);
-  color: var(--color-accent-text);
+  border-radius: var(--radius-lg);
+  background: var(--hue-bg);
+  color: var(--hue-fg);
   flex-shrink: 0;
+  transition: transform var(--duration-fast) var(--ease-out);
 }
 
 .mega-menu__col:hover .mega-menu__icon,
 .mega-menu__col:focus-visible .mega-menu__icon {
-  background: var(--cta-bg);
-  color: var(--cta-fg);
+  transform: scale(1.08) rotate(-4deg);
 }
 
 .mega-menu__heading {

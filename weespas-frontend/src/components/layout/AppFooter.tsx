@@ -1,6 +1,6 @@
-// AppFooter — the slim footer of the app surfaces (trade, storefronts, the business workspace, markets).
-// The logo is the same wordmark + crosshair as the navbar; the marketing footer (contact form, quick links)
-// stays on the marketing pages.
+// AppFooter — the slim footer of the business workspace (/trade/sell…). Every customer page — the storefront
+// included — carries the one site footer (Footer.tsx; Owner, 2026-12-20). Same wordmark + crosshair as the navbar
+// and the same shell colour.
 import React from 'react';
 import { Link } from 'react-router';
 import Icon from '../ui/Icon';

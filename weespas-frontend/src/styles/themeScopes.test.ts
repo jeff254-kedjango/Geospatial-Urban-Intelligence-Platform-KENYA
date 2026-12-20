@@ -81,7 +81,7 @@ describe('Sunset surface scopes — detection', () => {
     ['rgba(var(--surface-rgb), 0.92)', 'surface'],
     ['color-mix(in srgb, var(--cat-color) 18%, var(--color-bg-white))', 'surface'],
     ['var(--color-surface-promo)', 'promo'],
-    ['var(--footer-bg)', 'brand'],
+    ['var(--footer-bg)', 'page'],            // Owner, 2026-12-20: the footer is the navbar's colour
     ['var(--action-bg-hover)', 'on-action'],
     ['var(--cta-bg)', 'on-cta'],
     ['var(--selected-bg, #2d7ff9)', 'on-selected'],

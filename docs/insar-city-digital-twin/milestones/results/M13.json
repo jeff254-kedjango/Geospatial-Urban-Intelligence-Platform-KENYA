@@ -234,21 +234,21 @@
       "status": "PASS"
     },
     "AC-C13-1": {
-      "changed_paths": 85,
+      "changed_paths": 46,
       "checks": [
         {
-          "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-backend.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-backend.junit.xml tests/test_reviews.py",
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-backend.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-backend.junit.xml tests/test_reviews.py",
           "counts": {
             "collected": 16,
             "failed": 0,
             "passed": 16,
             "skipped": 0
           },
-          "duration_s": 23.5,
+          "duration_s": 21.6,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-backend.log",
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-backend.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-backend.meta"
+            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-backend.log",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-backend.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-backend.meta"
           ],
           "evidence_class": "backend test (disposable database / services; fixtures)",
           "exit_code": 0,
@@ -257,18 +257,18 @@
           "type": "pytest"
         },
         {
-          "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-public-fields.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-public-fields.junit.xml tests/test_public_discovery_fields.py",
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-public-fields.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-public-fields.junit.xml tests/test_public_discovery_fields.py",
           "counts": {
             "collected": 5,
             "failed": 0,
             "passed": 5,
             "skipped": 0
           },
-          "duration_s": 52.1,
+          "duration_s": 48.5,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-public-fields.log",
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-public-fields.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-public-fields.meta"
+            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-public-fields.log",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-public-fields.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-public-fields.meta"
           ],
           "evidence_class": "backend test (disposable database / services; fixtures)",
           "exit_code": 0,
@@ -277,18 +277,18 @@
           "type": "pytest"
         },
         {
-          "command": "npx --no-install vitest run src/components/trade/Storefront.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-screen.junit.xml",
+          "command": "npx --no-install vitest run src/components/trade/Storefront.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-screen.junit.xml",
           "counts": {
-            "collected": 34,
+            "collected": 39,
             "failed": 0,
-            "passed": 34,
+            "passed": 39,
             "skipped": 0
           },
-          "duration_s": 7.8,
+          "duration_s": 8.7,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-screen.log",
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-screen.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-screen.meta"
+            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-screen.log",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-screen.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-screen.meta"
           ],
           "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
           "exit_code": 0,
@@ -298,29 +298,29 @@
         }
       ],
       "counts": {
-        "collected": 55,
+        "collected": 60,
         "failed": 0,
-        "passed": 55,
+        "passed": 60,
         "skipped": 0
       },
-      "date": "2026-12-20T01:37:05+03:00",
-      "duration_s": 83.4,
+      "date": "2026-12-20T11:54:15+03:00",
+      "duration_s": 78.8,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-backend.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-backend.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-backend.meta",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-public-fields.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-public-fields.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-public-fields.meta",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-screen.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-screen.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-013705-screen.meta"
+        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-backend.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-backend.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-backend.meta",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-public-fields.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-public-fields.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-public-fields.meta",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-screen.log",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-screen.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-115415-screen.meta"
       ],
       "exit_code": 0,
       "files": 8,
-      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
-      "paths_sha256": "a7ddf98dba3220fcbf97fabacd986f9d750055a74dedd82fe72923cd11fd089d",
-      "seal": "398846eec6aa45d223151e9a99e54c39409c4cf1ca59dbad9be047bbfe2dd88e",
+      "head": "884a409ca407fddb91b42bc4a067dcf967555da6",
+      "paths_sha256": "3010a422c51458265ed2c1ac3a056fa2fa985e5de20606dcab54ad4c613c99e7",
+      "seal": "3d8952f990a9631783fec594179f7228913e493a8aec83c63ecb637cbae7a641",
       "source": "run",
       "status": "PASS"
     }

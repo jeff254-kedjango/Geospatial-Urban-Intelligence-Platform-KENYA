@@ -480,7 +480,7 @@ describe('public storefront (Storefront): hero banner, shop avatar, item covers,
     const view = render(withProviders(<Storefront session={SESSION} entry={{ sellerId: 'sel1' }} />));
     await view.findAllByTestId('shop-item');
     await view.findAllByTestId('basket-line');
-    await view.findByText('Mama Njeri Groceries');
+    await view.findByRole('heading', { level: 1, name: 'Mama Njeri Groceries' });   // the name is also on the Visit card now
     // Let the profile query (banner + avatar) settle too.
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     return view;

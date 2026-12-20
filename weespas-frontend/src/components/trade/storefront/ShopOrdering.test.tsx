@@ -22,9 +22,10 @@ import type { BasketOut, PublicItem, PublicVariant } from "../../../api/shopOper
 import { usePublicHours } from "../../../hooks/useShopOperations";
 import { SHOP_OPS_MEMBER_FUNCTIONS, SHOP_OPS_NETWORK_FUNCTIONS } from "../../../test-utils/shopOpsMock";
 import { SESSION, SHOP, renderTeam } from "../../../test-utils/governanceHarness";
-import { ITEM, basket, basketLine, openingStatus, opsRefusal, page, publicHours, publicItem, shopOrder } from "../../../test-utils/shopOpsHarness";
+import { ITEM, basket, basketLine, opsRefusal, page, publicHours, publicItem, shopOrder } from "../../../test-utils/shopOpsHarness";
 import { OpsRefusal } from "../ops/OpsRefusal";
-import ShopOrdering, { ShopFacts } from "./ShopOrdering";
+import ShopOrdering from "./ShopOrdering";
+import StorefrontHours from "./StorefrontHours";
 
 const mockHours = vi.mocked(ops.getPublicHours);
 const mockItems = vi.mocked(ops.listPublicItems);
@@ -66,7 +67,7 @@ function OrderingHarness({ shopId }: { shopId: string }) {
   if (!hours.data) return <p role="status">Loading the shop…</p>;
   return (
     <>
-      <ShopFacts hours={hours.data} />
+      <StorefrontHours hours={hours.data} />
       <ShopOrdering session={SESSION} shopId={shopId} hours={hours.data} />
     </>
   );
@@ -154,46 +155,17 @@ describe("ShopOrdering — reaching the shop", () => {
   });
 });
 
-describe("ShopOrdering — opening hours (ShopFacts)", () => {
-  it.each([
-    ["open", openingStatus(), "Open now", "closes 2026-12-07 18:00 (Africa/Nairobi)"],
-    ["closed", openingStatus({ state: "closed", open_now: false, next_change_at: "2026-12-08T05:00:00Z", next_change_local: "2026-12-08T08:00:00+03:00" }),
-      "Closed now", "opens 2026-12-08 08:00 (Africa/Nairobi)"],
-  ] as const)("the backend says %s: that is what is said, with the shop’s own clock", async (state, status, label, next) => {
-    mockHours.mockResolvedValue(publicHours({ status }));
-    renderOrdering();
-    const shown = await screen.findByTestId("open-status");
-    expect(shown).toHaveAttribute("data-state", state);
-    expect(shown).toHaveTextContent(label);
-    expect(screen.getByTestId("open-status-next")).toHaveTextContent(next);
-  });
-
-  it("the backend says unknown: “Opening hours not set” — not “closed”", async () => {
-    mockHours.mockResolvedValue(publicHours({ weekly: [], status: openingStatus({ state: "unknown", open_now: null, next_change_at: null, next_change_local: null }) }));
-    renderOrdering();
-    const shown = await screen.findByTestId("open-status");
-    expect(shown).toHaveAttribute("data-state", "unknown");
-    expect(shown).toHaveTextContent("Opening hours not set");
-    expect(shown).not.toHaveTextContent(/closed/i);
-    expect(screen.queryByTestId("open-status-next")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("shop-weekly")).not.toBeInTheDocument();
-  });
-
-  it("the week and the ways of receiving an order, as returned", async () => {
-    mockHours.mockResolvedValue(publicHours({
-      weekly: [{ weekday: 0, opens: "08:00", closes: "18:00", overnight: false }, { weekday: 4, opens: "20:00", closes: "02:00", overnight: true }],
-      fulfilment: BOTH,
-    }));
+describe("ShopOrdering — opening hours, as Storefront mounts them (StorefrontHours; details in StorefrontHours.test.tsx)", () => {
+  it("the hours card shows the service's status and the ways, and the ordering surface mounts beside it", async () => {
+    mockHours.mockResolvedValue(publicHours({ fulfilment: BOTH }));
     mockBasket.mockResolvedValue(basket([], { fulfilment: BOTH }));
     renderOrdering();
-    expect(await screen.findByTestId("shop-weekly")).toHaveTextContent("Monday 08:00–18:00 · Friday 20:00–02:00 (next day)");
-    expect(screen.getByTestId("shop-fulfilment")).toHaveTextContent("Offers: collection and delivery. Usual preparation time: 20 minutes.");
-  });
-
-  it("no way of receiving an order: said", async () => {
-    mockHours.mockResolvedValue(publicHours({ fulfilment: { collection_offered: false, delivery_offered: false, preparation_minutes: null } }));
-    renderOrdering();
-    expect(await screen.findByTestId("shop-fulfilment")).toHaveTextContent(/^This shop states no way of receiving an order\.$/);
+    const shown = await screen.findByTestId("open-status");
+    expect(shown).toHaveAttribute("data-state", "open");
+    expect(screen.getByTestId("open-status-next")).toHaveTextContent("Closes today at 18:00");
+    expect(within(screen.getByTestId("shop-fulfilment")).getAllByRole("listitem").map((li) => li.textContent))
+      .toEqual(["Collection", "Delivery", "Ready in about 20 min"]);
+    expect(await screen.findByTestId("shop-ordering")).toBeInTheDocument();
   });
 });
 

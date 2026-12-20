@@ -260,6 +260,16 @@ another moment (default: now).
 5. `next_change_at`: the next instant at which `open_now` flips, searched 14 days ahead (adjacent and overlapping
    intervals are merged); `null` when it does not flip in that window.
 
+**On the storefront** (2026-12-20, `weespas-frontend/src/components/trade/storefront/StorefrontHours.tsx`,
+`hoursText.ts`): the answer is shown as a card, never recomputed — the `state` in words ("Open now", "Closed now",
+"Hours not set" for `unknown`, never "closed"), the next change as "Closes today at 18:00" / "Opens tomorrow at 08:00"
+where *today* is the shop-local date of `evaluated_at` in `timezone` (not the device's clock or zone) and the time is
+read from `next_change_local` as text; the week as seven day tiles (Monday first, today lit, a day without an interval
+"Closed"); `exceptions` within the next seven shop-local days; and the fulfilment as chips. The branch picker
+(`BranchPicker.tsx`) shows each branch's own `status` from this route — asked for the other branches only once the
+visitor opens or hovers the picker — and the distance from the visitor, computed on the device from the public shop
+point (the position is not sent).
+
 ---
 
 ## 5. Catalogue: items, categories, variants, publishing (F-19, F-21)

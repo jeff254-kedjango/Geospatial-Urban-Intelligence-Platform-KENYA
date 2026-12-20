@@ -1,7 +1,7 @@
 /* ==========================================================================
-   MEGA MENU — Desktop "Help" dropdown
-   3-column panel: Customer Care · Quick Message · Agents.
-   Hidden on mobile; the Navbar drawer renders these as plain links.
+   MEGA MENU — the desktop Services dropdown (kept by the 2026-12-20 refresh)
+   One tile per service, each in its own colour. Desktop only: on a phone the
+   same services are tiles in the full-screen menu sheet (MobileMenuSheet).
    ========================================================================== */
 
 import React, { useEffect, useRef } from 'react';
@@ -52,12 +52,16 @@ const MegaMenu: React.FC<MegaMenuProps> = ({ open, onClose, token, isAuthenticat
       role="menu"
       aria-hidden={!open}
     >
+      <div className="mega-menu__head" aria-hidden="true">
+        <span className="mega-menu__kicker">Services</span>
+        <span className="mega-menu__lede">Everything Weespas does for you, in one place.</span>
+      </div>
       <div className="mega-menu__inner">
         {/* Risk Map — InSAR subsidence map (free, login-required). Authed users get a
             telemetry-linked deep-link; anon users route to login and resume after sign-in. */}
         <button
           type="button"
-          className="mega-menu__col"
+          className="mega-menu__col mega-menu__col--blue"
           role="menuitem"
           onClick={() => { onClose(); void openInsarRiskMap(token, navigate); }}
         >
@@ -74,7 +78,7 @@ const MegaMenu: React.FC<MegaMenuProps> = ({ open, onClose, token, isAuthenticat
         {isAuthenticated && (
           <Link
             to="/trade"
-            className="mega-menu__col"
+            className="mega-menu__col mega-menu__col--amber"
             role="menuitem"
             onClick={onClose}
           >
@@ -92,7 +96,7 @@ const MegaMenu: React.FC<MegaMenuProps> = ({ open, onClose, token, isAuthenticat
         {isAuthenticated && (
           <Link
             to="/trade/sell"
-            className="mega-menu__col"
+            className="mega-menu__col mega-menu__col--lime"
             role="menuitem"
             onClick={onClose}
           >
@@ -108,7 +112,7 @@ const MegaMenu: React.FC<MegaMenuProps> = ({ open, onClose, token, isAuthenticat
 
         <Link
           to="/customer-care"
-          className="mega-menu__col"
+          className="mega-menu__col mega-menu__col--violet"
           role="menuitem"
           onClick={onClose}
         >
@@ -123,7 +127,7 @@ const MegaMenu: React.FC<MegaMenuProps> = ({ open, onClose, token, isAuthenticat
 
         <button
           type="button"
-          className="mega-menu__col"
+          className="mega-menu__col mega-menu__col--teal"
           role="menuitem"
           onClick={handleQuickMessage}
         >
@@ -138,7 +142,7 @@ const MegaMenu: React.FC<MegaMenuProps> = ({ open, onClose, token, isAuthenticat
 
         <Link
           to="/agents"
-          className="mega-menu__col"
+          className="mega-menu__col mega-menu__col--emerald"
           role="menuitem"
           onClick={onClose}
         >

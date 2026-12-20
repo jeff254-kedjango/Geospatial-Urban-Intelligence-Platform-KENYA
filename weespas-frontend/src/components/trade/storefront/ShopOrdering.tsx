@@ -27,10 +27,9 @@ import {
 } from '../../../api/shopOperations';
 import TrustedImage from '../../ui/TrustedImage';
 import RadarLoader from '../../ui/RadarLoader';
-import OpenStatus from '../ops/OpenStatus';
 import { OpsRefusal } from '../ops/OpsRefusal';
 import { MY_ORDERS_PATH, myOrderPath } from '../ops/opsPaths';
-import { basketProblemLabel, formatMoney, methodLabel, offerTerms, weekdayName } from '../ops/opsText';
+import { basketProblemLabel, formatMoney, methodLabel, offerTerms } from '../ops/opsText';
 
 /** Items are loaded page by page until this many are on screen, so search and the category counts cover the
  *  whole of an ordinary shop; a larger catalogue keeps a "Show more" at the end. */
@@ -301,26 +300,6 @@ const OrderPanel: React.FC<PanelProps> = ({ shopId, session, hours, basket, busy
         </>
       )}
       <Link to={MY_ORDERS_PATH} className="st-order__orders" data-testid="nav-my-orders">My orders</Link>
-    </section>
-  );
-};
-
-/** Hours, ways of receiving an order and preparation time — the shop's practical facts, as the server says. */
-export const ShopFacts: React.FC<{ hours: PublicHoursOut }> = ({ hours }) => {
-  const f = hours.fulfilment;
-  const offered = [f.collection_offered && 'collection', f.delivery_offered && 'delivery'].filter(Boolean) as FulfilmentMethod[];
-  return (
-    <section className="st-facts" aria-label="Opening hours and ordering" data-testid="shop-hours">
-      <OpenStatus status={hours.status} />
-      {hours.weekly.length > 0 && (
-        <p className="st-facts__week" data-testid="shop-weekly">
-          {hours.weekly.map((w) => `${weekdayName(w.weekday)} ${w.opens}–${w.closes}${w.overnight ? ' (next day)' : ''}`).join(' · ')}
-        </p>
-      )}
-      <p className="st-facts__ways" data-testid="shop-fulfilment">
-        {offered.length ? `Offers: ${offered.map((m) => methodLabel(m).toLowerCase()).join(' and ')}.` : 'This shop states no way of receiving an order.'}
-        {f.preparation_minutes != null && ` Usual preparation time: ${f.preparation_minutes} minutes.`}
-      </p>
     </section>
   );
 };

@@ -119,8 +119,8 @@ test('(d) a customer fills a basket with four lines incl. three variants; overse
   // The shop as any signed-in person sees it: open or closed as the SERVER says, what it offers, its items.
   const hours = await ok(await api.get(`${s}/hours`));
   await expect(page.getByTestId('open-status')).toHaveAttribute('data-state', hours.status.state);
-  await expect(page.getByTestId('shop-fulfilment')).toContainText('Offers: collection and delivery.');
-  await expect(page.getByTestId('shop-fulfilment')).toContainText('15 minutes');
+  // the hours card (2026-12-20): the ways of receiving an order and the preparation time, as chips
+  await expect(page.getByTestId('shop-fulfilment').getByRole('listitem')).toHaveText(['Collection', 'Delivery', 'Ready in about 15 min']);
   await expect(page.getByTestId('shop-item')).toHaveCount(2);
   await expect(page.getByTestId('basket-empty')).toBeVisible();
   const kanga = page.locator(`[data-testid="shop-item"][data-item-id="${S.kanga.id}"]`);

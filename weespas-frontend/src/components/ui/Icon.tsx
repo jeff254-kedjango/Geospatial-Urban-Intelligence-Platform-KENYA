@@ -389,6 +389,56 @@ const icons = {
   services: (
     <path d="M426.83-751.45q-22.16-22.11-22.16-53.16 0-31.06 22.11-53.22Q448.89-880 479.95-880q31.05 0 53.22 22.11 22.16 22.12 22.16 53.17t-22.11 53.22q-22.11 22.17-53.17 22.17-31.05 0-53.22-22.12ZM368-80v-528.67H120v-66.66h720v66.66H592V-80h-66.67v-253.33h-90.66V-80H368Z" />
   ),
+  // 2026-12-20 storefront + navigation refresh (same 24-grid, 2px round stroke as every icon above).
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  navigation: <path d="M3 11 21 3l-8 18-2-8-8-2z" />,
+  bag: (
+    <>
+      <path d="M5 8h14l-1 12H6L5 8z" />
+      <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+    </>
+  ),
+  delivery: (
+    <>
+      <circle cx="6" cy="17" r="2.5" />
+      <circle cx="18" cy="17" r="2.5" />
+      <path d="M8.5 17h7" />
+      <path d="M14 6h3l2.5 8.5" />
+      <path d="M3.5 14.5 6 10h6l2 4.5" />
+    </>
+  ),
+  compass: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m15.5 8.5-2 5-5 2 2-5 5-2z" />
+    </>
+  ),
+  sparkles: (
+    <>
+      <path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3z" />
+      <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15z" />
+    </>
+  ),
+  menu: (
+    <>
+      <path d="M4 7h16" />
+      <path d="M4 12h16" />
+      <path d="M4 17h10" />
+    </>
+  ),
+  apps: (
+    <>
+      <rect x="4" y="4" width="6" height="6" rx="2" />
+      <rect x="14" y="4" width="6" height="6" rx="2" />
+      <rect x="4" y="14" width="6" height="6" rx="2" />
+      <circle cx="17" cy="17" r="3" />
+    </>
+  ),
   // uxwing "trade" — two rotating-arrow loops around a handshake. Filled glyph
   // (uses its own 0 0 122.88 121.95 viewBox; single optimized path, no wrapper <g>).
   trade: (

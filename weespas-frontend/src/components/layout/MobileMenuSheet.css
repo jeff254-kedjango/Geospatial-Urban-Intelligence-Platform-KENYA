@@ -1,0 +1,221 @@
+/* ==========================================================================
+   MOBILE MENU SHEET — the phone's mega menu, as a sheet rising from the dock
+   ========================================================================== */
+
+.msheet {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: flex-end;
+}
+
+.msheet__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(var(--scrim-rgb), 0.45);
+  backdrop-filter: blur(4px);
+  animation: msheet-fade var(--duration-normal) var(--ease-out);
+}
+
+.msheet__panel {
+  position: relative;
+  width: 100%;
+  max-height: calc(100dvh - var(--space-8));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2) var(--space-5) calc(var(--space-6) + var(--safe-area-bottom));
+  border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+  background: var(--color-bg-white);
+  box-shadow: 0 -18px 50px -20px rgba(var(--ink-shadow-rgb), 0.6);
+  animation: msheet-rise var(--duration-slow) var(--ease-out);
+}
+
+.msheet--closing .msheet__scrim { animation: msheet-fade-out 220ms var(--ease-out) forwards; }
+.msheet--closing .msheet__panel { animation: msheet-sink 220ms var(--ease-out) forwards; }
+
+.msheet__handle {
+  display: block;
+  width: 44px;
+  height: 5px;
+  margin: 6px auto var(--space-3);
+  border-radius: var(--radius-full);
+  background: var(--color-hairline-strong);
+}
+
+.msheet__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.msheet__hello {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.msheet__title {
+  margin: 2px 0 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-3xl);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+
+.msheet__close {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+/* the services, as tiles */
+.msheet__tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.msheet__tile {
+  --hue-bg: rgba(var(--ink-rgb), 0.06);
+  --hue-fg: var(--color-primary-text);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: 118px;
+  padding: var(--space-4);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--color-hairline);
+  background: var(--color-bg-white);
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  animation: msheet-tile 360ms var(--ease-out) both;
+  animation-delay: calc(var(--msheet-i, 0) * 30ms + 60ms);
+  transition: transform var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.msheet__tile:active { transform: scale(0.97); }
+
+.msheet__tile-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-lg);
+  background: var(--hue-bg);
+  color: var(--hue-fg);
+}
+
+.msheet__tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.msheet__tile-text strong { font-family: var(--font-heading); font-size: var(--text-base); font-weight: 800; }
+.msheet__tile-text em { font-style: normal; font-size: var(--text-xs); color: var(--color-text-secondary); line-height: 1.35; }
+
+/* each service has its own colour — the menu has a personality, not a list of grey rows */
+.msheet__tile--blue    { --hue-bg: rgba(59, 130, 246, 0.16);  --hue-fg: #1d4ed8; }
+.msheet__tile--amber   { --hue-bg: rgba(245, 158, 11, 0.2);   --hue-fg: #92400e; }
+.msheet__tile--lime    { --hue-bg: rgba(132, 204, 22, 0.24);  --hue-fg: #3f6212; }
+.msheet__tile--teal    { --hue-bg: rgba(20, 184, 166, 0.18);  --hue-fg: #0f766e; }
+.msheet__tile--violet  { --hue-bg: rgba(139, 92, 246, 0.16);  --hue-fg: #6d28d9; }
+.msheet__tile--emerald { --hue-bg: rgba(16, 185, 129, 0.18);  --hue-fg: #047857; }
+.msheet__tile--rose    { --hue-bg: rgba(244, 63, 94, 0.15);   --hue-fg: #be123c; }
+
+.msheet__row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-hairline);
+}
+
+.msheet__row-label {
+  font-family: var(--font-heading);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+.msheet__account { margin-top: var(--space-4); }
+
+.msheet__account-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-sunken);
+  color: var(--color-text);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.msheet__chev { margin-left: auto; color: var(--color-text-secondary); }
+
+.msheet__badge {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-full);
+  background: var(--cta-bg);
+  color: var(--cta-fg);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  line-height: 22px;
+  text-align: center;
+}
+
+.msheet__auth { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+
+.msheet__btn {
+  display: grid;
+  place-items: center;
+  height: 50px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-hairline-strong);
+  color: var(--color-text);
+  font-family: var(--font-heading);
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.msheet__btn--cta { background: var(--cta-bg); color: var(--cta-fg); border-color: transparent; }
+
+.msheet__foot {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+  font-size: var(--text-xs);
+  color: var(--color-text-secondary);
+}
+
+.msheet__foot a { color: inherit; }
+
+@keyframes msheet-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes msheet-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes msheet-rise { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes msheet-sink { from { transform: none; } to { transform: translateY(100%); } }
+@keyframes msheet-tile { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .msheet__scrim, .msheet__panel, .msheet__tile,
+  .msheet--closing .msheet__scrim, .msheet--closing .msheet__panel { animation: none; }
+}

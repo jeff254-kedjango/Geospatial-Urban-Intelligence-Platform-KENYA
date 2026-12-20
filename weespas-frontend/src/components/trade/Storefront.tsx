@@ -4,7 +4,9 @@
 //
 //   1. Hero — the Owner's advert space (images and / or videos, cross-faded; StorefrontHero) with the shop's
 //      identity laid over it: logo, name, category, rating, followers, open-now, Follow and Chat.
-//   2. Branches — a business with several shops shows one chip per shop; the basket is per shop.
+//   2. About + Visit — the shop's description, and a "Visit" card: the branch picker (a dropdown listing every
+//      branch with its distance from the viewer, open / closed now and "View on map"; BranchPicker) and the
+//      opening hours as a living card (StorefrontHours). The basket is per shop (branch).
 //   3. Shop — the published items of the chosen shop with search, category chips, inline add / steppers, and
 //      the "Your order" panel holding the whole checkout (ShopOrdering). Reviews sit in the second tab.
 //
@@ -26,11 +28,14 @@ import { CATEGORY_META, CATEGORY_NEUTRAL_VAR } from '../../utils/categories';
 import ShopAvatar from './ShopAvatar';
 import StorefrontHero from './storefront/StorefrontHero';
 import { heroSlidesOf } from './storefront/heroSlides';
-import ShopOrdering, { ShopFacts } from './storefront/ShopOrdering';
+import ShopOrdering from './storefront/ShopOrdering';
+import StorefrontHours from './storefront/StorefrontHours';
+import BranchPicker, { type BranchSummary } from './storefront/BranchPicker';
 import { OpsRefusal } from './ops/OpsRefusal';
 import type { CommerceSession, PublicStorefront, ReviewOut, ShopProfile } from '../../api/commerce';
 import type { OpeningStatus } from '../../api/shopOperations';
 import RadarLoader from '../ui/RadarLoader';
+import Icon from '../ui/Icon';
 import './Storefront.css';
 import './storefront/storefront.css';
 
@@ -58,6 +63,14 @@ const OpenPill: React.FC<{ status: OpeningStatus | undefined }> = ({ status }) =
   const label = status.state === 'open' ? 'Open now' : status.state === 'closed' ? 'Closed now' : 'Hours not set';
   return <span className={`st-pill st-pill--${status.state}`} data-testid="storefront-open">{label}</span>;
 };
+
+/** The branches the picker lists: the storefront's shops, plus the page's shop when the list does not carry it
+ *  (a branch with nothing on sale yet — no point is known for it, so it has no distance and no map). */
+function branchesOf(storefront: PublicStorefront, shopId: string | null, shopName: string): BranchSummary[] {
+  const listed = storefront.shops.map(({ shop }) => ({ id: shop.id, name: shop.name, lat: shop.lat, lng: shop.lng }));
+  if (shopId && !listed.some((b) => b.id === shopId)) listed.unshift({ id: shopId, name: shopName, lat: Number.NaN, lng: Number.NaN });
+  return listed;
+}
 
 // ─────────── identity (laid over the hero) ───────────
 const Identity: React.FC<{
@@ -230,12 +243,23 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
         />
       </StorefrontHero>
 
-      {(profile.data?.description || hours.data) && (
-        <div className="st-about">
-          {profile.data?.description && <p className="st-about__text" data-testid="storefront-description">{profile.data.description}</p>}
-          {hours.data && <ShopFacts hours={hours.data} />}
-        </div>
-      )}
+      <div className={`st-about${profile.data?.description ? '' : ' st-about--single'}`}>
+        {profile.data?.description && (
+          <section className="st-info st-about__card" aria-labelledby="st-about-h">
+            <h2 id="st-about-h" className="st-info__eyebrow"><Icon name="info" size={14} /> About</h2>
+            <p className="st-about__text" data-testid="storefront-description">{profile.data.description}</p>
+            {profile.data.contact && <p className="st-about__contact"><Icon name="phone" size={14} /> {profile.data.contact}</p>}
+          </section>
+        )}
+        <section className="st-info st-visit" aria-labelledby="st-visit-h">
+          <h2 id="st-visit-h" className="st-info__eyebrow"><Icon name="mapPin" size={14} /> Visit</h2>
+          {shopId && (
+            <BranchPicker session={session} branches={branchesOf(storefront, shopId, shopName)} currentId={shopId}
+                          onSelect={(id) => onBranchChange?.(id)} />
+          )}
+          {hours.data && <StorefrontHours hours={hours.data} />}
+        </section>
+      </div>
 
       <div className="st-bar">
         <div className="st-tabs" role="tablist" aria-label="Storefront sections">
@@ -248,16 +272,6 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
             Reviews{storefront.review_count ? <span className="st-tab__count">{storefront.review_count}</span> : null}
           </button>
         </div>
-        {shops.length > 1 && (
-          <div className="st-branches" role="group" aria-label="Branches" data-testid="storefront-branches">
-            {shops.map(({ shop }) => (
-              <button key={shop.id} type="button" className="st-chip" aria-pressed={shop.id === shopId}
-                      onClick={() => onBranchChange?.(shop.id)} data-testid="storefront-branch">
-                {shop.name}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
 
       {tab === 'shop' ? (

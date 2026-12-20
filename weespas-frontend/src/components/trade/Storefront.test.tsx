@@ -1,8 +1,9 @@
 // Storefront — THE shop page: entry resolution, the hero (advert slides / banner fallback) with the identity
-// over it, follow (optimistic + rollback), branch chips, the Shop tab (ShopFacts + ShopOrdering, mounted only
+// over it, follow (optimistic + rollback), the branch picker (dropdown, distances, open / closed, map), the hours
+// card, the Shop tab (ShopOrdering, mounted only
 // once the shop's public hours have answered) and the lazily-read Reviews tab. The buying behaviour itself is
 // covered by storefront/ShopOrdering.test.tsx.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
@@ -19,6 +20,12 @@ vi.mock('../../api/commerce', async () => {
     postShopHeartbeat: vi.fn(),
   };
 });
+// The Leaflet map itself is covered by map/BranchMap (real Leaflet); here it is a marker of what it was given.
+vi.mock('../map/BranchMap', () => ({
+  default: (p: { focusId: string; currentId: string | null; branches: Array<{ id: string }> }) => (
+    <div data-testid="branch-map" data-focus={p.focusId} data-current={p.currentId ?? ''} data-branches={p.branches.map((b) => b.id).join(',')} />
+  ),
+}));
 vi.mock('../../api/shopOperations', async (importOriginal) => {
   const { mockShopOpsApi } = await import('../../test-utils/shopOpsMock');
   return mockShopOpsApi(await importOriginal<typeof import('../../api/shopOperations')>());
@@ -33,7 +40,7 @@ import {
   type SellerReviewsPage,
 } from '../../api/commerce';
 import * as ops from '../../api/shopOperations';
-import { basket, opsRefusal, page, publicHours, publicItem } from '../../test-utils/shopOpsHarness';
+import { basket, openingStatus, opsRefusal, page, publicHours, publicItem } from '../../test-utils/shopOpsHarness';
 import Storefront from './Storefront';
 
 const mockStorefront = vi.mocked(getPublicStorefront);
@@ -49,11 +56,11 @@ const SESSION: CommerceSession = { token: 'tok', commerce_url: 'http://c' };
 
 type ShopEntry = PublicStorefront['shops'][number];
 
-function shopEntry(id: string, name: string): ShopEntry {
+function shopEntry(id: string, name: string, lat = -1.29, lng = 36.82): ShopEntry {
   return {
     shop: {
       id, seller_id: 'sel1', name, handle: null,
-      property_uuid: null, lat: -1.29, lng: 36.82, created_at: '2026-06-29T00:00:00Z',
+      property_uuid: null, lat, lng, created_at: '2026-06-29T00:00:00Z',
     },
     listings: [],
   };
@@ -347,33 +354,163 @@ describe('Storefront — the Shop tab', () => {
   });
 });
 
-describe('Storefront — branches', () => {
-  const twoShops = () => storefront({ shops: [shopEntry('shop1', 'Mama Njeri Groceries'), shopEntry('shop2', 'Mama Njeri Westlands')] });
+describe('Storefront — branches (the branch picker)', () => {
+  // CBD and Westlands, ≈ 2.2 km apart
+  const twoShops = () => storefront({ shops: [shopEntry('shop1', 'Mama Njeri Groceries', -1.2864, 36.8172), shopEntry('shop2', 'Mama Njeri Westlands', -1.2676, 36.8108)] });
+  const names = (panel: HTMLElement) => within(panel).getAllByTestId('storefront-branch').map((c) => within(c).getByTestId('branch-name').textContent);
+  const pressed = (panel: HTMLElement) => within(panel).getAllByTestId('branch-choose').map((b) => b.getAttribute('aria-pressed'));
 
-  it('one shop: no branch chips', async () => {
+  /** The browser already allows location, and the viewer stands in Westlands. */
+  function grantLocation(lat = -1.2680, lng = 36.8110) {
+    const query = vi.fn().mockResolvedValue({ state: 'granted' });
+    const getCurrentPosition = vi.fn((ok: PositionCallback) => ok({ coords: { latitude: lat, longitude: lng } } as GeolocationPosition));
+    Object.defineProperty(navigator, 'permissions', { value: { query }, configurable: true });
+    Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
+    return { query, getCurrentPosition };
+  }
+  afterEach(() => {
+    Object.defineProperty(navigator, 'permissions', { value: undefined, configurable: true });
+    Object.defineProperty(navigator, 'geolocation', { value: undefined, configurable: true });
+  });
+
+  it('one shop: no dropdown — the shop’s location with “View on map”', async () => {
     renderIt();
     await screen.findByTestId('shop-ordering');
     expect(screen.queryByTestId('storefront-branches')).not.toBeInTheDocument();
+    const location = screen.getByTestId('storefront-location');
+    expect(location).toHaveTextContent('Mama Njeri Groceries');
+    expect(within(location).getByTestId('branch-view-map')).toBeInTheDocument();
   });
 
-  it('several shops: one chip per shop, the first chosen by default, a click asks the page to change branch', async () => {
+  it('several shops: a closed dropdown names the branch being shopped; opened, it lists every branch with its own open / closed; a choice asks the page to change branch', async () => {
+    mockStorefront.mockResolvedValue(twoShops());
+    mockHours.mockImplementation(async (_s, shopId) => publicHours({
+      shop_id: shopId,
+      status: shopId === 'shop2' ? openingStatus({ state: 'closed', open_now: false, next_change_local: '2026-12-08T08:00:00+03:00' }) : openingStatus(),
+    }));
+    const onBranchChange = vi.fn();
+    renderIt({ onBranchChange });
+    const trigger = await screen.findByTestId('branch-picker');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(within(trigger).getByTestId('branch-current')).toHaveTextContent('Mama Njeri Groceries');
+    const panel = screen.getByTestId('storefront-branches');
+    expect(panel).not.toHaveAttribute('data-open');
+    // one hours read for the visit: the other branch is not asked until the person shows interest
+    await waitFor(() => expect(mockHours).toHaveBeenCalledWith(SESSION, 'shop1'));
+    expect(mockHours).not.toHaveBeenCalledWith(SESSION, 'shop2');
+
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(panel).toHaveAttribute('data-open', 'true');
+    expect(names(panel)).toEqual(['Mama Njeri Groceries', 'Mama Njeri Westlands']);
+    expect(pressed(panel)).toEqual(['true', 'false']);
+    await waitFor(() => expect(mockHours).toHaveBeenCalledWith(SESSION, 'shop2'));
+    const cards = within(panel).getAllByTestId('storefront-branch');
+    await waitFor(() => expect(within(cards[1]).getByTestId('branch-status')).toHaveAttribute('data-state', 'closed'));
+    expect(within(cards[1]).getByTestId('branch-status')).toHaveTextContent('Closed · opens tomorrow 08:00');
+    expect(within(cards[0]).getByTestId('branch-status')).toHaveTextContent('Open · closes 18:00');
+    expect(within(cards[1]).getByRole('button', { name: 'View Mama Njeri Westlands on the map' })).toBeInTheDocument();
+
+    fireEvent.click(within(cards[1]).getByTestId('branch-choose'));
+    expect(onBranchChange).toHaveBeenCalledWith('shop2');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveFocus();
+  });
+
+  it('Escape and a press outside close the dropdown', async () => {
+    mockStorefront.mockResolvedValue(twoShops());
+    renderIt();
+    const trigger = await screen.findByTestId('branch-picker');
+    fireEvent.click(trigger);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveFocus();
+    fireEvent.click(trigger);
+    fireEvent.mouseDown(document.body);
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('with location allowed: each branch says how far it is from the viewer, nearest first and flagged', async () => {
+    const geo = grantLocation();
+    mockStorefront.mockResolvedValue(twoShops());
+    renderIt();
+    fireEvent.click(await screen.findByTestId('branch-picker'));
+    const panel = screen.getByTestId('storefront-branches');
+    await waitFor(() => expect(names(panel)).toEqual(['Mama Njeri Westlands', 'Mama Njeri Groceries']));
+    const cards = within(panel).getAllByTestId('storefront-branch');
+    expect(within(cards[0]).getByTestId('branch-distance')).toHaveTextContent('50 m away');
+    expect(within(cards[0]).getByText('Nearest')).toBeInTheDocument();
+    expect(within(cards[1]).getByTestId('branch-distance')).toHaveTextContent('2.2 km away');
+    expect(geo.getCurrentPosition).toHaveBeenCalled();
+    // the shop being shopped stays the page's choice, whatever the order
+    expect(within(cards[1]).getByTestId('branch-choose')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('location not granted yet: opening the dropdown asks the browser for it, and the distances follow', async () => {
+    const getCurrentPosition = vi.fn((ok: PositionCallback) => ok({ coords: { latitude: -1.2680, longitude: 36.8110 } } as GeolocationPosition));
+    Object.defineProperty(navigator, 'permissions', { value: { query: vi.fn().mockResolvedValue({ state: 'prompt' }) }, configurable: true });
+    Object.defineProperty(navigator, 'geolocation', { value: { getCurrentPosition }, configurable: true });
+    mockStorefront.mockResolvedValue(twoShops());
+    renderIt();
+    await screen.findByTestId('shop-ordering');
+    const before = getCurrentPosition.mock.calls.length;          // the shop heartbeat asks once on its own (useShopHeartbeat)
+    const panel = screen.getByTestId('storefront-branches');
+    expect(within(panel).queryAllByTestId('branch-distance')).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('branch-picker'));
+    await waitFor(() => expect(getCurrentPosition.mock.calls.length).toBe(before + 1));
+    await waitFor(() => expect(within(panel).getAllByTestId('branch-distance')).toHaveLength(2));
+  });
+
+  it('“View on map”: a map dialog of every branch, focused on the one pressed, with directions and “Shop at this branch”', async () => {
     mockStorefront.mockResolvedValue(twoShops());
     const onBranchChange = vi.fn();
     renderIt({ onBranchChange });
-    const chips = await within(await screen.findByTestId('storefront-branches')).findAllByTestId('storefront-branch');
-    expect(chips.map((c) => c.textContent)).toEqual(['Mama Njeri Groceries', 'Mama Njeri Westlands']);
-    expect(chips.map((c) => c.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
-    await waitFor(() => expect(mockHours).toHaveBeenCalledWith(SESSION, 'shop1'));
-    fireEvent.click(chips[1]);
+    fireEvent.click(await screen.findByTestId('branch-picker'));
+    const cards = within(screen.getByTestId('storefront-branches')).getAllByTestId('storefront-branch');
+    const opener = within(cards[1]).getByTestId('branch-view-map');
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = await screen.findByRole('dialog', { name: 'Branches on the map' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(within(dialog).getByRole('button', { name: 'Close map' })).toHaveFocus();
+    const map = await within(dialog).findByTestId('branch-map');
+    expect(map).toHaveAttribute('data-focus', 'shop2');
+    expect(map).toHaveAttribute('data-current', 'shop1');
+    expect(map).toHaveAttribute('data-branches', 'shop1,shop2');
+    const card = within(dialog).getByTestId('branch-map-card');
+    expect(card).toHaveTextContent('Mama Njeri Westlands');
+    expect(within(card).getByTestId('branch-directions')).toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=-1.2676,36.8108');
+    expect(within(card).getByTestId('branch-directions')).toHaveAttribute('rel', 'noopener noreferrer');
+    // another branch can be focused from the list
+    fireEvent.click(within(dialog).getAllByTestId('branch-map-focus')[0]);
+    expect(within(dialog).getByTestId('branch-map')).toHaveAttribute('data-focus', 'shop1');
+    expect(within(dialog).queryByTestId('branch-map-choose')).not.toBeInTheDocument();   // already shopping there
+    fireEvent.click(within(dialog).getAllByTestId('branch-map-focus')[1]);
+    fireEvent.click(within(dialog).getByTestId('branch-map-choose'));
     expect(onBranchChange).toHaveBeenCalledWith('shop2');
+    expect(screen.queryByRole('dialog', { name: 'Branches on the map' })).not.toBeInTheDocument();
+  });
+
+  it('the map dialog closes on Escape and gives focus back', async () => {
+    renderIt();
+    const location = await screen.findByTestId('storefront-location');
+    const opener = within(location).getByTestId('branch-view-map');
+    opener.focus();
+    fireEvent.click(opener);
+    expect(await screen.findByRole('dialog', { name: 'On the map' })).toBeInTheDocument();
+    expect(document.body.style.overflow).toBe('hidden');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(opener).toHaveFocus();
+    expect(document.body.style.overflow).toBe('');
   });
 
   it('branchId selects that shop: its name, its profile, its hours, its items and basket', async () => {
     mockStorefront.mockResolvedValue(twoShops());
     renderIt({ branchId: 'shop2' });
     await waitFor(() => expect(screen.getByTestId('storefront-name')).toHaveTextContent('Mama Njeri Westlands'));
-    const chips = screen.getAllByTestId('storefront-branch');
-    expect(chips.map((c) => c.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect(screen.getByTestId('branch-current')).toHaveTextContent('Mama Njeri Westlands');
+    expect(pressed(screen.getByTestId('storefront-branches'))).toEqual(['false', 'true']);
     await screen.findByTestId('shop-item');
     expect(mockProfile).toHaveBeenCalledWith(SESSION, 'shop2');
     expect(mockHours).toHaveBeenCalledWith(SESSION, 'shop2');
@@ -393,7 +530,7 @@ describe('Storefront — branches', () => {
     // The unknown shop's profile is asked once more (useShopProfile retries once) before the page falls back.
     await waitFor(() => expect(screen.getByTestId('storefront-name')).toHaveTextContent('Mama Njeri Groceries'), { timeout: 5000 });
     await waitFor(() => expect(mockHours).toHaveBeenCalledWith(SESSION, 'shop1'));
-    expect(screen.getAllByTestId('storefront-branch').map((c) => c.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(pressed(screen.getByTestId('storefront-branches'))).toEqual(['true', 'false']);
   });
 });
 

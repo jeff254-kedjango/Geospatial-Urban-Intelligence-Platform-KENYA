@@ -1,10 +1,11 @@
-// The theme control is in the navbar — desktop cluster and mobile drawer — for EVERY visitor,
-// including an anonymous one on /login and /register, and the logo keeps its structure so the
-// mark and the wordmark can be coloured independently.
+// The theme control is in the navbar's desktop dock and in the phone's menu sheet (opened from the bottom
+// dock's centre button — 2026-12-20) for EVERY visitor, including an anonymous one on /login and /register,
+// and the logo keeps its structure so the mark and the wordmark can be coloured independently.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Navbar from './Navbar';
+import MobileBottomNav from './MobileBottomNav';
 import { mockApi, renderWithAuth } from '../../test-utils/authHarness';
 
 const html = () => document.documentElement;
@@ -37,10 +38,12 @@ describe.each(['/login', '/register', '/'])('Navbar theme control — anonymous 
     expect(screen.getByTestId('location')).toHaveTextContent(route); // still on the same page
   });
 
-  it('is reachable in the mobile drawer as a labelled radio group', async () => {
-    renderWithAuth(<Navbar />, { route });
-    const drawer = screen.getByRole('dialog');
-    const group = within(drawer).getByRole('radiogroup', { name: 'Theme' });
+  it('is reachable in the phone menu sheet as a labelled radio group', async () => {
+    renderWithAuth(<><Navbar /><MobileBottomNav /></>, { route });
+    expect(screen.queryByRole('dialog', { name: 'Menu' })).not.toBeInTheDocument();   // closed: not in the tree
+    await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+    const sheet = screen.getByRole('dialog', { name: 'Menu' });
+    const group = within(sheet).getByRole('radiogroup', { name: 'Theme' });
     const sunset = within(group).getByRole('radio', { name: 'Sunset (Dark)' });
     expect(within(group).getByRole('radio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(sunset);
@@ -60,14 +63,15 @@ describe('Navbar — logo and icon controls', () => {
     expect(mark?.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('marks the hamburger, search and close controls with their motion hooks and state', async () => {
-    renderWithAuth(<Navbar />);
+  it('marks the menu, search and close controls with their motion hooks and state', async () => {
+    renderWithAuth(<><Navbar /><MobileBottomNav /></>);
     const menu = screen.getByRole('button', { name: 'Open menu' });
     expect(menu).toHaveAttribute('data-icon-motion', 'menu');
+    expect(menu).toHaveAttribute('aria-haspopup', 'dialog');
     expect(menu).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('button', { name: 'Search' })).toHaveAttribute('data-icon-motion', 'search');
-    expect(screen.getByRole('button', { name: 'Close menu' })).toHaveAttribute('data-icon-motion', 'close');
     await userEvent.click(menu);
     expect(menu).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Close menu' })).toHaveAttribute('data-icon-motion', 'close');
   });
 });

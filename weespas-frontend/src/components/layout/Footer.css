@@ -1,9 +1,15 @@
 /* ==========================================================================
-   FOOTER — Clean dark section with 3-column grid
+   FOOTER — 3-column grid + contact form, in the shell (navbar) colour
    ========================================================================== */
 
+/* Owner, 2026-12-20: one footer on every customer page (the storefront included), in the navbar's colour. The
+   background is var(--navbar-bg) itself — not the --footer-bg alias — so the Sunset theme gives it the navbar's
+   surface bundle (theme-scopes.mjs). Rounded top and a hairline so it still reads as its own band. */
 .footer {
-  background: var(--footer-bg);
+  background: var(--navbar-bg);
+  border-top: 1px solid var(--color-hairline);
+  border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+  box-shadow: 0 -12px 32px -24px rgba(var(--ink-shadow-rgb), 0.35);
   color: var(--footer-text);
   padding-top: var(--space-16);
   padding-bottom: var(--space-8);
@@ -126,8 +132,9 @@
   margin: 0 auto var(--space-6);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-full);
-  border: 1.5px solid var(--color-accent-border);
-  color: var(--color-accent-text);
+  /* footer tokens, not the accent: the footer is the light navbar colour in Light (2026-12-20) */
+  border: 1.5px solid var(--footer-field-border);
+  color: var(--footer-heading);
   font-family: var(--font-heading);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
@@ -191,7 +198,7 @@
 }
 
 .footer__required {
-  color: var(--color-accent-text);
+  color: var(--footer-error);
   margin-left: 2px;
 }
 
@@ -240,8 +247,8 @@
 
 .footer__input-wrap input:focus,
 .footer__input-wrap textarea:focus {
-  border-color: var(--color-accent-border);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
+  border-color: var(--footer-field-border-hover);
+  box-shadow: 0 0 0 3px rgba(var(--ink-rgb), 0.08);
   background: var(--footer-field-bg-focus);
 }
 
@@ -262,8 +269,8 @@
 
 .footer__custom-select-wrap .custom-select__trigger:focus,
 .footer__custom-select-wrap .custom-select__trigger--open {
-  border-color: var(--color-accent-border);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.1);
+  border-color: var(--footer-field-border-hover);
+  box-shadow: 0 0 0 3px rgba(var(--ink-rgb), 0.08);
 }
 
 .footer__custom-select-wrap .custom-select__placeholder {

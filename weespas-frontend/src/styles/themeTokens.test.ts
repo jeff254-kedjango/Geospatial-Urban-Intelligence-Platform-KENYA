@@ -33,16 +33,18 @@ describe('Light theme — unchanged brand values', () => {
     ['--color-text-tertiary', '#9CA3AF'],
     ['--color-text-inverse', '#FFFFFF'],
     ['--color-text-on-accent', '#022C22'],
-    ['--footer-bg', '#31806E'],
+    ['--footer-bg', 'var(--navbar-bg)'],   // Owner, 2026-12-20: the footer is the navbar's colour (was #31806E)
     ['--navbar-bg', 'rgba(255, 255, 255, 0.95)'],
   ])('%s is %s', (name, value) => {
     expect(light[name]).toBe(value);
   });
 
   it('gives every role token the brand value it replaced', () => {
-    const emerald = ['--color-primary-text', '--color-primary-border', '--action-bg', '--selected-bg', '--fill-strong', '--nav-shell-bg', '--brand-wordmark-color', '--focus-ring-color', '--media-placeholder-from', '--cta-fg'];
+    const emerald = ['--color-primary-text', '--color-primary-border', '--action-bg', '--selected-bg', '--fill-strong', '--nav-shell-bg', '--brand-wordmark-color', '--focus-ring-color', '--media-placeholder-from', '--cta-fg',
+      // Owner, 2026-12-20: on the white footer the link hover is emerald (lime on white would be unreadable)
+      '--footer-heading', '--footer-link-hover'];
     for (const name of emerald) expect(light[name], name).toBe('#022C22');
-    const lime = ['--cta-bg', '--color-accent-text', '--color-accent-border', '--color-indicator', '--footer-link-hover'];
+    const lime = ['--cta-bg', '--color-accent-text', '--color-accent-border', '--color-indicator'];
     for (const name of lime) expect(light[name], name).toBe('#BFFF00');
     const white = ['--action-fg', '--selected-fg', '--fill-strong-fg', '--color-surface-promo', '--color-section-bg', '--drawer-bg'];
     for (const name of white) expect(light[name], name).toBe('#FFFFFF');
@@ -82,7 +84,7 @@ describe('Sunset theme — the seven Owner colours', () => {
     expect(resolved('--color-surface')).toBe('#fdf0d5');
     expect(resolved('--color-bg-white')).toBe('#fdf0d5');
     expect(resolved('--color-text')).toBe('#fdf0d5');
-    expect(resolved('--footer-bg')).toBe('#669bbc'); // Owner, 2026-12: the blue footer
+    expect(resolved('--footer-bg')).toBe(resolved('--navbar-bg')); // Owner, 2026-12-20: the footer is the navbar's colour
     expect(resolved('--action-bg')).toBe('#c1121f');
     expect(resolved('--cta-bg')).toBe('#c1121f');
     expect(resolved('--color-surface-promo')).toBe('#669bbc');

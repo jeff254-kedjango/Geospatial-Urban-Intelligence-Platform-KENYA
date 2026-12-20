@@ -3,7 +3,8 @@
 // resolved against the theme's tokens). The browser-computed values are checked separately with
 // Chromium; this pins the source so a later edit cannot drift them.
 //
-//   - Sunset footer background #669bbc (Light unchanged).
+//   - The footer is the navbar's colour in both themes (Owner, 2026-12-20 — supersedes the Sunset #669bbc
+//     footer and the Light #31806E one).
 //   - Sunset navbar wordmark, crosshair mark and footer logo #fdf0d5 (Light unchanged).
 //   - Sunset page scrollbar: navy track (theme navy tokens), cream thumb; vertical only.
 //   - Landing hero: pointer body #669bbc in both themes; Sunset signals along its path #c1121f.
@@ -27,14 +28,14 @@ function sunsetDecl(selector: string, prop: string): string {
 }
 
 describe('C — footer background', () => {
-  it('is #669bbc in Sunset and has no gradient image over it', () => {
-    expect(resolveValue(sunset['--footer-bg'], sunset).toLowerCase()).toBe('#669bbc');
+  it('is the navbar colour in both themes (Owner, 2026-12-20), and has no gradient image over it', () => {
+    expect(light['--footer-bg']).toBe('var(--navbar-bg)');
+    expect(resolveValue(sunset['--footer-bg'], sunset)).toBe(resolveValue(sunset['--navbar-bg'], sunset));
     const footerImage = sunsetRules.filter((r) => r.selector === `${SUNSET} .footer` && r.decls.some((d) => d.prop.startsWith('background')));
     expect(footerImage).toEqual([]);
-  });
-
-  it('is unchanged in Light', () => {
-    expect(light['--footer-bg']).toBe('#31806E');
+    // the footer paints the navbar token itself, so the Sunset theme gives it the navbar's surface bundle
+    const footerCss = parseRules(readText('src/components/layout/Footer.css')).find((r) => r.selector === '.footer' && r.at.length === 0);
+    expect(footerCss?.decls.find((d) => d.prop === 'background')?.value).toBe('var(--navbar-bg)');
   });
 });
 
@@ -49,10 +50,10 @@ describe('E — logos and crosshair', () => {
     expect(tokensOf(sunsetRules, `${SUNSET} .theme-scope-brand`)['--brand-mark-color']).toBe('currentColor');
   });
 
-  it('Light: unchanged (emerald wordmark, the mark follows it, white footer heading)', () => {
+  it('Light: emerald wordmark, the mark follows it; the footer heading is emerald on the white footer (2026-12-20)', () => {
     expect(light['--brand-wordmark-color']).toBe('#022C22');
     expect(light['--brand-mark-color']).toBe('currentColor');
-    expect(light['--footer-heading'].toUpperCase()).toBe('#FFF');
+    expect(light['--footer-heading'].toUpperCase()).toBe('#022C22');
   });
 });
 

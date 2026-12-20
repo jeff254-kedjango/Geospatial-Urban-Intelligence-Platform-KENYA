@@ -9,7 +9,7 @@
 // shown as returned.
 import { useCallback, useRef } from 'react';
 import {
-  useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient,
+  useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient, type InfiniteData, type QueryClient,
 } from '@tanstack/react-query';
 import type { CommerceSession } from '../api/commerce';
 import { DownstreamAuthError } from '../api/config';
@@ -154,6 +154,21 @@ export function useBranchChange(session: CommerceSession | null, shopId: string)
 
 export function usePublicHours(session: CommerceSession | null, shopId: string, enabled = true) {
   return useOpsQuery(session, ['public', shopId, 'hours'], (s) => api.getPublicHours(s, shopId), enabled);
+}
+
+/** The public hours of several shops at once (the storefront's branch picker), sharing the cache — and the
+ *  query key — of usePublicHours, so the branch on screen is never asked twice. Results follow `shopIds`. */
+export function useBranchHours(session: CommerceSession | null, shopIds: string[], enabled = true) {
+  const qc = useQueryClient();
+  return useQueries({
+    queries: shopIds.map((shopId) => ({
+      queryKey: key(session, 'public', shopId, 'hours'),
+      queryFn: guarded(qc, session, () => api.getPublicHours(need(session), shopId)),
+      enabled: !!session && enabled,
+      staleTime: STALE_MS,
+      retry: governanceRetry,
+    })),
+  });
 }
 
 // ----------------------------- §5 catalogue -----------------------------

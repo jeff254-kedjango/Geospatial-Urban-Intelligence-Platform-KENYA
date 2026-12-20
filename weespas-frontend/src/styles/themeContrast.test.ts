@@ -62,8 +62,8 @@ const SUNSET_SURFACES: Surface[] = [
   { name: 'navy page (#003049)', tokens: scope('page'), paint: '--sunset-bg-main' },
   { name: 'cream surface (#fdf0d5)', tokens: scope('surface'), paint: '--sunset-cream' },
   { name: 'blue promo surface (#669bbc)', tokens: scope('promo'), paint: '--sunset-accent-blue' },
-  // The brand bundle paints the footer, which is the accent blue since the Owner's 2026-12 change.
-  { name: 'blue footer surface (#669bbc)', tokens: scope('brand'), paint: '--footer-bg' },
+  // Since 2026-12-20 the footer is the navbar's colour: the navy page bundle on the navy shell (checked below
+  // with the shell); the blue footer surface (Owner, 2026-12) is superseded.
 ];
 
 describe('Sunset — the Owner pairings that fail, and their derived treatments', () => {
@@ -154,7 +154,6 @@ describe.each(SUNSET_SURFACES)('Sunset — $name', ({ tokens, paint }) => {
 
 describe('Sunset — shell, footer, media', () => {
   const page = scope('page');
-  const brand = scope('brand');
 
   it('navbar and drawer controls on the navy shell', () => {
     for (const fg of ['--color-text', '--color-text-secondary', '--color-primary-text']) {
@@ -165,39 +164,37 @@ describe('Sunset — shell, footer, media', () => {
     expect(ratio(page, '--color-indicator', '--navbar-bg', '--sunset-bg-main')).toBeGreaterThanOrEqual(UI);
   });
 
+  // Owner, 2026-12-20: the footer is the navbar's colour — the navy shell — with the page (cream) foreground.
   it.each([
     '--footer-heading', '--footer-text', '--footer-text-muted', '--footer-link', '--footer-link-hover',
     '--footer-icon', '--footer-text-faint-strong', '--footer-text-faint', '--footer-success', '--footer-error',
-  ])('footer %s >= 4.5 on the blue footer (#669bbc)', (role) => {
-    expect(colour(brand, '--footer-bg').toLowerCase()).toBe('#669bbc');
-    expect(ratio(brand, role, '--footer-bg', '--footer-bg')).toBeGreaterThanOrEqual(TEXT);
+  ])('footer %s >= 4.5 on the footer, which is the navbar colour', (role) => {
+    expect(colour(page, '--footer-bg')).toBe(colour(page, '--navbar-bg'));
+    expect(ratio(page, role, '--footer-bg', '--sunset-bg-main')).toBeGreaterThanOrEqual(TEXT);
   });
 
   it('footer form: typed text, placeholder and the field edge on the field fill', () => {
     for (const fill of ['--footer-field-bg', '--footer-field-bg-focus', '--footer-chip-bg']) {
-      expect(ratio(brand, '--footer-heading', fill, '--footer-bg'), fill).toBeGreaterThanOrEqual(TEXT);
-      expect(ratio(brand, '--footer-placeholder', fill, '--footer-bg'), fill).toBeGreaterThanOrEqual(TEXT);
-      expect(ratio(brand, '--footer-icon', fill, '--footer-bg'), fill).toBeGreaterThanOrEqual(TEXT);
+      expect(ratio(page, '--footer-heading', fill, '--sunset-bg-main'), fill).toBeGreaterThanOrEqual(TEXT);
+      expect(ratio(page, '--footer-placeholder', fill, '--sunset-bg-main'), fill).toBeGreaterThanOrEqual(TEXT);
+      expect(ratio(page, '--footer-icon', fill, '--sunset-bg-main'), fill).toBeGreaterThanOrEqual(TEXT);
     }
-    expect(ratio(brand, '--footer-field-border', '--footer-bg', '--footer-bg')).toBeGreaterThanOrEqual(UI);
+    expect(ratio(page, '--footer-field-border', '--footer-bg', '--sunset-bg-main')).toBeGreaterThanOrEqual(UI);
   });
 
-  it('footer hover / focus states and filled actions stay legible on the blue footer', () => {
+  it('footer hover / focus states and filled actions stay legible on the navy footer', () => {
     for (const role of ['--footer-link-hover', '--color-accent-text', '--color-text']) {
-      expect(ratio(brand, role, '--footer-bg', '--footer-bg'), role).toBeGreaterThanOrEqual(TEXT);
+      expect(ratio(page, role, '--footer-bg', '--sunset-bg-main'), role).toBeGreaterThanOrEqual(TEXT);
     }
     for (const role of ['--focus-ring-color', '--color-accent-border']) {
-      expect(ratio(brand, role, '--footer-bg', '--footer-bg'), role).toBeGreaterThanOrEqual(UI);
+      expect(ratio(page, role, '--footer-bg', '--sunset-bg-main'), role).toBeGreaterThanOrEqual(UI);
     }
-    expect(ratio(brand, '--action-fg', '--action-bg', '--footer-bg')).toBeGreaterThanOrEqual(TEXT);
-    expect(ratio(brand, '--cta-fg', '--cta-bg', '--footer-bg')).toBeGreaterThanOrEqual(TEXT);
+    expect(ratio(page, '--action-fg', '--action-bg', '--sunset-bg-main')).toBeGreaterThanOrEqual(TEXT);
+    expect(ratio(page, '--cta-fg', '--cta-bg', '--sunset-bg-main')).toBeGreaterThanOrEqual(TEXT);
   });
 
-  // Owner-directed exception, pinned so a change shows up: the footer LOGO (decorative brand art,
-  // not running text) is cream #fdf0d5 on the #669bbc footer by instruction — 2.6:1.
-  it('pins the Owner-directed cream footer logo on the blue footer (~2.6:1)', () => {
-    const value = ratio(brand, '--sunset-cream', '--footer-bg', '--footer-bg');
-    expect(Math.abs(value - 2.6)).toBeLessThan(0.15);
+  it('the cream footer logo now reads on the navy footer (the 2.6:1 exception on the blue footer is gone)', () => {
+    expect(ratio(page, '--sunset-cream', '--footer-bg', '--sunset-bg-main')).toBeGreaterThanOrEqual(TEXT);
   });
 
   it('white text on media placeholders, the letterbox and the red hero gradient', () => {
@@ -236,12 +233,24 @@ describe('Light — computed as it is (values unchanged)', () => {
     ['--fill-strong-fg', '--fill-strong', white, TEXT],
     ['--fill-strong-accent', '--fill-strong', white, TEXT],
     ['--color-accent-text', '--nav-shell-bg', white, TEXT],
-    ['--footer-heading', '--footer-bg', '--footer-bg', TEXT],
+    // Owner, 2026-12-20: the footer is the navbar's colour (white) with dark ink
+    ['--footer-heading', '--footer-bg', '--color-bg', TEXT],
+    ['--footer-text', '--footer-bg', '--color-bg', TEXT],
+    ['--footer-text-muted', '--footer-bg', '--color-bg', TEXT],
+    ['--footer-link', '--footer-bg', '--color-bg', TEXT],
+    ['--footer-link-hover', '--footer-bg', '--color-bg', TEXT],
+    ['--footer-icon', '--footer-bg', '--color-bg', TEXT],
+    ['--footer-text-faint', '--footer-bg', '--color-bg', TEXT],
+    ['--footer-placeholder', '--footer-field-bg', '--color-bg', TEXT],
+    ['--footer-heading', '--footer-field-bg', '--color-bg', TEXT],
+    ['--footer-success', '--footer-bg', '--color-bg', TEXT],
+    ['--footer-error', '--footer-bg', '--color-bg', TEXT],
+    ['--footer-field-border', '--footer-bg', '--color-bg', UI],
     ['--color-emerald-deep', white, white, TEXT],
     ['--color-success-fg', white, white, TEXT],
     ['--focus-ring-color', white, white, UI],
     ['--focus-ring-color', '--color-bg', '--color-bg', UI],
-    ['--focus-ring-color', '--footer-bg', '--footer-bg', UI],
+    ['--focus-ring-color', '--footer-bg', '--color-bg', UI],
     ['--loader-ring', white, white, UI],
     ['--gray-500', white, white, TEXT],
     ['--gray-600', white, white, TEXT],
@@ -263,11 +272,8 @@ describe('Light — computed as it is (values unchanged)', () => {
     ['--color-error', white, white, TEXT, 3.8],
     ['--color-warning', white, white, TEXT, 2.1],
     ['--color-info', white, white, TEXT, 3.7],
-    ['--footer-text', '--footer-bg', '--footer-bg', TEXT, 3.65],
-    ['--footer-text-muted', '--footer-bg', '--footer-bg', TEXT, 2.7],
-    ['--footer-link', '--footer-bg', '--footer-bg', TEXT, 2.5],
-    ['--footer-text-faint', '--footer-bg', '--footer-bg', TEXT, 2.0],
-    ['--footer-placeholder', '--footer-field-bg', '--footer-bg', TEXT, 1.7],
+    // (the five footer pairs pinned here — white text on the old #31806E footer, 1.7 – 3.65:1 — are FIXED by the
+    //  Owner's 2026-12-20 footer: the navbar's white with dark ink; they now pass in the list above)
   ];
   it.each(LIGHT_KNOWN_FAILURES)('known failure, pinned: %s on %s over %s (needs %s, is ~%s)', (fg, bg, backdrop, required, actual) => {
     const value = ratio(light, fg, bg, backdrop);

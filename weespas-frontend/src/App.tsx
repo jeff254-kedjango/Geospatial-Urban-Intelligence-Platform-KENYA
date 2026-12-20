@@ -97,7 +97,10 @@ const AppContent: React.FC = () => {
   const [videoFeedInitialId, setVideoFeedInitialId] = useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const { pathname } = useLocation();
-  const appSurface = /^\/(trade|shop|markets)(\/|$)/.test(pathname);
+  // Owner, 2026-12-20: the site footer is uniform — the same footer on every customer page, the storefront
+  // (/shop/…), trade and markets included. Only the business workspace (/trade/sell…, a tool with its own
+  // shell) keeps the slim footer, in the same shell colour.
+  const workspaceSurface = /^\/trade\/sell(\/|$)/.test(pathname);
 
   // Report browser geolocation once per session for analytics (silent — only if already granted).
   useEffect(() => {
@@ -461,9 +464,8 @@ const AppContent: React.FC = () => {
           handleSearch();
         }}
       />
-      {/* App surfaces (trade, storefronts, the business workspace, markets) end with a slim app footer; the
-          full marketing footer with its contact form belongs to the marketing pages. */}
-      {appSurface ? <AppFooter /> : <Footer />}
+      {/* One site footer everywhere (Owner, 2026-12-20); the business workspace keeps its slim footer. */}
+      {workspaceSurface ? <AppFooter /> : <Footer />}
       <MemoBar placement="everywhere" />
       <MobileBottomNav
         favoriteCount={favoriteCount}

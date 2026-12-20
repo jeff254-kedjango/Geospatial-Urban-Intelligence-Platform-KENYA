@@ -260,24 +260,27 @@
   --drawer-bg: #FFFFFF;                  /* mobile navigation drawer */
   --brand-wordmark-color: #022C22;       /* "weespas" in the navbar */
   --brand-mark-color: currentColor;      /* the crosshair glyph; follows the wordmark unless a theme splits them */
-  --footer-bg: #31806E;
-  --footer-heading: #fff;
-  --footer-text: rgba(255, 255, 255, 0.8);
-  --footer-text-muted: rgba(255, 255, 255, 0.6);
-  --footer-link: rgba(255, 255, 255, 0.55);
-  --footer-link-hover: #BFFF00;
-  --footer-icon: rgba(255, 255, 255, 0.7);
-  --footer-text-faint-strong: rgba(255, 255, 255, 0.5);
-  --footer-text-faint: rgba(255, 255, 255, 0.4);
-  --footer-placeholder: rgba(255, 255, 255, 0.35);
-  --footer-divider: rgba(255, 255, 255, 0.08);
-  --footer-chip-bg: rgba(255, 255, 255, 0.08);
-  --footer-field-bg: rgba(255, 255, 255, 0.06);
-  --footer-field-bg-focus: rgba(255, 255, 255, 0.1);
-  --footer-field-border: rgba(255, 255, 255, 0.15);
-  --footer-field-border-hover: rgba(255, 255, 255, 0.35);
-  --footer-success: #6ee7b7;
-  --footer-error: #fca5a5;
+  /* Owner, 2026-12-20: the footer is the navbar's colour (one shell colour, top and bottom); its foreground is
+     the page ink on it. Footer.css paints var(--navbar-bg) directly so the Sunset scope generator gives it the
+     navbar's (page) bundle; --footer-bg stays as the named alias of that decision. */
+  --footer-bg: var(--navbar-bg);
+  --footer-heading: #022C22;
+  --footer-text: #374151;
+  --footer-text-muted: #4B5563;
+  --footer-link: #4B5563;
+  --footer-link-hover: #022C22;
+  --footer-icon: #374151;
+  --footer-text-faint-strong: #4B5563;
+  --footer-text-faint: #6B7280;
+  --footer-placeholder: #4B5563;
+  --footer-divider: rgba(2, 44, 34, 0.1);
+  --footer-chip-bg: rgba(2, 44, 34, 0.06);
+  --footer-field-bg: #F5F5F4;
+  --footer-field-bg-focus: #FFFFFF;
+  --footer-field-border: rgba(2, 44, 34, 0.5);
+  --footer-field-border-hover: #022C22;
+  --footer-success: #047857;
+  --footer-error: #B91C1C;
 
   /* ── Focus ring ── two-tone so it survives every surface: the ring colour plus a halo in the
      colour of whatever is behind it (see styles/interactions.css). */
@@ -348,4 +351,14 @@
      --color-muted. Their call sites disagree on the fallback (three reds, ten greys), so a single
      Light value would visibly shift most of them; Light keeps each site's own fallback, and the
      Sunset theme defines all four per surface. */
+}
+
+/* 2026-12-20 navigation refresh: on a phone the top bar is the slim 56px row and the navigation is the floating
+   bottom dock (64px, floating 10px above the screen's edge, its centre button rising above it). Content keeps
+   clear of the dock's whole footprint, so --bottom-nav-height is that footprint, not the bar alone. */
+@media (max-width: 768px) {
+  :root {
+    --navbar-height: 56px;
+    --bottom-nav-height: 78px;
+  }
 }

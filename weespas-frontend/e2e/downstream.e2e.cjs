@@ -219,9 +219,9 @@ test.describe('commerce with an authenticated browser session', () => {
 async function openRiskMapViaUi(page, isMobile) {
   const nav = page.waitForRequest((r) => r.isNavigationRequest() && r.url().startsWith(INSAR_WEB));
   if (isMobile) {
+    // 2026-12-20: the phone menu is the bottom dock's centre button → a full-screen sheet of service tiles
     await page.getByRole('button', { name: 'Open menu' }).click();
-    await page.locator('button.drawer__link--group', { hasText: 'Services' }).click();
-    await page.locator('button.drawer__sublink', { hasText: 'InSAR' }).click();
+    await page.getByRole('dialog', { name: 'Menu' }).getByTestId('mobile-menu-insar').click();
   } else {
     // The Services menu opens on hover / focus (a click toggles it).
     await page.locator('button.navbar__help-trigger').hover();
