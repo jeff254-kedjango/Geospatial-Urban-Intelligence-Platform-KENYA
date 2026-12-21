@@ -3,11 +3,10 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 
 // Mock the data hook so we control the slate deterministically (no network / react-query).
 vi.mock('../../hooks/useQuickBuys', () => ({ useQuickBuys: vi.fn() }));
-// Mock openOrder so a buy-now in a card here is inert.
-vi.mock('../../api/commerce', async () => {
-  const actual = await vi.importActual<typeof import('../../api/commerce')>('../../api/commerce');
-  return { ...actual, openOrder: vi.fn() };
-});
+// The basket wiring of Buy is TradeProductCard / useTradeBuy's (tested there); here it is inert.
+vi.mock('./useTradeBuy', () => ({
+  useTradeBuy: () => ({ quantities: new Map(), pendingId: null, onBuy: vi.fn(), onSetQuantity: vi.fn() }),
+}));
 
 import { useQuickBuys } from '../../hooks/useQuickBuys';
 import type { CommerceSession, QuickBuyItem, QuickBuysResponse } from '../../api/commerce';
@@ -56,7 +55,7 @@ describe('QuickBuys', () => {
     renderQB();
     const grid = screen.getByTestId('quick-buys-grid');
     // First page shows exactly 9 cards.
-    expect(within(grid).getAllByTestId('quick-buy-cart')).toHaveLength(9);
+    expect(within(grid).getAllByTestId('quick-buy-card')).toHaveLength(9);
   });
 
   // Chunk 1 (permanent columns): the section STAYS MOUNTED with an honest empty placeholder when
@@ -86,7 +85,7 @@ describe('QuickBuys', () => {
     fireEvent.click(next);
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
     // On the last page the grid shows the remaining 6 cards and next is disabled.
-    expect(within(screen.getByTestId('quick-buys-grid')).getAllByTestId('quick-buy-cart')).toHaveLength(6);
+    expect(within(screen.getByTestId('quick-buys-grid')).getAllByTestId('quick-buy-card')).toHaveLength(6);
     expect(next).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Previous Quick Buys' })).toBeEnabled();
   });
@@ -152,7 +151,7 @@ describe('QuickBuys', () => {
     fireEvent.change(search, { target: { value: 'Item 3' } });
 
     const grid = screen.getByTestId('quick-buys-grid');
-    expect(within(grid).getAllByTestId('quick-buy-cart')).toHaveLength(1);
+    expect(within(grid).getAllByTestId('quick-buy-card')).toHaveLength(1);
     // The hook was NOT called with any new filter key — search is purely client-side. (React may
     // re-render, but the LAST hook args must still carry the same empty filters, never a search.)
     const lastArgs = mockUseQuickBuys.mock.calls[mockUseQuickBuys.mock.calls.length - 1][0];
@@ -168,7 +167,7 @@ describe('QuickBuys', () => {
     expect(screen.getByText(/No matches/i)).toBeInTheDocument();
     // Clearing the search restores the full slate.
     fireEvent.change(screen.getByTestId('quick-buys-search'), { target: { value: '' } });
-    expect(within(screen.getByTestId('quick-buys-grid')).getAllByTestId('quick-buy-cart')).toHaveLength(5);
+    expect(within(screen.getByTestId('quick-buys-grid')).getAllByTestId('quick-buy-card')).toHaveLength(5);
   });
 
   it('the filter popover is localized (no full-page overlay element)', () => {
@@ -180,5 +179,27 @@ describe('QuickBuys', () => {
     expect(popover).toHaveAttribute('aria-modal', 'false');
     // And there is no legacy full-page overlay in the tree.
     expect(document.querySelector('.qb-modal-overlay')).toBeNull();
+  });
+});
+
+describe('QuickBuys — the phone / tablet placement (2026-12-20)', () => {
+  it('shows a page of 12 (two columns × six rows on a phone) and pages with prev / next', () => {
+    setSlate(mkItems(30));
+    render(<QuickBuys session={SESSION} lat={-1.29} lng={36.82} onSelectSeller={vi.fn()} variant="feed" testId="qb" />);
+    const grid = screen.getByTestId('qb-grid');
+    expect(within(grid).getAllByTestId('quick-buy-card')).toHaveLength(12);
+    expect(screen.getByTestId('qb-page')).toHaveTextContent('1 / 3');
+    fireEvent.click(screen.getByTestId('qb-next'));
+    expect(screen.getByTestId('qb-page')).toHaveTextContent('2 / 3');
+    expect(within(screen.getByTestId('qb-grid')).getAllByTestId('quick-buy-card')[0]).toHaveAttribute('data-item-id', 'l12');
+    fireEvent.click(screen.getByTestId('qb-next'));
+    expect(within(screen.getByTestId('qb-grid')).getAllByTestId('quick-buy-card')).toHaveLength(6);
+    expect(screen.getByTestId('qb-next')).toBeDisabled();
+  });
+
+  it('a repeat further down the timeline starts on a later page', () => {
+    setSlate(mkItems(30));
+    render(<QuickBuys session={SESSION} lat={-1.29} lng={36.82} onSelectSeller={vi.fn()} variant="feed" testId="qb" startPage={1} />);
+    expect(screen.getByTestId('qb-page')).toHaveTextContent('2 / 3');
   });
 });

@@ -354,6 +354,56 @@ const icons = {
       <path d="M12 18v4M8 22h8" />
     </>
   ),
+  // Chat (shop floor, 2026-12-20): microphone muted, hang up, send, pause, more, emoji, lock, read ticks.
+  micOff: (
+    <>
+      <path d="m2 2 20 20" />
+      <path d="M9 9v2a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.7-1.3" />
+      <path d="M19 11a7 7 0 0 1-1.2 3.9M5 11a7 7 0 0 0 11.1 5.7" />
+      <path d="M12 18v4M8 22h8" />
+    </>
+  ),
+  phoneOff: (
+    <path d="M10.7 13.3a16 16 0 0 0 3.4 2.6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2v3a2 2 0 0 1-2.2 2A19.8 19.8 0 0 1 3.1 4.2 2 2 0 0 1 5.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.4 2.1L9.1 9.9M22 2 2 22" />
+  ),
+  send: (
+    <>
+      <path d="m22 2-7 20-4-9-9-4z" />
+      <path d="M22 2 11 13" />
+    </>
+  ),
+  pause: (
+    <>
+      <rect x="6" y="4" width="4" height="16" rx="1" />
+      <rect x="14" y="4" width="4" height="16" rx="1" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.2" />
+      <circle cx="12" cy="12" r="1.2" />
+      <circle cx="19" cy="12" r="1.2" />
+    </>
+  ),
+  smile: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+      <path d="M9 9h.01M15 9h.01" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="4" y="11" width="16" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+    </>
+  ),
+  checkDouble: (
+    <>
+      <path d="m2 12 5 5L18 6" />
+      <path d="m12 16 1 1L22 8" />
+    </>
+  ),
   // Broadcast mic on a stand with signal arcs — the "Podcasts" lane. Deliberately
   // DIFFERENT from `mic` (which is the composer's record action) so the feed lane and
   // the compose action are never confused for each other.

@@ -113,6 +113,13 @@ def create_review(db: Session, reviewer_uuid: str, order_id: str, *, rating: int
 
 
 # ----------------------------- reads -----------------------------
+# M13 / WP-C13 (AC-C13-2): a review a moderation decision HID is soft-hidden — never deleted — and leaves every public
+# list and every rating; a reported review awaiting a decision stays (services/review_moderation.py, OD-38 safe default).
+
+def _visible():
+    from PE.commerce.services.review_moderation import visible_clause
+    return visible_clause()
+
 
 def seller_rating(db: Session, seller_id: str) -> tuple[float | None, int]:
     """(average_rating, count) for one seller — a single AVG+COUNT aggregate. average is None
@@ -120,7 +127,7 @@ def seller_rating(db: Session, seller_id: str) -> tuple[float | None, int]:
     a genuine low score."""
     avg, count = (
         db.query(func.avg(Review.rating), func.count(Review.id))
-        .filter(Review.seller_id == seller_id)
+        .filter(Review.seller_id == seller_id, _visible())
         .one()
     )
     return (float(avg) if avg is not None else None, int(count or 0))
@@ -133,7 +140,7 @@ def seller_ratings(db: Session, seller_ids: list[str]) -> dict[str, tuple[float,
         return {}
     rows = (
         db.query(Review.seller_id, func.avg(Review.rating), func.count(Review.id))
-        .filter(Review.seller_id.in_(seller_ids))
+        .filter(Review.seller_id.in_(seller_ids), _visible())
         .group_by(Review.seller_id)
         .all()
     )
@@ -143,7 +150,7 @@ def seller_ratings(db: Session, seller_ids: list[str]) -> dict[str, tuple[float,
 def list_seller_reviews(db: Session, seller_id: str, *, cursor: str | None = None,
                         limit: int = 20) -> tuple[list[Review], str | None]:
     """A seller's reviews newest-first, keyset-paginated (created_at, id)."""
-    q = db.query(Review).filter(Review.seller_id == seller_id)
+    q = db.query(Review).filter(Review.seller_id == seller_id, _visible())
     anchor = _decode_cursor(cursor) if cursor else None
     if anchor is not None:
         ts, rid = anchor

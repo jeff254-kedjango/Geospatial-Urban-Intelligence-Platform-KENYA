@@ -13,3 +13,6 @@ listing_save_counts = table("listing_save_counts", column("listing_id"), column(
 shop_follower_counts = table("shop_follower_counts", column("shop_id"), column("followers"))
 comment_like_counts = table("comment_like_counts", column("comment_id"), column("likes"))
 listing_inquiry_inbox_seq = table("listing_inquiry_inbox_seq", column("seller_id"), column("max_seq"))
+# M13 / WP-C13 (AC-C13-2): per review, whether a moderation decision hides it (1 / 0) and its OPEN case's id (or NULL)
+review_moderation_flags = table("review_moderation_flags", column("review_id"), column("open_case_id"),
+                                column("hidden"))

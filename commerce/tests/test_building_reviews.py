@@ -95,7 +95,8 @@ def test_ac_c7_6_a_building_merge_moves_no_shop_and_merges_no_business(client, d
     assert [s["shop_id"] for s in _by_building(client, [WSP_B])] == [two_buildings["gamma"]]
     assert _by_building(client, [WSP_A]) == []
     r = client.get(f"{API}/shops/{two_buildings['alpha']}/building", headers=_auth("anyone", ("read:feed",)))
-    assert r.json() == {"shop_id": two_buildings["alpha"], "wsp_id": WSP_A, "status": "review"}
+    assert r.json() == {"shop_id": two_buildings["alpha"], "wsp_id": WSP_A, "status": "review",
+                        "development_data": False}                       # M14 (H14.2): synthetic provenance
     # attributed, append-only
     events = db_session.query(BusinessIdentityEvent).filter(
         BusinessIdentityEvent.event == "shop_building_review_opened").all()

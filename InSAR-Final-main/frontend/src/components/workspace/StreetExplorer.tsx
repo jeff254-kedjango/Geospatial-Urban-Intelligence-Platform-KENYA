@@ -8,7 +8,7 @@
  * leads on: to the shop's profile and catalogue in the workbench, to the shop on the map, and to the Weespas shop page.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchStreet, whereNote, type DiscoveryCard, type StreetAnswer } from "../../lib/workspace/commerceDiscovery";
+import { buildingNote, fetchStreet, type DiscoveryCard, type StreetAnswer } from "../../lib/workspace/commerceDiscovery";
 import { ShopCard } from "./DiscoveryPopup";
 
 export const TRACE_SOURCE = "wpc11-street-trace";
@@ -122,7 +122,7 @@ export function StreetExplorer({ getMap, onClose, street = fetchStreet, onProfil
                 <ol className="m-0 mt-1 flex max-h-72 list-none flex-col gap-1.5 overflow-y-auto p-0" data-testid="street-list">
                   {answer.shops.map((s) => (
                     <ShopCard key={s.shop_id} card={s} testId="street-shop" onProfile={onProfile} onSelect={onShowShop} current={selectedShopId === s.shop_id}
-                      note={`${Math.round(s.street.along_m)} m along · ${s.building ? `in building ${s.building.wsp_id}${s.link?.development ? " (development identity)" : ""}` : s.link ? whereNote(s) : "not linked to a building (its own published point)"}`} />
+                      note={`${Math.round(s.street.along_m)} m along · ${s.building || s.link ? buildingNote(s) : "not linked to a building (its own published point)"}`} />
                   ))}
                 </ol>
               </>

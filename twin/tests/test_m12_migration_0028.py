@@ -42,12 +42,13 @@ def q(db, sql: str, role: str | None = None, **kw):
 
 def test_0028_is_additive_and_no_applied_migration_is_edited():
     assert _sha(M27) == SHA_0027 == next(m.sha256 for m in M.migrations() if m.version == 27)
-    assert [m.version for m in M.migrations()][-2:] == [27, 28] and M.latest_version() == 28
+    # (extended for twin 0029, M13 professional verification: 0028 is followed by exactly one later migration)
+    assert [m.version for m in M.migrations()][-3:] == [27, 28, 29] and M.latest_version() == 29
     assert next(m.sha256 for m in M.migrations() if m.version == 28) == _sha(M28)
     # git knows every earlier migration as committed; the only change under twin/migrations is the new file
     changed = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--", "twin/migrations"], capture_output=True,
                              text=True, check=True).stdout.splitlines()
-    assert changed and all(line.endswith(M28.name) for line in changed), changed
+    assert changed and all(line.endswith((M28.name, "0029_m13_professional_verification.sql")) for line in changed), changed
     sql = re.sub(r"--[^\n]*", "", M28.read_text(encoding="utf-8"))
     assert set(re.findall(r"CREATE TABLE (\w+)", sql)) == set(TABLES_28) == set(P.TWIN_CONDITION_TABLES)
     # nothing that exists is altered, dropped, replaced or rewritten
@@ -137,8 +138,8 @@ def test_upgrade_from_27_preserves_identities_assertions_and_what_was_readable(n
     assert len(rows) == 3 and len(seen_by_api) == 3
     with db.superuser().connect() as c:
         assert schema_check.findings(c, db.model, expected_version=27) == []
-        assert any("this release expects 0..28" in f for f in schema_check.findings(c, db.model))     # this code refuses v27
-    assert db.migrate() == [28]
+        assert any("this release expects 0..29" in f for f in schema_check.findings(c, db.model))     # this code refuses v27
+    assert db.migrate() == [28, 29]                                            # (+ 0029, M13 professional verification)
     assert db.migrate() == []
     assert q(db, "SELECT wsp_id, asset_uid::text, kind, status FROM asset ORDER BY 1") == ident
     assert q(db, "SELECT assertion_uid::text, attribute, value, unit, recorded_at FROM attribute_assertion ORDER BY 1") == rows

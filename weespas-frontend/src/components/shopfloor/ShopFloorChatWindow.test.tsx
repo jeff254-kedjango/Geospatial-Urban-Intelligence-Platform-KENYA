@@ -242,6 +242,22 @@ describe('ShopFloorChatWindow', () => {
     expect(await screen.findAllByTestId('sf-conversation-item')).toHaveLength(2);
   });
 
+  it('redesign: the list searches by shop name and filters to the unread conversations', async () => {
+    const other = conversation({ id: 'conv-2', shop: { shop_id: 'shop-2', name: 'Duka la Juma', avatar_url: null, development_data: false }, unread: 1 });
+    mockShopFloorApi({ 'GET /me/sync': { body: customerSync({ conversations: [conversation({ unread: 0 }), other] }) }, ...threadRoutes() });
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ state: 'expanded', cid: null }));
+    render(<App />);
+    expect(await screen.findAllByTestId('sf-conversation-item')).toHaveLength(2);
+    fireEvent.change(screen.getByTestId('sf-conversation-search'), { target: { value: 'juma' } });
+    expect(screen.getAllByTestId('sf-conversation-item')).toHaveLength(1);
+    expect(screen.getByTestId('sf-conversation-item')).toHaveTextContent('Duka la Juma');
+    fireEvent.change(screen.getByTestId('sf-conversation-search'), { target: { value: '' } });
+    fireEvent.click(screen.getByTestId('sf-filter-unread'));
+    expect(screen.getByTestId('sf-filter-unread')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByTestId('sf-conversation-item')).toHaveLength(1);
+    expect(screen.getByTestId('sf-conversation-unread')).toHaveAccessibleName('1 unread');
+  });
+
   describe('privacy', () => {
     const open = async (sync: Partial<SfCustomerSync>) => {
       mockShopFloorApi({ 'GET /me/sync': { body: customerSync({ conversations: [conversation()], ...sync }) }, ...threadRoutes() });

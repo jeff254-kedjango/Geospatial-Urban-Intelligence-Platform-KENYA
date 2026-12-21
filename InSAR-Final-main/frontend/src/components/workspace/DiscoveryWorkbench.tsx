@@ -23,7 +23,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   PRODUCT_CATEGORIES, PRODUCT_COMPARE_MAX, SHOP_CATEGORIES, fetchCompare, fetchNeighbourhoods, fetchProductCompare, fetchProducts,
-  fetchShopDetail, fetchShops, formatPrice, formatRating, shopPageUrl, whereNote, type CompareAnswer, type DiscoveryCard,
+  buildingNote, fetchShopDetail, fetchShops, formatPrice, formatRating, shopPageUrl, whereNote, type CompareAnswer, type DiscoveryCard,
   type ListAnswer, type Neighbourhoods, type ProductCard, type ShopDetail, type ShopFilters,
 } from "../../lib/workspace/commerceDiscovery";
 import { CompareTable, ProductCompareTable, ProvenanceBadge, ShopCard } from "./DiscoveryPopup";
@@ -101,7 +101,7 @@ export function ShopProfile({ shopId, onClose, onShowShop, deps = {} }: {
           <div data-testid="discovery-profile-fulfilment">
             Collection: {s.fulfilment.collection_offered === null ? "—" : s.fulfilment.collection_offered ? "yes" : "no"} · Delivery: {s.fulfilment.delivery_offered === null ? "—" : s.fulfilment.delivery_offered ? "yes" : "no"}
           </div>
-          <div data-testid="discovery-profile-where" data-link-state={s.link?.state ?? "none"}>{s.building ? `In building ${s.building.wsp_id}${s.link?.development ? " (development identity)" : ""}` : whereNote(s)}</div>
+          <div data-testid="discovery-profile-where" data-link-state={s.link?.state ?? "none"}>{buildingNote(s)}</div>
           <div>{formatRating(s.rating)}</div>
           {s.description && <p className="m-0 mt-1 text-slate-400">{s.description}</p>}
           {onShowShop && s.location.status === "mapped" && (

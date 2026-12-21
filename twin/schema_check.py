@@ -68,6 +68,9 @@ TABLES_BY_VERSION = {
     # 28 (M12 building condition, 2026-12-17): the controlled vocabulary of condition attributes, the expiring ownership
     # links, the owner submissions with their evidence references, and the register of IFC submissions / BIM products.
     28: P.TWIN_CONDITION_TABLES,
+    # 29 (M13 professional verification, 2026-12-21): credentials and their reviews, inspector assignments, inspections,
+    # their evidence files (SHA-256, location check) and their evidence-state history.
+    29: P.TWIN_PROFESSIONAL_TABLES,
 }
 # The spatial indexes queries depend on: (version, index, table, access method).
 SPATIAL_INDEXES = (

@@ -209,8 +209,9 @@ def test_the_role_and_privilege_matrix_is_what_the_role_model_says(ops):
     # since 0018 (OD-12 (b)) the audit of restricted reads, and since 0021 the committed restricted-read requests
     # (twin 0026, M10: two more — the Owner's grants to read C4 infrastructure and the committed requests of such reads;
     # twin 0027, M10: two more — the verified Owner decisions and the links of C4 dam-internal components to their dam)
-    # twin 0028, M12: three more — the ownership links, the owner submissions and the BIM products (owner-controlled, C2 / C3))
-    assert rev_t["select"] == api_t["select"] == rev_t["total"] - 10 == api_t["total"] - 10
+    # twin 0028, M12: three more — the ownership links, the owner submissions and the BIM products (owner-controlled, C2 / C3);
+    # twin 0029, M13: six more — credentials, their reviews, assignments, inspections, evidence files, evidence states)
+    assert rev_t["select"] == api_t["select"] == rev_t["total"] - 16 == api_t["total"] - 16
     # twin_contributor (M7): INSERT into exactly its two tables; no UPDATE / DELETE; no sequence. Until twin 0022 it
     # held "the same reads" as twin_api (83 of 86 tables, every view, every sequence's state). Now it reads FOUR tables
     # — the two readiness records, and (rows of the verified session only: row security) its submissions and its
@@ -255,10 +256,19 @@ def test_the_role_and_privilege_matrix_is_what_the_role_model_says(ops):
           for f in ("twin_bim_record(text,jsonb,text)", "twin_bim_withdraw(text,uuid,text,text)",
                     "twin_condition_owner_attest(text,text,text,integer,boolean,text)",
                     "twin_condition_read(text,text,text,text)", "twin_condition_submit(text,jsonb,text)")),
+        # twin 0029 (M13): the audited professional path — credentials, assignments, inspections, evidence files
+        {"function": "twin_evidence_file_access(uuid,text,boolean,text)", "owner": "twin_owner", "extension": None,
+         "search_path_set": True},
         # twin 0026 (M10): the audited read of C4 infrastructure — a committed request, then the read
         {"function": "twin_infrastructure_read(uuid)", "owner": "twin_owner", "extension": None, "search_path_set": True},
         {"function": "twin_infrastructure_read_request(jsonb,text,text)", "owner": "twin_owner", "extension": None,
          "search_path_set": True},
+        *({"function": f, "owner": "twin_owner", "extension": None, "search_path_set": True}
+          for f in ("twin_inspection_assign(text,jsonb,boolean,text)", "twin_inspection_files_required()",
+                    "twin_inspection_read(text,text,text)",
+                    "twin_inspection_submit(text,jsonb,boolean,text)", "twin_inspection_transition(uuid,text,text,text)",
+                    "twin_professional_credential_review(uuid,jsonb,text)", "twin_professional_credential_submit(jsonb,boolean,text)",
+                    "twin_professional_read(text,text,text)")),
         {"function": "twin_restricted_read(uuid,date,timestamp with time zone)", "owner": "twin_owner", "extension": None,
          "search_path_set": True},
         {"function": "twin_restricted_read_request(text,text,text,text)", "owner": "twin_owner", "extension": None,
@@ -621,7 +631,12 @@ def test_the_database_hides_a_dwelling_from_every_service_credential_but_the_wor
         assert sorted(q(su, """SELECT array_agg(p.proname::text ORDER BY 1) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef
                           AND NOT EXISTS (SELECT 1 FROM pg_depend x WHERE x.objid = p.oid AND x.deptype = 'e')""")[0][0]) \
             == ["twin_bim_record", "twin_bim_withdraw", "twin_condition_owner_attest", "twin_condition_read", "twin_condition_submit",   # twin 0028, M12: the audited owner path
-                "twin_infrastructure_read", "twin_infrastructure_read_request", "twin_restricted_read", "twin_restricted_read_request"]
+                "twin_evidence_file_access",                                      # twin 0029, M13: the audited professional path …
+                "twin_infrastructure_read", "twin_infrastructure_read_request",
+                "twin_inspection_assign", "twin_inspection_files_required", "twin_inspection_read", "twin_inspection_submit",
+                "twin_inspection_transition", "twin_professional_credential_review", "twin_professional_credential_submit",
+                "twin_professional_read",                                         # … and the deferred files-required check
+                "twin_restricted_read", "twin_restricted_read_request"]
 
         # the worker (registration, matching, lifecycle, publication) reads every row, as the superuser counts them
         assert all(n >= 1 for n in reads(worker, d["wsp_id"]).values())

@@ -291,7 +291,7 @@
   }
 }
 
-/* ── surface — 197 selectors ── */
+/* ── surface — 216 selectors ── */
 :root[data-theme="sunset"] .secondary-button,
 :root[data-theme="sunset"] .analytics-tile,
 :root[data-theme="sunset"] .analytics-chart-card,
@@ -338,6 +338,10 @@
 :root[data-theme="sunset"] .property-map,
 :root[data-theme="sunset"] .map-popup-container .leaflet-popup-tip,
 :root[data-theme="sunset"] .memo,
+:root[data-theme="sunset"] .mod-dlg__panel,
+:root[data-theme="sunset"] .mod-choice,
+:root[data-theme="sunset"] .mod-card,
+:root[data-theme="sunset"] .mod-review,
 :root[data-theme="sunset"] .edit-profile-panel,
 :root[data-theme="sunset"] .edit-input,
 :root[data-theme="sunset"] .prefs-panel,
@@ -349,18 +353,28 @@
 :root[data-theme="sunset"] .sf-modal,
 :root[data-theme="sunset"] .sf-modal__input,
 :root[data-theme="sunset"] .sf-modal__textarea,
-:root[data-theme="sunset"] .sf-window--expanded,
 :root[data-theme="sunset"] .sf-btn,
-:root[data-theme="sunset"] .sf-icon-btn,
+:root[data-theme="sunset"] .sf-chip,
+:root[data-theme="sunset"] .sf-window--expanded,
+:root[data-theme="sunset"] .sf-privacy__change,
 :root[data-theme="sunset"] .sf-prompt,
 :root[data-theme="sunset"] .sf-prompt-notice,
 :root[data-theme="sunset"] .sf-call,
+:root[data-theme="sunset"] .sf-call--stage .sf-call__error,
 :root[data-theme="sunset"] .sf-mic-indicator,
 :root[data-theme="sunset"] .sf-indicator,
+:root[data-theme="sunset"] .sf-thread,
 :root[data-theme="sunset"] .sf-menu,
+:root[data-theme="sunset"] .sf-msg--mine .sf-voicemsg__play,
 :root[data-theme="sunset"] .sf-emoji,
 :root[data-theme="sunset"] .sf-dialog,
+:root[data-theme="sunset"] .sf-field select,
+:root[data-theme="sunset"] .sf-field textarea,
 :root[data-theme="sunset"] .sfc-section,
+:root[data-theme="sunset"] .sfc-prompt__row input,
+:root[data-theme="sunset"] .sfc-prompt-status,
+:root[data-theme="sunset"] .sfc-info,
+:root[data-theme="sunset"] .sfc-customer__phone,
 :root[data-theme="sunset"] .short-card,
 :root[data-theme="sunset"] .shorts-shelf__nav-btn,
 :root[data-theme="sunset"] .shorts-shelf__nav-btn:hover:not(:disabled),
@@ -373,24 +387,29 @@
 :root[data-theme="sunset"] .composer__mode--on,
 :root[data-theme="sunset"] .composer__body,
 :root[data-theme="sunset"] .emoji-palette,
-:root[data-theme="sunset"] .flash-sales__nav-btn,
-:root[data-theme="sunset"] .flash-sales__nav-btn:hover:not(:disabled),
+:root[data-theme="sunset"] .feed-kind-toggle,
 :root[data-theme="sunset"] .markets-section__tile-score,
 :root[data-theme="sunset"] .media-carousel__dot--on,
+:root[data-theme="sunset"] .tp-cycle-card,
 :root[data-theme="sunset"] .product-card,
-:root[data-theme="sunset"] .quick-buys__filter-btn,
-:root[data-theme="sunset"] .quick-buys__filter-btn:hover,
-:root[data-theme="sunset"] .quick-buys__nav-btn,
-:root[data-theme="sunset"] .quick-buys__nav-btn:hover:not(:disabled),
+:root[data-theme="sunset"] .tp-shelf--feed,
+:root[data-theme="sunset"] .tp-shelf__icon-btn,
 :root[data-theme="sunset"] .qb-popover,
 :root[data-theme="sunset"] .qb-search__input,
 :root[data-theme="sunset"] .qb-field input,
 :root[data-theme="sunset"] .qb-chip,
 :root[data-theme="sunset"] .shop-hovercard__panel,
+:root[data-theme="sunset"] .tr-pills__nav-btn,
+:root[data-theme="sunset"] .tr-pill,
 :root[data-theme="sunset"] .trending-rail,
 :root[data-theme="sunset"] .trending-rail__search-input,
 :root[data-theme="sunset"] .trending-rail__card,
 :root[data-theme="sunset"] .trending-rail__icon,
+:root[data-theme="sunset"] .fc-dialog,
+:root[data-theme="sunset"] .fc-basket,
+:root[data-theme="sunset"] .acc-card,
+:root[data-theme="sunset"] .acc-form textarea,
+:root[data-theme="sunset"] .acc-notice,
 :root[data-theme="sunset"] .ops__inline input,
 :root[data-theme="sunset"] .ops__inline select,
 :root[data-theme="sunset"] .inquiries-card,
@@ -651,6 +670,10 @@
   .property-map,
   .map-popup-container .leaflet-popup-tip,
   .memo,
+  .mod-dlg__panel,
+  .mod-choice,
+  .mod-card,
+  .mod-review,
   .edit-profile-panel,
   .edit-input,
   .prefs-panel,
@@ -662,18 +685,28 @@
   .sf-modal,
   .sf-modal__input,
   .sf-modal__textarea,
-  .sf-window--expanded,
   .sf-btn,
-  .sf-icon-btn,
+  .sf-chip,
+  .sf-window--expanded,
+  .sf-privacy__change,
   .sf-prompt,
   .sf-prompt-notice,
   .sf-call,
+  .sf-call--stage .sf-call__error,
   .sf-mic-indicator,
   .sf-indicator,
+  .sf-thread,
   .sf-menu,
+  .sf-msg--mine .sf-voicemsg__play,
   .sf-emoji,
   .sf-dialog,
+  .sf-field select,
+  .sf-field textarea,
   .sfc-section,
+  .sfc-prompt__row input,
+  .sfc-prompt-status,
+  .sfc-info,
+  .sfc-customer__phone,
   .short-card,
   .shorts-shelf__nav-btn,
   .shorts-shelf__nav-btn:hover:not(:disabled),
@@ -686,24 +719,29 @@
   .composer__mode--on,
   .composer__body,
   .emoji-palette,
-  .flash-sales__nav-btn,
-  .flash-sales__nav-btn:hover:not(:disabled),
+  .feed-kind-toggle,
   .markets-section__tile-score,
   .media-carousel__dot--on,
+  .tp-cycle-card,
   .product-card,
-  .quick-buys__filter-btn,
-  .quick-buys__filter-btn:hover,
-  .quick-buys__nav-btn,
-  .quick-buys__nav-btn:hover:not(:disabled),
+  .tp-shelf--feed,
+  .tp-shelf__icon-btn,
   .qb-popover,
   .qb-search__input,
   .qb-field input,
   .qb-chip,
   .shop-hovercard__panel,
+  .tr-pills__nav-btn,
+  .tr-pill,
   .trending-rail,
   .trending-rail__search-input,
   .trending-rail__card,
   .trending-rail__icon,
+  .fc-dialog,
+  .fc-basket,
+  .acc-card,
+  .acc-form textarea,
+  .acc-notice,
   .ops__inline input,
   .ops__inline select,
   .inquiries-card,
@@ -855,6 +893,10 @@
   .property-map,
   .map-popup-container .leaflet-popup-tip,
   .memo,
+  .mod-dlg__panel,
+  .mod-choice,
+  .mod-card,
+  .mod-review,
   .edit-profile-panel,
   .edit-input,
   .prefs-panel,
@@ -866,18 +908,28 @@
   .sf-modal,
   .sf-modal__input,
   .sf-modal__textarea,
-  .sf-window--expanded,
   .sf-btn,
-  .sf-icon-btn,
+  .sf-chip,
+  .sf-window--expanded,
+  .sf-privacy__change,
   .sf-prompt,
   .sf-prompt-notice,
   .sf-call,
+  .sf-call--stage .sf-call__error,
   .sf-mic-indicator,
   .sf-indicator,
+  .sf-thread,
   .sf-menu,
+  .sf-msg--mine .sf-voicemsg__play,
   .sf-emoji,
   .sf-dialog,
+  .sf-field select,
+  .sf-field textarea,
   .sfc-section,
+  .sfc-prompt__row input,
+  .sfc-prompt-status,
+  .sfc-info,
+  .sfc-customer__phone,
   .short-card,
   .shorts-shelf__nav-btn,
   .shorts-shelf__nav-btn:hover:not(:disabled),
@@ -890,24 +942,29 @@
   .composer__mode--on,
   .composer__body,
   .emoji-palette,
-  .flash-sales__nav-btn,
-  .flash-sales__nav-btn:hover:not(:disabled),
+  .feed-kind-toggle,
   .markets-section__tile-score,
   .media-carousel__dot--on,
+  .tp-cycle-card,
   .product-card,
-  .quick-buys__filter-btn,
-  .quick-buys__filter-btn:hover,
-  .quick-buys__nav-btn,
-  .quick-buys__nav-btn:hover:not(:disabled),
+  .tp-shelf--feed,
+  .tp-shelf__icon-btn,
   .qb-popover,
   .qb-search__input,
   .qb-field input,
   .qb-chip,
   .shop-hovercard__panel,
+  .tr-pills__nav-btn,
+  .tr-pill,
   .trending-rail,
   .trending-rail__search-input,
   .trending-rail__card,
   .trending-rail__icon,
+  .fc-dialog,
+  .fc-basket,
+  .acc-card,
+  .acc-form textarea,
+  .acc-notice,
   .ops__inline input,
   .ops__inline select,
   .inquiries-card,
@@ -1056,6 +1113,10 @@
   .property-map,
   .map-popup-container .leaflet-popup-tip,
   .memo,
+  .mod-dlg__panel,
+  .mod-choice,
+  .mod-card,
+  .mod-review,
   .edit-profile-panel,
   .edit-input,
   .prefs-panel,
@@ -1067,18 +1128,28 @@
   .sf-modal,
   .sf-modal__input,
   .sf-modal__textarea,
-  .sf-window--expanded,
   .sf-btn,
-  .sf-icon-btn,
+  .sf-chip,
+  .sf-window--expanded,
+  .sf-privacy__change,
   .sf-prompt,
   .sf-prompt-notice,
   .sf-call,
+  .sf-call--stage .sf-call__error,
   .sf-mic-indicator,
   .sf-indicator,
+  .sf-thread,
   .sf-menu,
+  .sf-msg--mine .sf-voicemsg__play,
   .sf-emoji,
   .sf-dialog,
+  .sf-field select,
+  .sf-field textarea,
   .sfc-section,
+  .sfc-prompt__row input,
+  .sfc-prompt-status,
+  .sfc-info,
+  .sfc-customer__phone,
   .short-card,
   .shorts-shelf__nav-btn,
   .shorts-shelf__nav-btn:hover:not(:disabled),
@@ -1091,24 +1162,29 @@
   .composer__mode--on,
   .composer__body,
   .emoji-palette,
-  .flash-sales__nav-btn,
-  .flash-sales__nav-btn:hover:not(:disabled),
+  .feed-kind-toggle,
   .markets-section__tile-score,
   .media-carousel__dot--on,
+  .tp-cycle-card,
   .product-card,
-  .quick-buys__filter-btn,
-  .quick-buys__filter-btn:hover,
-  .quick-buys__nav-btn,
-  .quick-buys__nav-btn:hover:not(:disabled),
+  .tp-shelf--feed,
+  .tp-shelf__icon-btn,
   .qb-popover,
   .qb-search__input,
   .qb-field input,
   .qb-chip,
   .shop-hovercard__panel,
+  .tr-pills__nav-btn,
+  .tr-pill,
   .trending-rail,
   .trending-rail__search-input,
   .trending-rail__card,
   .trending-rail__icon,
+  .fc-dialog,
+  .fc-basket,
+  .acc-card,
+  .acc-form textarea,
+  .acc-notice,
   .ops__inline input,
   .ops__inline select,
   .inquiries-card,
@@ -1487,7 +1563,7 @@
   }
 }
 
-/* ── media — 59 selectors ── */
+/* ── media — 58 selectors ── */
 :root[data-theme="sunset"] .mad__media-box,
 :root[data-theme="sunset"] .mad__type,
 :root[data-theme="sunset"] .gallery-hero,
@@ -1507,7 +1583,6 @@
 :root[data-theme="sunset"] .pd-video-tour__thumb:hover .pd-video-tour__play-overlay,
 :root[data-theme="sunset"] .pd-video-tour__title,
 :root[data-theme="sunset"] .pd-video-modal,
-:root[data-theme="sunset"] .sf-dialog__backdrop,
 :root[data-theme="sunset"] .short-card:hover .short-card__play,
 :root[data-theme="sunset"] .short-card:focus-visible .short-card__play,
 :root[data-theme="sunset"] .short-card__overlay,
@@ -1587,7 +1662,6 @@
   .pd-video-tour__thumb:hover .pd-video-tour__play-overlay,
   .pd-video-tour__title,
   .pd-video-modal,
-  .sf-dialog__backdrop,
   .short-card:hover .short-card__play,
   .short-card:focus-visible .short-card__play,
   .short-card__overlay,
@@ -1651,7 +1725,6 @@
   .pd-video-tour__thumb:hover .pd-video-tour__play-overlay,
   .pd-video-tour__title,
   .pd-video-modal,
-  .sf-dialog__backdrop,
   .short-card:hover .short-card__play,
   .short-card:focus-visible .short-card__play,
   .short-card__overlay,
@@ -1714,7 +1787,6 @@
   .pd-video-tour__thumb:hover .pd-video-tour__play-overlay,
   .pd-video-tour__title,
   .pd-video-modal,
-  .sf-dialog__backdrop,
   .short-card:hover .short-card__play,
   .short-card:focus-visible .short-card__play,
   .short-card__overlay,
@@ -1799,12 +1871,22 @@
   }
 }
 
-/* ── on-fill — 19 selectors ── */
+/* ── on-fill — 29 selectors ── */
 :root[data-theme="sunset"] .navbar__cta,
 :root[data-theme="sunset"] .search-filter__trigger-badge,
 :root[data-theme="sunset"] .role-app-modal__icon,
 :root[data-theme="sunset"] .sf-modal__icon,
+:root[data-theme="sunset"] .sf-avatar--initial,
+:root[data-theme="sunset"] .sf-window__header,
+:root[data-theme="sunset"] .sf-bubble,
+:root[data-theme="sunset"] .sf-call--stage,
+:root[data-theme="sunset"] .sf-msg__location-pin,
+:root[data-theme="sunset"] .sf-msg__ref-icon,
+:root[data-theme="sunset"] .sf-voicemsg__play,
+:root[data-theme="sunset"] .sfc__mark,
+:root[data-theme="sunset"] .sfc-call-incoming,
 :root[data-theme="sunset"] .product-card__selling-now,
+:root[data-theme="sunset"] .tp-shelf__nav-btn,
 :root[data-theme="sunset"] .weesstock-card__bar-fill,
 :root[data-theme="sunset"] .st-branch-trigger__icon,
 :root[data-theme="sunset"] .st-mapdlg__pin,
@@ -1843,7 +1925,17 @@
   .search-filter__trigger-badge,
   .role-app-modal__icon,
   .sf-modal__icon,
+  .sf-avatar--initial,
+  .sf-window__header,
+  .sf-bubble,
+  .sf-call--stage,
+  .sf-msg__location-pin,
+  .sf-msg__ref-icon,
+  .sf-voicemsg__play,
+  .sfc__mark,
+  .sfc-call-incoming,
   .product-card__selling-now,
+  .tp-shelf__nav-btn,
   .weesstock-card__bar-fill,
   .st-branch-trigger__icon,
   .st-mapdlg__pin,
@@ -1866,7 +1958,17 @@
   .search-filter__trigger-badge,
   .role-app-modal__icon,
   .sf-modal__icon,
+  .sf-avatar--initial,
+  .sf-window__header,
+  .sf-bubble,
+  .sf-call--stage,
+  .sf-msg__location-pin,
+  .sf-msg__ref-icon,
+  .sf-voicemsg__play,
+  .sfc__mark,
+  .sfc-call-incoming,
   .product-card__selling-now,
+  .tp-shelf__nav-btn,
   .weesstock-card__bar-fill,
   .st-branch-trigger__icon,
   .st-mapdlg__pin,
@@ -1885,10 +1987,8 @@
   color: var(--color-text);
 }
 
-/* ── promo — 4 selectors ── */
-:root[data-theme="sunset"] .flash-sale-card,
+/* ── promo — 2 selectors ── */
 :root[data-theme="sunset"] .markets-section,
-:root[data-theme="sunset"] .quick-buy-card,
 :root[data-theme="sunset"] .weesstock-card {
   --color-bg: #9bb9c5;
   --color-text: #001d2d;
@@ -2002,9 +2102,7 @@
   color-scheme: light;
 }
 :root[data-theme="sunset"] :is(
-  .flash-sale-card,
   .markets-section,
-  .quick-buy-card,
   .weesstock-card
 ) > * {
   --focus-ring-color: #001d2d;
@@ -2013,31 +2111,37 @@
   --focus-ring-halo: #fdf0d5;
 }
 :where(:root[data-theme="sunset"]) :where(
-  .flash-sale-card,
   .markets-section,
-  .quick-buy-card,
   .weesstock-card
 ) {
   color: var(--color-text);
 }
 :where(:root[data-theme="sunset"]) :where(
-  .flash-sale-card,
   .markets-section,
-  .quick-buy-card,
   .weesstock-card
 ):is(a, button, input, select, textarea) {
   color: var(--color-text);
 }
 
-/* ── on-selected — 27 selectors ── */
+/* ── on-selected — 36 selectors ── */
 :root[data-theme="sunset"] .secondary-button:hover,
 :root[data-theme="sunset"] .toggle-pill.active,
 :root[data-theme="sunset"] .map-popup__directions:hover,
+:root[data-theme="sunset"] .mod-choice--on,
+:root[data-theme="sunset"] .mod-tab[aria-selected='true'],
+:root[data-theme="sunset"] .mod-item[aria-current='true'],
 :root[data-theme="sunset"] .prefs-chip--on,
 :root[data-theme="sunset"] .pd-location__risk-map:hover,
+:root[data-theme="sunset"] .sf-round-btn--call,
+:root[data-theme="sunset"] .sf-chip[aria-pressed='true'],
+:root[data-theme="sunset"] .sf-prompt__bar,
+:root[data-theme="sunset"] .sf-call__ctl--on,
+:root[data-theme="sunset"] .sf-newpill,
+:root[data-theme="sunset"] .sf-msg--mine .sf-msg__bubble,
 :root[data-theme="sunset"] .staff-directory__chat-btn:hover,
 :root[data-theme="sunset"] .feed-kind-toggle__btn--active,
 :root[data-theme="sunset"] .feed-kind-toggle__btn--active:hover,
+:root[data-theme="sunset"] .tp-shelf__icon-btn.is-active,
 :root[data-theme="sunset"] .qb-chip.active,
 :root[data-theme="sunset"] .st-week__day--today,
 :root[data-theme="sunset"] .st-branch-card--current .st-branch-card__check,
@@ -2055,7 +2159,6 @@
 :root[data-theme="sunset"] .view-toggle__btn--active,
 :root[data-theme="sunset"] .view-toggle__btn--active:hover,
 :root[data-theme="sunset"] .ap-back:hover,
-:root[data-theme="sunset"] .trade-page__rail-btn--ghost:hover,
 :root[data-theme="sunset"] .btn-secondary:hover {
   --color-text: var(--selected-fg);
   --color-text-primary: var(--selected-fg);
@@ -2080,11 +2183,21 @@
   .secondary-button:hover,
   .toggle-pill.active,
   .map-popup__directions:hover,
+  .mod-choice--on,
+  .mod-tab[aria-selected='true'],
+  .mod-item[aria-current='true'],
   .prefs-chip--on,
   .pd-location__risk-map:hover,
+  .sf-round-btn--call,
+  .sf-chip[aria-pressed='true'],
+  .sf-prompt__bar,
+  .sf-call__ctl--on,
+  .sf-newpill,
+  .sf-msg--mine .sf-msg__bubble,
   .staff-directory__chat-btn:hover,
   .feed-kind-toggle__btn--active,
   .feed-kind-toggle__btn--active:hover,
+  .tp-shelf__icon-btn.is-active,
   .qb-chip.active,
   .st-week__day--today,
   .st-branch-card--current .st-branch-card__check,
@@ -2102,7 +2215,6 @@
   .view-toggle__btn--active,
   .view-toggle__btn--active:hover,
   .ap-back:hover,
-  .trade-page__rail-btn--ghost:hover,
   .btn-secondary:hover
 ) {
   color: var(--color-text);
@@ -2112,11 +2224,21 @@
   .secondary-button:hover,
   .toggle-pill.active,
   .map-popup__directions:hover,
+  .mod-choice--on,
+  .mod-tab[aria-selected='true'],
+  .mod-item[aria-current='true'],
   .prefs-chip--on,
   .pd-location__risk-map:hover,
+  .sf-round-btn--call,
+  .sf-chip[aria-pressed='true'],
+  .sf-prompt__bar,
+  .sf-call__ctl--on,
+  .sf-newpill,
+  .sf-msg--mine .sf-msg__bubble,
   .staff-directory__chat-btn:hover,
   .feed-kind-toggle__btn--active,
   .feed-kind-toggle__btn--active:hover,
+  .tp-shelf__icon-btn.is-active,
   .qb-chip.active,
   .st-week__day--today,
   .st-branch-card--current .st-branch-card__check,
@@ -2134,13 +2256,12 @@
   .view-toggle__btn--active,
   .view-toggle__btn--active:hover,
   .ap-back:hover,
-  .trade-page__rail-btn--ghost:hover,
   .btn-secondary:hover
 ):is(a, button, input, select, textarea) {
   color: var(--color-text);
 }
 
-/* ── on-cta — 31 selectors ── */
+/* ── on-cta — 34 selectors ── */
 :root[data-theme="sunset"] .proscale__cta,
 :root[data-theme="sunset"] .footer__social:hover,
 :root[data-theme="sunset"] .footer__customer-care-link:hover,
@@ -2153,7 +2274,10 @@
 :root[data-theme="sunset"] .navbar__badge,
 :root[data-theme="sunset"] .search-panel .primary-button,
 :root[data-theme="sunset"] .search-panel .primary-button:hover,
+:root[data-theme="sunset"] .sf-unread,
 :root[data-theme="sunset"] .product-card__boosted,
+:root[data-theme="sunset"] .tr-pills__boosted,
+:root[data-theme="sunset"] .fc-btn__count,
 :root[data-theme="sunset"] .st-badge--nearest,
 :root[data-theme="sunset"] .st-tab[aria-selected='true'] .st-tab__count,
 :root[data-theme="sunset"] .st-chip[aria-pressed='true'] .st-chip__count,
@@ -2204,7 +2328,10 @@
   .navbar__badge,
   .search-panel .primary-button,
   .search-panel .primary-button:hover,
+  .sf-unread,
   .product-card__boosted,
+  .tr-pills__boosted,
+  .fc-btn__count,
   .st-badge--nearest,
   .st-tab[aria-selected='true'] .st-tab__count,
   .st-chip[aria-pressed='true'] .st-chip__count,
@@ -2239,7 +2366,10 @@
   .navbar__badge,
   .search-panel .primary-button,
   .search-panel .primary-button:hover,
+  .sf-unread,
   .product-card__boosted,
+  .tr-pills__boosted,
+  .fc-btn__count,
   .st-badge--nearest,
   .st-tab[aria-selected='true'] .st-tab__count,
   .st-chip[aria-pressed='true'] .st-chip__count,
@@ -2296,7 +2426,7 @@
   }
 }
 
-/* ── on-action — 63 selectors ── */
+/* ── on-action — 60 selectors ── */
 :root[data-theme="sunset"] .code-entry__submit,
 :root[data-theme="sunset"] .code-entry__submit:hover:not(:disabled),
 :root[data-theme="sunset"] .footer__submit,
@@ -2314,17 +2444,16 @@
 :root[data-theme="sunset"] .pd-location__directions,
 :root[data-theme="sunset"] .pd-agent__cta--call,
 :root[data-theme="sunset"] .pd-agent__cta--call:hover,
+:root[data-theme="sunset"] .sf-btn--primary,
+:root[data-theme="sunset"] .sf-send,
 :root[data-theme="sunset"] .comment-thread__send,
 :root[data-theme="sunset"] .composer__shop-cta,
-:root[data-theme="sunset"] .flash-sale-card__buy,
-:root[data-theme="sunset"] .flash-sale-card__buy:hover:not(:disabled),
-:root[data-theme="sunset"] .product-feed__cta,
-:root[data-theme="sunset"] .quick-buy-card__cart,
-:root[data-theme="sunset"] .quick-buy-card__cart:hover:not(:disabled),
 :root[data-theme="sunset"] .qb-popover__apply,
 :root[data-theme="sunset"] .qb-popover__apply:hover,
 :root[data-theme="sunset"] .shop-hovercard__btn--primary,
 :root[data-theme="sunset"] .shop-hovercard__btn--primary:hover:not(:disabled),
+:root[data-theme="sunset"] .fc-btn,
+:root[data-theme="sunset"] .acc-btn--primary,
 :root[data-theme="sunset"] .bulk-stock__submit,
 :root[data-theme="sunset"] .low-stock-card__restock,
 :root[data-theme="sunset"] .viewing-card__promote-btn,
@@ -2357,9 +2486,7 @@
 :root[data-theme="sunset"] .profile-btn--primary:hover,
 :root[data-theme="sunset"] .register-submit,
 :root[data-theme="sunset"] .register-submit:hover:not(:disabled),
-:root[data-theme="sunset"] .register-submit:active:not(:disabled),
-:root[data-theme="sunset"] .trade-page__cta,
-:root[data-theme="sunset"] .trade-page__rail-btn--solid {
+:root[data-theme="sunset"] .register-submit:active:not(:disabled) {
   --color-text: var(--action-fg);
   --color-text-primary: var(--action-fg);
   --color-text-strong: var(--action-fg);
@@ -2397,17 +2524,16 @@
   .pd-location__directions,
   .pd-agent__cta--call,
   .pd-agent__cta--call:hover,
+  .sf-btn--primary,
+  .sf-send,
   .comment-thread__send,
   .composer__shop-cta,
-  .flash-sale-card__buy,
-  .flash-sale-card__buy:hover:not(:disabled),
-  .product-feed__cta,
-  .quick-buy-card__cart,
-  .quick-buy-card__cart:hover:not(:disabled),
   .qb-popover__apply,
   .qb-popover__apply:hover,
   .shop-hovercard__btn--primary,
   .shop-hovercard__btn--primary:hover:not(:disabled),
+  .fc-btn,
+  .acc-btn--primary,
   .bulk-stock__submit,
   .low-stock-card__restock,
   .viewing-card__promote-btn,
@@ -2440,9 +2566,7 @@
   .profile-btn--primary:hover,
   .register-submit,
   .register-submit:hover:not(:disabled),
-  .register-submit:active:not(:disabled),
-  .trade-page__cta,
-  .trade-page__rail-btn--solid
+  .register-submit:active:not(:disabled)
 ) {
   color: var(--color-text);
 }
@@ -2464,17 +2588,16 @@
   .pd-location__directions,
   .pd-agent__cta--call,
   .pd-agent__cta--call:hover,
+  .sf-btn--primary,
+  .sf-send,
   .comment-thread__send,
   .composer__shop-cta,
-  .flash-sale-card__buy,
-  .flash-sale-card__buy:hover:not(:disabled),
-  .product-feed__cta,
-  .quick-buy-card__cart,
-  .quick-buy-card__cart:hover:not(:disabled),
   .qb-popover__apply,
   .qb-popover__apply:hover,
   .shop-hovercard__btn--primary,
   .shop-hovercard__btn--primary:hover:not(:disabled),
+  .fc-btn,
+  .acc-btn--primary,
   .bulk-stock__submit,
   .low-stock-card__restock,
   .viewing-card__promote-btn,
@@ -2507,11 +2630,43 @@
   .profile-btn--primary:hover,
   .register-submit,
   .register-submit:hover:not(:disabled),
-  .register-submit:active:not(:disabled),
-  .trade-page__cta,
-  .trade-page__rail-btn--solid
+  .register-submit:active:not(:disabled)
 ):is(a, button, input, select, textarea) {
   color: var(--color-text);
+}
+
+/* ── on-action · @media (hover: hover) — 1 selector ── */
+@media (hover: hover) {
+  :root[data-theme="sunset"] .sf-btn--primary:hover:not(:disabled) {
+    --color-text: var(--action-fg);
+    --color-text-primary: var(--action-fg);
+    --color-text-strong: var(--action-fg);
+    --color-text-secondary: var(--action-fg);
+    --color-text-muted: var(--action-fg);
+    --color-text-tertiary: var(--action-fg);
+    --color-primary-text: var(--action-fg);
+    --color-primary-text-hover: var(--action-fg);
+    --color-accent-text: var(--action-fg);
+    --color-accent-text-hover: var(--action-fg);
+    --color-indicator: var(--action-fg);
+    --ink-rgb: var(--action-fg-rgb);
+    --tint-rgb: var(--action-fg-rgb);
+    --loader-ring: var(--action-fg);
+    --loader-beam: var(--action-fg);
+    --loader-core: var(--action-fg);
+    --loader-sweep: var(--action-fg);
+    --loader-glow: var(--action-fg);
+  }
+  :where(:root[data-theme="sunset"]) :where(
+    .sf-btn--primary:hover:not(:disabled)
+  ) {
+    color: var(--color-text);
+  }
+  :where(:root[data-theme="sunset"]) :where(
+    .sf-btn--primary:hover:not(:disabled)
+  ):is(a, button, input, select, textarea) {
+    color: var(--color-text);
+  }
 }
 
 /* ── on-action · @media (max-width: 1100px) — 1 selector ── */

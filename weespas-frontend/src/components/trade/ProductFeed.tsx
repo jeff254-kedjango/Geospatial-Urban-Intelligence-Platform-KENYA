@@ -5,12 +5,13 @@
 // useConfirmedListings batch so each card's Confirmed shield is resolved in ONE call (no N+1).
 // Renders explicit states for every honest outcome: loading, error, empty, and the
 // location-permission prompt (the feed is location-native — we never fabricate a position).
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { useCommerceFeed } from '../../hooks/useCommerceFeed';
 import { useConfirmedListings } from '../../hooks/useConfirmedListings';
 import ProductCard from './ProductCard';
 import { widenNoteText } from './widenNote';
 import type { CommerceSession, FeedItem } from '../../api/commerce';
+import './storefront/storefront.css';
 import './ProductFeed.css';
 import RadarLoader from '../ui/RadarLoader';
 
@@ -23,6 +24,8 @@ interface ProductFeedProps {
   locationDenied?: boolean;
   onRequestLocation?: () => void;
   onSelectSeller: (sellerId: string) => void;
+  /** Called once the first page has settled (items, empty or an error) — the page then loads its shelves. */
+  onFirstPage?: () => void;
 }
 
 // This is the §8 "Listings" surface — the social IMAGE timeline. It always fetches the listings lane
@@ -30,7 +33,7 @@ interface ProductFeedProps {
 // only (ProductCard filters out video slides). The Videos experience is TradePage's full-screen
 // vertical overlay, not a mode of this feed.
 const ProductFeed: React.FC<ProductFeedProps> = ({
-  session, lat, lng, radiusM, locationDenied, onRequestLocation, onSelectSeller,
+  session, lat, lng, radiusM, locationDenied, onRequestLocation, onSelectSeller, onFirstPage,
 }) => {
   const {
     items, isLoading, isError, error, fetchNextPage, hasNextPage, isFetchingNextPage,
@@ -41,6 +44,8 @@ const ProductFeed: React.FC<ProductFeedProps> = ({
   // ⇒ nothing to say). immediateCount splits the copy: 0 ⇒ "nothing nearby", >0 ⇒ "only a few
   // nearby, also showing farther". Distance-only — never delivery.
   const widenNote = widenNoteText(widened, nearestDistanceM, immediateCount);
+  const settled = !isLoading && (items.length > 0 || isError || !hasNextPage);
+  useEffect(() => { if (settled) onFirstPage?.(); }, [settled, onFirstPage]);
 
   // Batch-resolve the Confirmed shield for the listings currently loaded (one call, re-keyed when
   // the visible id set changes — see useConfirmedListings).
@@ -52,7 +57,7 @@ const ProductFeed: React.FC<ProductFeedProps> = ({
       <div className="product-feed__state" role="status">
         <p>We need your location to show what’s selling near you.</p>
         {onRequestLocation && (
-          <button type="button" className="product-feed__cta" onClick={onRequestLocation}>
+          <button type="button" className="st-btn st-btn--ghost product-feed__cta" onClick={onRequestLocation}>
             Enable location
           </button>
         )}
@@ -101,7 +106,7 @@ const ProductFeed: React.FC<ProductFeedProps> = ({
         <div className="product-feed__more">
           <button
             type="button"
-            className="product-feed__cta"
+            className="st-btn st-btn--ghost product-feed__cta"
             onClick={() => fetchNextPage()}
             disabled={isFetchingNextPage}
           >

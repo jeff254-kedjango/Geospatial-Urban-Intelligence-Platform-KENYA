@@ -171,12 +171,17 @@ def test_export_bundle_shape_order_and_sha(db_session):
     assert isinstance(doc["actor"], str) and doc["actor"].strip()
     # one link per shop, ordered by shop id; lon is the shop's lng, lat its lat; nothing else rides
     # (WP-C7 hardening: + the location state the reference is exported for — status and revision)
+    # (M13 AC-13H-17, additive: + the record ORIGIN of the shop — neither shop is recorded as synthetic: real)
     assert doc["references"] == [
-        {"external_id": "shop-a", "action": "link", "lon": 36.82, "lat": -1.29, "source_state": "mapped:0"},
-        {"external_id": "shop-b", "action": "link", "lon": 36.83, "lat": -1.30, "source_state": "mapped:0"},
+        {"external_id": "shop-a", "action": "link", "lon": 36.82, "lat": -1.29, "source_state": "mapped:0",
+         "origin": "real"},
+        {"external_id": "shop-b", "action": "link", "lon": 36.83, "lat": -1.30, "source_state": "mapped:0",
+         "origin": "real"},
     ]
     assert doc["bundle_sha256"] == _sha(doc, "bundle_sha256")
-    assert stats == {"references": 2, "skipped_unexportable": 0}
+    assert stats == {"references": 2, "skipped_unexportable": 0, "data_mode": "synthetic",
+                     "origins": {"real": 2, "synthetic": 0}, "refused_origin_mismatch": 0,
+                     "refused_origin_mismatch_shop_ids": [], "refused_synthetic": 0, "refused_synthetic_shop_ids": []}
 
 
 def test_export_never_asserts_a_wsp_id(db_session):
@@ -194,7 +199,7 @@ def test_export_skips_an_id_the_twin_cannot_carry(db_session):
     db_session.commit()
     doc, stats = bi.export_bundle(db_session)
     assert [r["external_id"] for r in doc["references"]] == ["shop-a"]
-    assert stats == {"references": 1, "skipped_unexportable": 2}
+    assert (stats["references"], stats["skipped_unexportable"]) == (1, 2)
 
 
 def test_export_of_no_shops_is_an_empty_valid_bundle(db_session):
@@ -438,7 +443,7 @@ def test_cli_export_writes_a_private_verifiable_bundle(cli_db, tmp_path, capsys)
     doc = json.loads(out.read_text())
     assert doc["bundle_sha256"] == _sha(doc, "bundle_sha256")
     assert doc["references"] == [{"external_id": "shop-a", "action": "link", "lon": 36.82, "lat": -1.29,
-                                  "source_state": "mapped:0"}]
+                                  "source_state": "mapped:0", "origin": "real"}]
     printed = capsys.readouterr().out
     summary = json.loads(printed)
     assert summary["references"] == 1 and summary["bundle_sha256"] == doc["bundle_sha256"]
@@ -515,7 +520,9 @@ def test_two_shops_in_one_building_are_both_returned(client, db_session):
     assert body["truncated"] is False
     # M7 (WP-C7, 2026-12-04): each shop is its own item with its own business_id and the published
     # location details (none set here) — the pre-M7 fields are unchanged.
-    no_details = {"floor": None, "unit": None, "shop_number": None, "entrance": None, "wayfinding": None}
+    # M14 (H14.2, 2026-12-20): + the shop's synthetic provenance (false: nothing recorded)
+    no_details = {"floor": None, "unit": None, "shop_number": None, "entrance": None, "wayfinding": None,
+                  "development_data": False}
     assert sorted(body["shops"], key=lambda s: s["name"]) == [
         {"wsp_id": WSP_A, "shop_id": a.id, "business_id": a.business_id, "name": "Shop A", "category": "grocery",
          **no_details},
@@ -531,8 +538,9 @@ def test_by_building_carries_no_coordinates_or_owner(client, db_session):
     s = client.post(_BY_BUILDING, json={"wsp_ids": [WSP_A]}).json()["shops"][0]
     # M7 (WP-C7, 2026-12-04): + business_id and the published location details; still no coordinates,
     # no owner, no seller, and nothing private to the business.
+    # M14 (H14.2, 2026-12-20): + development_data (synthetic provenance — about the record, no person)
     assert set(s) == {"wsp_id", "shop_id", "business_id", "name", "category",
-                      "floor", "unit", "shop_number", "entrance", "wayfinding"}
+                      "floor", "unit", "shop_number", "entrance", "wayfinding", "development_data"}
 
 
 @pytest.mark.parametrize("status", ["unresolved", "ambiguous", "conflict", "invalid", "unlinked", None])
@@ -606,7 +614,8 @@ def test_shop_building_reports_identity_and_status(client, db_session, stored, s
     db_session.commit()
     resp = client.get(f"/api/v1/shops/{shop.id}/building")
     assert resp.status_code == 200
-    assert resp.json() == {"shop_id": shop.id, "wsp_id": expect[0], "status": expect[1]}
+    assert resp.json() == {"shop_id": shop.id, "wsp_id": expect[0], "status": expect[1],
+                           "development_data": False}                  # M14 (H14.2): synthetic provenance
 
 
 def test_shop_building_unknown_shop_404(client, db_session):
@@ -621,7 +630,7 @@ def test_shop_building_after_apply(client, db_session):
     assert client.get(f"/api/v1/shops/{shop.id}/building").json()["status"] == "unchecked"
     bi.apply_result(db_session, _result([{"external_id": shop.id, "status": "linked", "wsp_id": WSP_A}]))
     assert client.get(f"/api/v1/shops/{shop.id}/building").json() == {
-        "shop_id": shop.id, "wsp_id": WSP_A, "status": "linked"}
+        "shop_id": shop.id, "wsp_id": WSP_A, "status": "linked", "development_data": False}
     assert [s["shop_id"] for s in client.post(_BY_BUILDING, json={"wsp_ids": [WSP_A]}).json()["shops"]] == [shop.id]
 
 
@@ -641,7 +650,8 @@ def test_by_property_carries_wsp_id(client, db_session):
     assert by_name["Unchecked"]["wsp_id"] is None
     # additive: the existing fields are exactly as before, and still no coordinates
     linked = by_name["Linked"]
-    assert set(linked) == {"property_uuid", "shop_id", "name", "category", "wsp_id"}
+    assert set(linked) == {"property_uuid", "shop_id", "name", "category", "wsp_id",
+                           "development_data"}                           # M14 (H14.2): synthetic provenance
     assert (linked["property_uuid"], linked["category"]) == ("bld-1", "grocery")
 
 

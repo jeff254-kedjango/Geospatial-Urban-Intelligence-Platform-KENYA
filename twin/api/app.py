@@ -30,6 +30,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from PE.ops.db import privileges as P
+from PE.twin import data_origin
 from PE.twin import db as twin_db
 from PE.twin.identity import adjudication as J
 from PE.twin.identity import hierarchy as H
@@ -39,8 +40,10 @@ from PE.twin.identity.admission import IdempotencyConflict
 
 from . import API_VERSION, audit, config, contributions, flood, infrastructure, landslide, limits, queries as Q, tiles3d
 from . import urban
+from . import places
 from . import discovery_eligibility as discovery_rule
 from . import condition
+from . import inspection
 from .auth import Principal, authenticate, reviewer
 from .errors import ApiError
 from .session_authority import SessionAuthority
@@ -367,6 +370,19 @@ def create_app(env=None, *, read_engine=None, review_engine=None, authority=None
     problems = verify_credentials(read_engine, review_engine, contribution_engine)
     if problems:
         raise twin_db.ConfigurationError("twin API database credentials: " + "; ".join(problems))
+    # M13 H13.15 (AC-13H-17): the data mode is derived from TWIN_ENV (config.load refused an unset or unknown value);
+    # a REAL-mode (production) API refuses, at start-up, a database marked for development data.
+    try:
+        mode = data_origin.process_mode(env)
+        if mode == data_origin.REAL:
+            with read_engine.connect() as conn:
+                cur = conn.connection.cursor()
+                try:
+                    data_origin.check_database(cur, mode, service="twin API")
+                finally:
+                    cur.close()
+    except data_origin.DataModeRefused as exc:
+        raise twin_db.ConfigurationError(str(exc)) from None
 
     app = FastAPI(title="Weespas twin API", version=API_VERSION, default_response_class=_Json,
                   # Development only — all three. The interactive pages load scripts from a public CDN, and the
@@ -391,7 +407,8 @@ def create_app(env=None, *, read_engine=None, review_engine=None, authority=None
     app.state.client_of = client_of
     app.add_middleware(_BodyLimit, max_bytes=config.MAX_BODY_BYTES,      # innermost: the request id exists by then
                        per_path={config.CONTRIBUTION_PATH: contributions.C.MAX_BYTES,
-                                 condition.BIM_PATH: condition.bim_max_bytes()})      # M12: the IFC file
+                                 condition.BIM_PATH: condition.bim_max_bytes(),       # M12: the IFC file
+                                 **inspection.body_limits()})                         # M13: evidence files
     if settings.allowed_hosts:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts))
     if settings.cors_origins:
@@ -707,7 +724,13 @@ def create_app(env=None, *, read_engine=None, review_engine=None, authority=None
     @app.get("/v1/assets/{wsp_id}", tags=["assets"], responses=_ERRORS,
              summary="An asset by permanent identity: status, validity, current geometry, where an ended identity leads")
     def asset(wsp_id: str, request: Request, p: Principal = Depends(authenticate),
-                 x_access_reason: Optional[str] = Header(None, max_length=500)):
+                 x_access_reason: Optional[str] = Header(None, max_length=500),
+                 record_origin: Optional[str] = Query(None, max_length=16,
+                                                      description="AC-13H-17: the origin (real | synthetic) of the "
+                                                                  "record to be placed in this building; a different "
+                                                                  "identity origin makes it ineligible")):
+        if record_origin is not None and record_origin not in (data_origin.REAL, data_origin.SYNTHETIC):
+            raise ApiError(422, "invalid_input", "record_origin is 'real' or 'synthetic'")
         if _restricted_id(wsp_id):
             a = Q.asset_record(_restricted_read(p, request, wsp_id, x_access_reason, "asset"))
             a.pop("asset_uid")
@@ -731,7 +754,8 @@ def create_app(env=None, *, read_engine=None, review_engine=None, authority=None
         # — active + permanent + currently valid + exactly one current identity + admitted + origin on the explicit
         # allowlist (production: real data only; development: also development identities, flagged). See
         # twin/api/discovery_eligibility.py. Computed before the reviewers-only evidence is dropped; carries none of it.
-        a["discovery_eligibility"] = discovery_rule.evaluate(a, succ, production=settings.production)
+        a["discovery_eligibility"] = discovery_rule.evaluate(a, succ, production=settings.production,
+                                                             record_origin=record_origin)
         if not p.is_reviewer:
             a.pop("admission", None)                # the admission evidence names candidates and policies: reviewers only
         a["links"] = {k: f"/v1/assets/{wsp_id}/{k}" for k in ("xrefs", "geometry-versions", "lineage", "hierarchy", "attributes")}
@@ -1054,10 +1078,19 @@ def create_app(env=None, *, read_engine=None, review_engine=None, authority=None
     # the privacy evidence gate; every answer labelled geometric, never legal (twin/api/urban.py, twin/urban)
     urban.register(app, settings, reading=reading, check_bbox=_check_bbox, responses=_ERRORS)
 
+    # ---- M14: third-party places — only through the per-feature licence gate; no source is registered, so nothing is
+    # published (twin/api/places.py, twin/places_contract.py; M14-REQ-1, DS-COM-001)
+    places.register(app, settings, responses=_ERRORS)
+
     # ---- M12: building condition assertions and owner BIM (twin/api/condition.py; twin 0028). Owner-controlled records
     # are read and written only through the audited owner functions, on the review credential, under an ownership link
     condition.register(app, settings, env=env, reading=reading, review_engine=review_engine, rid=_rid,
                        audit_fields=_audit_fields, json_response=_Json, responses=_ERRORS)
+
+    # ---- M13: professional credentials, inspector assignments, the inspection evidence workflow (twin/api/inspection.py;
+    # twin 0029). Every record is written and read through the audited professional functions on the review credential
+    inspection.register(app, settings, env=env, reading=reading, review_engine=review_engine, rid=_rid,
+                        audit_fields=_audit_fields, json_response=_Json, responses=_ERRORS)
 
     # ---- M7: CSV data contribution (twin/api/contributions.py) -----------------------------------------------------
     contributions.register(app, settings, engine=contribution_engine, reading=reading, rid=_rid, audit_fields=_audit_fields,

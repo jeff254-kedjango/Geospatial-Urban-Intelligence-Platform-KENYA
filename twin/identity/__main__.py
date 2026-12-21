@@ -300,13 +300,27 @@ def main(argv=None) -> int:
                 return 0
             if a.command == "link-references":
                 from . import references as XR
+                from .. import data_origin as DO
                 try:
-                    res = XR.apply_bundle(eng, XR.load_bundle(a.bundle), dry_run=a.dry_run, replace=a.replace)
+                    # AC-13H-17: the data mode is derived from TWIN_ENV (unset → real; unknown → refused); a real-mode
+                    # run refuses a database marked for development data before anything is read from the bundle
+                    mode = DO.process_mode()
+                    with eng.connect() as conn:
+                        cur = conn.connection.cursor()
+                        try:
+                            DO.check_database(cur, mode)
+                        finally:
+                            cur.close()
+                    res = XR.apply_bundle(eng, XR.load_bundle(a.bundle), dry_run=a.dry_run, replace=a.replace, mode=mode)
+                except DO.DataModeRefused as exc:
+                    print(f"REFUSED: {exc}", file=sys.stderr)
+                    return 1
                 except XR.Refused as exc:
                     print(f"REFUSED: {exc}", file=sys.stderr)
                     return 1
                 XR.write_private(a.out, res)
-                _print({k: res[k] for k in ("source_id", "references", "counts", "changed", "dry_run", "result_sha256")} | {"out": str(a.out)})
+                _print({k: res[k] for k in ("source_id", "references", "counts", "changed", "dry_run", "result_sha256",
+                                            "origin_refused", "data_mode") if k in res} | {"out": str(a.out)})
                 return 0
             if a.command == "match":
                 _print(MT.run_matching(eng, a.run, counties=a.county, asset_pairs=not a.no_asset_pairs))

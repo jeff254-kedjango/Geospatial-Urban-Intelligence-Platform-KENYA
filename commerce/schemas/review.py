@@ -54,6 +54,9 @@ class PublicReviewOut(BaseModel):
     created_at: datetime
     verified: bool
     basis: Literal["verified_purchase"] | None = None
+    # M13 / WP-C13 (AC-C13-2): the review was reported and awaits a moderator's decision. It stays shown (and counted)
+    # meanwhile — a report alone hides nothing (OD-38 safe default); a review a decision hid is not in the list at all.
+    under_review: bool = False
 
 
 class RatingSummary(BaseModel):
@@ -79,10 +82,10 @@ def _verification(review) -> dict:
     return {"verified": verified, "basis": VERIFIED_PURCHASE if verified else None}
 
 
-def to_public_review_out(review) -> PublicReviewOut:
+def to_public_review_out(review, *, under_review: bool = False) -> PublicReviewOut:
     return PublicReviewOut(id=str(review.id), seller_id=str(review.seller_id), listing_id=str(review.listing_id),
                            rating=review.rating, body=review.body, created_at=review.created_at,
-                           **_verification(review))
+                           under_review=under_review, **_verification(review))
 
 
 def to_review_out(review) -> ReviewOut:

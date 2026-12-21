@@ -24,6 +24,27 @@ URL = "/api/v1/insar/shops/by-buildings"
 B1, B2, B3 = wsp(1), wsp(2), wsp(3)
 
 
+# M14 (H14.2 / H14.3, 2026-12-20): these older routes now place shops in a building only once the Twin registry confirms
+# the identity NOW (services/twin_identity_client.verify_identities, fail closed). Every test here that is about the
+# RESOLUTION has the registry confirm a GENUINE identity (monkeypatched, as the commerce read is); the M14 tests below
+# change the verdict.
+GENUINE = {"state": "eligible", "development_data": False, "building_claim": "verified_building_link", "reason": None}
+
+
+@pytest.fixture(autouse=True)
+def registry(monkeypatch):
+    from PE.weespas.services import twin_identity_client as tic
+    verdicts: dict = {}
+    asked: list = []
+
+    def verify(ids, sub, *, sid=None, epoch=0, cached=False, deadline_s=None):
+        ids = list(ids)
+        asked.append(ids)
+        return {w: verdicts.get(w) or tic.verdict(w, tic.ELIGIBLE, "", development_data=False) for w in ids}
+    monkeypatch.setattr(tic, "verify_identities", verify)
+    return {"verdicts": verdicts, "asked": asked, "tic": tic}
+
+
 @pytest.fixture
 def env(monkeypatch):
     calls: list = []
@@ -64,7 +85,7 @@ def test_one_request_one_commerce_read_each_building_its_own_shops(env):
         B1: [{"shop_id": "shop-a", "name": "Duka la Juma", "category": "grocery", "wsp_id": B1, "floor": "G"},
              {"shop_id": "shop-b", "name": "Salon Pendo", "category": None, "wsp_id": B1}],
         B2: [{"shop_id": "shop-c", "name": "Hardware", "category": "hardware", "wsp_id": B2}],
-    }}
+    }, "identities": {B1: GENUINE, B2: GENUINE}}
     # one bounded read for all asked buildings (a repeated identity counts once), bound to the session
     assert env["calls"] == [("user-1", "user", [B1, B2, B3], "sid-1", 3)]
 
@@ -94,3 +115,17 @@ def test_rate_limited(env, monkeypatch):
 def test_telemetry_gated(env):
     app.dependency_overrides.pop(require_insar_telemetry_principal, None)
     assert _get(env, [B1]).status_code == 401
+
+
+# ---- M14 (H14.2 / H14.3) ---------------------------------------------------------------------------------------
+
+def test_m14_only_buildings_the_registry_confirms_carry_shops(env, registry):
+    tic = registry["tic"]
+    registry["verdicts"][B1] = tic.verdict(B1, "unverified", "twin-timeout")
+    registry["verdicts"][B2] = tic.verdict(B2, "eligible", "", development_data=True)
+    body = _get(env, [B1, B2, B3]).json()
+    assert list(body["buildings"]) == [B2]                              # B1 withheld; B3 had no shop
+    assert body["identities"][B1] == {"state": "unverified", "development_data": None, "building_claim": "unverified",
+                                      "reason": "twin-timeout"}
+    assert body["identities"][B2]["building_claim"] == "development_building_link"
+    assert registry["asked"] == [[B1, B2]]                              # only buildings that had shops were asked

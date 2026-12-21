@@ -13,23 +13,21 @@
 // returns the same order instead of placing a second one; a definite refusal, or any change to what is asked
 // (basket, method, note), makes the next attempt a new action with a new key. NO PAYMENT IS TAKEN, and the
 // panel says so where a person could assume otherwise.
+//
+// 2026-12-20: the order panel itself (lines, totals, checkout, the placed order), the Price and the Stepper are the
+// shared basket/BasketPanel module — the app-wide floating cart opens the very same component.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router';
-import { useToast } from '../../../context/ToastContext';
-import {
-  useAbandonBasket, useBasket, useCatalogueCategories, useCheckout, useIdempotencyKey, usePublicItems,
-  useSetBasketItem,
-} from '../../../hooks/useShopOperations';
+import { useCatalogueCategories, usePublicItems } from '../../../hooks/useShopOperations';
 import type { CommerceSession } from '../../../api/commerce';
-import {
-  problemLines, type BasketLine, type BasketOut, type FulfilmentMethod, type PublicHoursOut, type PublicItem,
-  type ShopOrder,
-} from '../../../api/shopOperations';
+import type { BasketOut, PublicHoursOut, PublicItem } from '../../../api/shopOperations';
 import TrustedImage from '../../ui/TrustedImage';
 import RadarLoader from '../../ui/RadarLoader';
 import { OpsRefusal } from '../ops/OpsRefusal';
-import { MY_ORDERS_PATH, myOrderPath } from '../ops/opsPaths';
-import { basketProblemLabel, formatMoney, methodLabel, offerTerms } from '../ops/opsText';
+import { formatMoney, offerTerms } from '../ops/opsText';
+import { useMediaQuery } from '../../../hooks/useMediaQuery';
+import BasketPanel, { Price, Stepper } from '../basket/BasketPanel';
+import { useShopBasket, type SetLine } from '../basket/useShopBasket';
+import ClosedShopNotice from './ClosedShopNotice';
 
 /** Items are loaded page by page until this many are on screen, so search and the category counts cover the
  *  whole of an ordinary shop; a larger catalogue keeps a "Show more" at the end. */
@@ -37,40 +35,7 @@ const AUTO_LOAD_LIMIT = 200;
 /** Below this width the order panel is a bottom sheet (storefront.css uses the same breakpoint). */
 const SHEET_QUERY = '(max-width: 1100px)';
 
-/** Whether `query` matches now, kept current across resizes and rotations. */
-function useMatches(query: string): boolean {
-  const get = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches;
-  const [matches, setMatches] = useState(get);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const mq = window.matchMedia(query);
-    const on = () => setMatches(mq.matches);
-    on();
-    mq.addEventListener?.('change', on);
-    return () => mq.removeEventListener?.('change', on);
-  }, [query]);
-  return matches;
-}
-
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-type SetLine = (listingId: string, variantId: string | null, quantity: number) => void;
-
-const Price: React.FC<{ list: number; effective: number; currency: string }> = ({ list, effective, currency }) => (
-  <span className="st-price" data-testid="item-price">
-    <strong>{formatMoney(effective, currency)}</strong>
-    {effective !== list && <> <s>{formatMoney(list, currency)}</s></>}
-  </span>
-);
-
-/** − n + for a quantity the SERVER's basket holds. "+" sends n + 1, "−" sends n − 1 (0 removes the line). */
-const Stepper: React.FC<{ quantity: number; busy: boolean; name: string; onSet: (q: number) => void; size?: 'sm' }> = ({ quantity, busy, name, onSet, size }) => (
-  <span className={`st-stepper${size ? ` st-stepper--${size}` : ''}`} data-testid="stepper">
-    <button type="button" disabled={busy} onClick={() => onSet(quantity - 1)} aria-label={`One less ${name}`} data-testid="stepper-less">−</button>
-    <output aria-live="polite" aria-label={`Quantity of ${name}`} data-testid="stepper-quantity">{quantity}</output>
-    <button type="button" disabled={busy} onClick={() => onSet(quantity + 1)} aria-label={`One more ${name}`} data-testid="stepper-more">+</button>
-  </span>
-);
 
 /** Memoised: typing in the shop's search, switching a category or opening the order sheet re-renders only the cards
  *  whose own props changed — not the whole catalogue (up to AUTO_LOAD_LIMIT cards). */
@@ -149,187 +114,31 @@ const ItemCard = React.memo<{ item: PublicItem; basket: BasketOut | undefined; b
 });
 ItemCard.displayName = 'ItemCard';
 
-const BasketLineRow: React.FC<{ line: BasketLine; currency: string; busy: boolean; onSet: (line: BasketLine, quantity: number) => void }> = ({ line, currency, busy, onSet }) => {
-  const name = `${line.title}${line.variant_name ? ` — ${line.variant_name}` : ''}`;
-  return (
-    <li className="st-line" data-testid="basket-line" data-line-id={line.line_id} data-problem={line.problem ?? ''}>
-      <div className="st-line__thumb">
-        <TrustedImage src={line.media_url} alt="" aria-hidden="true" fallback={<span aria-hidden="true">{line.title.slice(0, 1)}</span>} />
-      </div>
-      <div className="st-line__main">
-        <p className="st-line__name">{line.title}</p>
-        {line.variant_name && <p className="st-line__sub">{line.variant_name}</p>}
-        {line.offer && <p className="st-line__offer" data-testid="basket-line-offer">{offerTerms(line.offer, currency)}</p>}
-        {line.assisted && <p className="st-line__sub">Set by the shop for you</p>}
-        {line.problem && <p className="st-line__problem" role="alert" data-testid="basket-line-problem">{basketProblemLabel(line.problem)}</p>}
-        <div className="st-line__row">
-          <Stepper size="sm" quantity={line.quantity} busy={busy} name={name} onSet={(q) => onSet(line, q)} />
-          <span className="st-line__total" data-testid="basket-line-total">{formatMoney(line.line_total_cents, currency)}</span>
-        </div>
-        <span className="st-line__unit" data-testid="basket-line-unit">
-          <Price list={line.list_price_cents} effective={line.unit_price_cents} currency={currency} /> each
-        </span>
-      </div>
-      <button type="button" className="st-line__remove" disabled={busy} onClick={() => onSet(line, 0)} data-testid="basket-line-remove" aria-label={`Remove ${name}`}>
-        ×
-      </button>
-    </li>
-  );
-};
-
-/** The placed order, kept in the panel: the customer stays in the shop and opens the order when they want. */
-const Placed: React.FC<{ order: ShopOrder; replayed: boolean; onDone: () => void }> = ({ order, replayed, onDone }) => (
-  <div className="st-placed" role="status" data-testid="order-placed">
-    <span className="st-placed__mark" aria-hidden="true">✓</span>
-    <h3>{replayed ? 'This order was already placed' : 'Order placed'}</h3>
-    <p>The shop has your order. No payment was taken — Weespas does not collect money for shop orders yet.</p>
-    <div className="st-placed__actions">
-      <Link to={myOrderPath(order.id)} className="st-btn st-btn--primary" data-testid="order-placed-open">Track this order</Link>
-      <button type="button" className="st-btn st-btn--ghost" onClick={onDone}>Keep shopping</button>
-    </div>
-  </div>
-);
-
-interface PanelProps {
-  session: CommerceSession;
-  shopId: string;
-  hours: PublicHoursOut;
-  basket: ReturnType<typeof useBasket>;
-  busy: boolean;
-  set: SetLine;
-  onOrdered: (order: ShopOrder, replayed: boolean) => void;
-  checkout: ReturnType<typeof useCheckout>;
-  idem: ReturnType<typeof useIdempotencyKey>;
-}
-
-const OrderPanel: React.FC<PanelProps> = ({ shopId, session, hours, basket, busy, set, onOrdered, checkout, idem }) => {
-  const abandon = useAbandonBasket(session, shopId);
-  const [method, setMethod] = useState<FulfilmentMethod | ''>('');
-  const [note, setNote] = useState('');
-  const mine = basket.data;
-  const fulfilment = mine?.fulfilment ?? hours.fulfilment;
-  const offered: FulfilmentMethod[] = [];
-  if (fulfilment.collection_offered) offered.push('collection');
-  if (fulfilment.delivery_offered) offered.push('delivery');
-  const chosenMethod = method && offered.includes(method) ? method : offered.length === 1 ? offered[0] : '';
-  const working = busy || abandon.isPending;
-  const blocked = problemLines(checkout.error);
-  const lines = mine?.lines ?? [];
-  const count = lines.reduce((n, l) => n + l.quantity, 0);
-
-  const place = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!chosenMethod) return;
-    checkout.mutate(
-      { body: { fulfilment_method: chosenMethod, ...(note.trim() ? { customer_note: note.trim() } : {}) }, idempotencyKey: idem.current() },
-      {
-        onSuccess: (answer) => { idem.settle(); setNote(''); onOrdered(answer.result, !!answer.replayed); },
-        onError: (error) => idem.settle(error),
-      },
-    );
-  };
-
-  return (
-    <section className="st-order" aria-labelledby="st-order-h" data-testid="basket">
-      <header className="st-order__head">
-        <h2 id="st-order-h">Your order</h2>
-        {lines.length > 0 && (
-          <button type="button" className="st-link" disabled={working} data-testid="basket-clear"
-                  onClick={() => { idem.settle(); checkout.reset(); abandon.mutate(); }}>
-            Clear
-          </button>
-        )}
-      </header>
-      {basket.isLoading && <p className="st-order__state" role="status"><RadarLoader size="sm" decorative inline />Loading your basket…</p>}
-      {basket.isError && <OpsRefusal error={basket.error} lead="Couldn’t load your basket." />}
-      {abandon.isError && <OpsRefusal error={abandon.error} lead="The basket was not emptied." />}
-      {mine && lines.length === 0 && (
-        <div className="st-order__empty" role="status" data-testid="basket-empty">
-          <span className="st-order__empty-mark" aria-hidden="true">+</span>
-          <p>Your basket here is empty.</p>
-          <p className="st-muted">Add items from the menu to start an order.</p>
-        </div>
-      )}
-      {mine && lines.length > 0 && (
-        <>
-          <ul className="st-order__lines" data-testid="basket-lines">
-            {lines.map((l) => (
-              <BasketLineRow key={`${l.line_id}:${l.quantity}`} line={l} currency={mine.currency} busy={working}
-                             onSet={(line, quantity) => set(line.listing_id, line.variant_id, quantity)} />
-            ))}
-          </ul>
-          <dl className="st-order__totals" data-testid="basket-totals">
-            <div><dt>Subtotal · {count} item{count === 1 ? '' : 's'}</dt><dd data-testid="basket-subtotal">{formatMoney(mine.subtotal_cents, mine.currency)}</dd></div>
-            <div><dt>Offers</dt><dd data-testid="basket-discount">{mine.discount_cents ? formatMoney(-mine.discount_cents, mine.currency) : '—'}</dd></div>
-            <div className="st-order__total"><dt>Total</dt><dd data-testid="basket-total">{formatMoney(mine.total_cents, mine.currency)}</dd></div>
-          </dl>
-
-          <form className="st-order__form" onSubmit={place} aria-label="Place the order" data-testid="checkout-form">
-            <fieldset className="st-segment">
-              <legend>How will you receive it?</legend>
-              {offered.length === 0 && <span className="st-muted">This shop states no way of receiving an order.</span>}
-              <div className="st-segment__options">
-                {offered.map((m) => (
-                  <label key={m} className={`st-segment__option${chosenMethod === m ? ' st-segment__option--on' : ''}`}>
-                    <input type="radio" name="fulfilment-method" value={m} checked={chosenMethod === m} disabled={working}
-                           onChange={() => { idem.settle(); setMethod(m); }} />
-                    {methodLabel(m)}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <label className="st-field">
-              <span>Note to the shop <em>(optional)</em></span>
-              <textarea id="checkout-note" maxLength={500} rows={2} value={note} disabled={working}
-                        onChange={(e) => { idem.settle(); setNote(e.target.value); }} />
-            </label>
-            <button type="submit" className="st-btn st-btn--primary st-btn--block" disabled={working || !chosenMethod} data-testid="basket-checkout">
-              {checkout.isPending ? 'Placing the order…' : <>Place the order <span className="st-btn__amount">{formatMoney(mine.total_cents, mine.currency)}</span></>}
-            </button>
-            <p className="st-order__fine" role="note" data-testid="checkout-payment-note">
-              Placing the order takes no payment: Weespas does not collect or record money for shop orders yet.
-              Prices and totals are the shop’s, recalculated now and fixed when the order is placed. A basket reserves nothing.
-            </p>
-            {checkout.isError && <OpsRefusal error={checkout.error} lead="No order was placed." />}
-            {blocked.length > 0 && (
-              <ul className="st-order__blocked" data-testid="checkout-problem-lines">
-                {blocked.map((p) => {
-                  const line = lines.find((l) => l.line_id === p.line_id);
-                  return <li key={p.line_id}>{line ? `${line.title}${line.variant_name ? ` — ${line.variant_name}` : ''}` : 'A line'}: {basketProblemLabel(p.problem)}</li>;
-                })}
-              </ul>
-            )}
-          </form>
-        </>
-      )}
-      <Link to={MY_ORDERS_PATH} className="st-order__orders" data-testid="nav-my-orders">My orders</Link>
-    </section>
-  );
-};
-
 interface ShopOrderingProps {
   session: CommerceSession;
   shopId: string;
   /** The shop's hours answer, already loaded by the page (it is also how the page knows the shop exists). */
   hours: PublicHoursOut;
+  /** A notice shown above the checkout button (e.g. the shop is closed) — passed through to the shared panel. */
+  notice?: React.ReactNode;
 }
 
-const ShopOrdering: React.FC<ShopOrderingProps> = ({ session, shopId, hours }) => {
-  const { toast } = useToast();
+const ShopOrdering: React.FC<ShopOrderingProps> = ({ session, shopId, hours, notice }) => {
   const items = usePublicItems(session, shopId, undefined, true);
-  const basket = useBasket(session, shopId, true);
+  const order = useShopBasket(session, shopId);
+  const { basket, setItem, busy, stableSet: setFromCard, count } = order;
   const categories = useCatalogueCategories(session);
-  const setItem = useSetBasketItem(session, shopId);
-  const checkout = useCheckout(session, shopId);
-  const idem = useIdempotencyKey();
+  // The category chips WRAP (storefront.css): their rows depend on the names, so the chips and the grid under them are
+  // laid out once the names have answered (or failed) — not first with slugs and then again (round 5: the first Add
+  // button moved 41 px when the names arrived).
+  const toolbarReady = !categories.isLoading;
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>('');
-  const [placed, setPlaced] = useState<{ order: ShopOrder; replayed: boolean } | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   // On a narrow screen the open sheet is a MODAL dialog: focus moves into it, Tab stays in it, Escape and the scrim close
   // it, the page behind does not scroll, and closing hands focus back to the bar that opened it. On a wide screen the
   // panel is the always-visible order summary and none of this applies.
-  const narrow = useMatches(SHEET_QUERY);
+  const narrow = useMediaQuery(SHEET_QUERY);
   const modal = narrow && sheetOpen;
   const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -374,22 +183,6 @@ const ShopOrdering: React.FC<ShopOrderingProps> = ({ session, shopId, hours }) =
     && (!q || it.title.toLowerCase().includes(q) || (it.description ?? '').toLowerCase().includes(q)));
 
   const mine = basket.data;
-  const busy = setItem.isPending || checkout.isPending;
-  const set: SetLine = (listingId, variantId, quantity) => {
-    idem.settle();          // the basket changes: the next checkout is a new action
-    checkout.reset();
-    setPlaced(null);
-    setItem.mutate({ listing_id: listingId, variant_id: variantId, quantity: Math.max(0, quantity) });
-  };
-  // The cards get ONE handler for the life of the page (it calls the latest `set`), so they stay memoised.
-  const latestSet = useRef(set);
-  useEffect(() => { latestSet.current = set; });
-  const setFromCard = useCallback<SetLine>((listingId, variantId, quantity) => latestSet.current(listingId, variantId, quantity), []);
-  const onOrdered = (order: ShopOrder, replayed: boolean) => {
-    toast.success(replayed ? 'This order was already placed.' : 'Order placed. No payment was taken.');
-    setPlaced({ order, replayed });
-  };
-  const count = mine?.lines.reduce((n, l) => n + l.quantity, 0) ?? 0;
 
   return (
     <div className="st-shop" data-testid="shop-ordering">
@@ -400,7 +193,7 @@ const ShopOrdering: React.FC<ShopOrderingProps> = ({ session, shopId, hours }) =
             <span className="st-search__icon" aria-hidden="true">⌕</span>
             <input type="search" placeholder="Search this shop" value={query} onChange={(e) => setQuery(e.target.value)} data-testid="shop-search" />
           </label>
-          {counts.length > 0 && (
+          {toolbarReady && counts.length > 0 && (
             <div className="st-chips" role="group" aria-label="Categories" data-testid="shop-categories">
               <button type="button" className="st-chip" aria-pressed={!category} onClick={() => setCategory('')} data-testid="shop-category">
                 All <span className="st-chip__count">{list.length}</span>
@@ -413,11 +206,11 @@ const ShopOrdering: React.FC<ShopOrderingProps> = ({ session, shopId, hours }) =
             </div>
           )}
         </div>
-        {items.isLoading && <p className="st-state" role="status"><RadarLoader size="sm" decorative inline />Loading the items…</p>}
+        {(items.isLoading || (items.data && !toolbarReady)) && <p className="st-state" role="status"><RadarLoader size="sm" decorative inline />Loading the items…</p>}
         {items.isError && <OpsRefusal error={items.error} lead="Couldn’t load the items." />}
         {items.data && list.length === 0 && <p className="st-state" role="status" data-testid="shop-items-empty">This shop has nothing on offer right now.</p>}
         {list.length > 0 && shown.length === 0 && <p className="st-state" role="status" data-testid="shop-items-none">Nothing here matches “{query}”.</p>}
-        {shown.length > 0 && (
+        {toolbarReady && shown.length > 0 && (
           <ul className="st-grid">
             {/* Nothing can be added until the server's basket is known: the quantity sent builds on its line. */}
             {shown.map((item) => <ItemCard key={item.id} item={item} basket={mine} busy={busy || !mine} onSet={setFromCard} />)}
@@ -442,9 +235,7 @@ const ShopOrdering: React.FC<ShopOrderingProps> = ({ session, shopId, hours }) =
       >
         <button ref={closeRef} type="button" className="st-sheet-close" onClick={closeSheet} aria-label="Close your order"
                 data-testid="sheet-close">×</button>
-        {placed
-          ? <Placed order={placed.order} replayed={placed.replayed} onDone={() => setPlaced(null)} />
-          : <OrderPanel session={session} shopId={shopId} hours={hours} basket={basket} busy={busy} set={set} onOrdered={onOrdered} checkout={checkout} idem={idem} />}
+        <BasketPanel session={session} shopId={shopId} fulfilment={hours.fulfilment} state={order} notice={notice ?? (hours.status.state === 'closed' ? <ClosedShopNotice hours={hours} /> : undefined)} />
       </aside>
 
       {/* Narrow screens: the panel is a sheet, opened from this bar. */}

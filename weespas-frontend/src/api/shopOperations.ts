@@ -323,6 +323,9 @@ export interface PublicHoursOut {
   exceptions: HoursException[];
   status: OpeningStatus;
   fulfilment: FulfilmentOffer;
+  /** Closed-shop acceptance (§9.7): how long the shop has to accept an order placed while it is closed (300 s, the
+   *  Owner's five minutes, in production). Optional: an older server does not send it. */
+  acceptance_window_seconds?: number;
 }
 
 export function getBranch(session: CommerceSession, shopId: string): Promise<BranchOut> {
@@ -952,6 +955,8 @@ export interface BasketOut {
   updated_at: string | null;
   /** Member view only (§8.6). */
   customer_name?: string | null;
+  /** The shop's public display name — filled on the caller's own list (GET /me/baskets) only (2026-12-20). */
+  shop_name?: string | null;
 }
 
 export interface BasketItemIn {
@@ -1054,6 +1059,23 @@ export interface ShopOrderCancellation {
   at: string;
 }
 
+/** Closed-shop acceptance (§9.7; Owner instruction of 2026-12-20): present only on an order placed while the shop
+ *  was CLOSED. The SERVER's state at `evaluated_at` — the screen counts down to `deadline`, it never decides. */
+export type AcceptanceState = 'awaiting' | 'accepted' | 'declined' | 'withdrawn' | 'expired';
+
+export interface ShopOrderAcceptance {
+  state: AcceptanceState;
+  /** When the system cancels the order if the shop has not accepted it (server time, ISO). */
+  deadline: string;
+  placed_at: string;
+  window_seconds: number;
+  seconds_left: number;
+  /** The server's clock when it answered: the countdown re-syncs to it. */
+  evaluated_at: string;
+  reason_if_expired: string;
+  source: string;
+}
+
 /** A shop order (§9.1): a FULFILMENT record. `financial_state` is "none" in M9 — no payment, receipt or
  *  settlement exists for it, and `delivered` / `collected` do not mean paid. */
 export interface ShopOrder {
@@ -1077,6 +1099,8 @@ export interface ShopOrder {
   /** null in lists. */
   history: ShopOrderEvent[] | null;
   financial_state: string;
+  /** Closed-shop acceptance; absent / null when the order needed none. */
+  acceptance?: ShopOrderAcceptance | null;
   created_at: string;
   updated_at: string;
   /** Member view only. */
@@ -1089,7 +1113,7 @@ export interface ShopOrdersPage {
   next_cursor: string | null;
 }
 
-export type OrdersQuery = PageQuery & { status?: string };
+export type OrdersQuery = PageQuery & { status?: string; awaiting?: boolean };
 
 /** Shortest / longest cancellation reason the backend accepts, after trimming (§9.4). */
 export const CANCEL_REASON_MIN = 3;
@@ -1116,7 +1140,7 @@ export function addMyShopOrderNote(session: CommerceSession, orderId: string, no
 
 export function listShopOrders(session: CommerceSession, shopId: string, q: OrdersQuery = {}): Promise<ShopOrdersPage> {
   return ask<ShopOrdersPage>(session, `${shop(shopId)}/shop-orders`, {
-    query: { status: q.status, limit: q.limit, cursor: q.cursor },
+    query: { status: q.status, limit: q.limit, cursor: q.cursor, awaiting: q.awaiting ? 'true' : undefined },
   });
 }
 

@@ -71,9 +71,9 @@ import PropertyGallery from './layout/PropertyGallery';
 import PropertyDetails from './property/PropertyDetails';
 import ShortCard from './shorts/ShortCard';
 import ShortItem from './shorts/ShortItem';
-import FlashSaleCard from './trade/FlashSaleCard';
 import MediaCarousel from './trade/MediaCarousel';
-import QuickBuyCard from './trade/QuickBuyCard';
+import TradeProductCard from './trade/TradeProductCard';
+import { fromFlashSale, fromQuickBuy } from './trade/tradeProduct';
 import ShopAvatar from './trade/ShopAvatar';
 import Storefront from './trade/Storefront';
 import ShopImagePicker from './trade/seller/ShopImagePicker';
@@ -353,24 +353,29 @@ describe('trade cards', () => {
     currency: 'KES', thumbnail_url, expires_at: '2026-07-01T01:00:00Z', distance_m: 800, pricing_mode: 'fixed',
   });
 
-  it('QuickBuyCard and FlashSaleCard show a legitimate upload', () => {
-    const q = render(<QuickBuyCard item={quick('/uploads/trade/images/p.webp')} session={SESSION} onSelectSeller={vi.fn()} />);
-    expect(q.container.querySelector('.quick-buy-card__thumb img')!.getAttribute('src')).toBe(`${BACKEND}/uploads/trade/images/p.webp`);
+  // 2026-12-20: QuickBuyCard and FlashSaleCard were one job twice — both surfaces now draw TradeProductCard.
+  const card = (product: ReturnType<typeof fromQuickBuy>) => (
+    <TradeProductCard product={product} quantity={0} busy={false} onBuy={vi.fn()} onSetQuantity={vi.fn()} onOpenShop={vi.fn()} testId="card" />
+  );
+
+  it('the trade product card shows a legitimate upload (Quick Buys and Flash Sales)', () => {
+    const q = render(card(fromQuickBuy(quick('/uploads/trade/images/p.webp'))));
+    expect(q.container.querySelector('.tp-card__media img')!.getAttribute('src')).toBe(`${BACKEND}/uploads/trade/images/p.webp`);
     cleanup();
-    const f = render(<FlashSaleCard item={flash('/uploads/trade/images/p.webp')} session={SESSION} onSelectSeller={vi.fn()} />);
-    expect(f.container.querySelector('.flash-sale-card__thumb img')!.getAttribute('src')).toBe(`${BACKEND}/uploads/trade/images/p.webp`);
+    const f = render(card(fromFlashSale(flash('/uploads/trade/images/p.webp'))));
+    expect(f.container.querySelector('.tp-card__media img')!.getAttribute('src')).toBe(`${BACKEND}/uploads/trade/images/p.webp`);
   });
 
-  it.each(UNTRUSTED)('%s → letter fallback on both cards, buttons intact', (_label, url) => {
-    const q = render(<QuickBuyCard item={quick(url)} session={SESSION} onSelectSeller={vi.fn()} />);
+  it.each(UNTRUSTED)('%s → letter fallback on both card kinds, buttons intact', (_label, url) => {
+    const q = render(card(fromQuickBuy(quick(url))));
     expect(q.container.querySelector('img')).toBeNull();
-    expect(q.container.querySelector('.quick-buy-card__thumb-fallback')!.textContent!.trim()).toBe('F');
-    expect(q.getByTestId('quick-buy-cart')).toBeInTheDocument();
+    expect(q.container.querySelector('.st-card__media-fallback')!.textContent!.trim()).toBe('F');
+    expect(q.getByTestId('trade-buy')).toBeInTheDocument();
     expectNoUntrustedImage(q.container);
     cleanup();
-    const f = render(<FlashSaleCard item={flash(url)} session={SESSION} onSelectSeller={vi.fn()} />);
+    const f = render(card(fromFlashSale(flash(url))));
     expect(f.container.querySelector('img')).toBeNull();
-    expect(f.container.querySelector('.flash-sale-card__thumb-fallback')!.textContent!.trim()).toBe('A');
+    expect(f.container.querySelector('.st-card__media-fallback')!.textContent!.trim()).toBe('A');
     expectNoUntrustedImage(f.container);
   });
 });

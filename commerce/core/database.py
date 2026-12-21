@@ -141,6 +141,7 @@ def _create_tables(bind, model=None) -> None:
         _upgrade_sqlite_staff_management(bind)
         _upgrade_sqlite_finance(bind)
         _upgrade_sqlite_shop_hero_media(bind)
+        _upgrade_sqlite_order_acceptance(bind)
 
     # Seed the Nairobi-metro neighbourhood rectangles (§8 Chunk C+). Idempotent: INSERT OR
     # IGNORE / ON CONFLICT DO NOTHING per slug — a restart on an already-seeded DB is a
@@ -799,6 +800,20 @@ def _upgrade_sqlite_shop_hero_media(bind) -> None:
         columns = [r[1] for r in conn.exec_driver_sql("PRAGMA table_info(shops)")]
         if columns and "hero_media" not in columns:
             conn.exec_driver_sql("ALTER TABLE shops ADD COLUMN hero_media TEXT")
+
+
+def _upgrade_sqlite_order_acceptance(bind) -> None:
+    """Closed-shop acceptance (Owner instruction of 2026-12-20) on a SQLite (development / test) database whose
+    ``shop_orders`` predates it: the NULLable ``acceptance_deadline`` (NULL on every existing order: none awaited an
+    acceptance) and the index of the worker's due scan. The SQLite spelling of the two statements of
+    OPERATIONS_ADDITIVE_DDL (core/rls_operations.py); the notice tables are new (create_all). Idempotent."""
+    with bind.begin() as conn:
+        columns = [r[1] for r in conn.exec_driver_sql("PRAGMA table_info(shop_orders)")]
+        if columns and "acceptance_deadline" not in columns:
+            conn.exec_driver_sql("ALTER TABLE shop_orders ADD COLUMN acceptance_deadline DATETIME")
+        if columns:
+            conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_shop_orders_acceptance_due "
+                                 "ON shop_orders (fulfilment_status, acceptance_deadline)")
 
 
 def apply_row_security(bind=None, model=None) -> dict:

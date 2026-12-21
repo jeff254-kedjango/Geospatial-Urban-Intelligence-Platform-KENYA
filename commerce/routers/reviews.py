@@ -13,7 +13,7 @@ from PE.commerce.core.auth import CommercePrincipal, get_current_principal
 from PE.commerce.core.config import settings
 from PE.commerce.core.tenancy import scoped_db
 from PE.commerce.schemas import review as schemas
-from PE.commerce.services import reviews
+from PE.commerce.services import review_moderation, reviews
 from PE.commerce.core.permissions import DISCOVERY, SELF, declare
 
 router = APIRouter(tags=["reviews"])
@@ -53,8 +53,9 @@ def seller_reviews(
     rows, next_cursor = reviews.list_seller_reviews(
         db, seller_id, cursor=cursor, limit=page_size,
     )
+    flagged = review_moderation.under_review_ids(db, [str(r.id) for r in rows])     # M13 (AC-C13-2)
     return schemas.SellerReviewsPage(
         summary=schemas.RatingSummary(average=avg, count=count),
-        items=[schemas.to_public_review_out(r) for r in rows],
+        items=[schemas.to_public_review_out(r, under_review=str(r.id) in flagged) for r in rows],
         next_cursor=next_cursor,
     )

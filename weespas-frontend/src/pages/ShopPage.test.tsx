@@ -34,11 +34,12 @@ vi.mock('../api/commerce', async () => {
 // Storefront is rendered on both branches; mock it to a marker that records what it received, with a button
 // standing in for a branch chip.
 vi.mock('../components/trade/Storefront', () => ({
-  default: (props: { entry: { sellerId?: string; handle?: string }; branchId?: string | null; onBranchChange?: (id: string) => void }) => (
+  default: (props: { entry: { sellerId?: string; handle?: string }; branchId?: string | null; onBranchChange?: (id: string) => void; sessionPending?: boolean }) => (
     <div
       data-testid="storefront-mock"
       data-entry={JSON.stringify(props.entry)}
       data-branch={props.branchId ?? ''}
+      data-pending={String(!!props.sessionPending)}
     >
       <button type="button" data-testid="pick-branch" onClick={() => props.onBranchChange?.('shop2')}>pick</button>
     </div>
@@ -142,6 +143,21 @@ describe('ShopPage — /shop/@<handle>', () => {
     await waitFor(() => expect(mockByHandle).toHaveBeenCalled());
     expect(screen.queryByTestId('shop-page-basket')).not.toBeInTheDocument();
     expect(document.querySelector('a[href^="/trade/shops/"]')).toBeNull();
+  });
+});
+
+describe('ShopPage — the session being restored (round 5)', () => {
+  it.each([
+    ['the stored sign-in is being restored', { isAuthenticated: false, isRestoring: true }, { session: null, isLoading: false, error: null }, 'true'],
+    ['signed in, the Commerce token being minted', { isAuthenticated: true, isRestoring: false }, { session: null, isLoading: true, error: null }, 'true'],
+    ['not signed in', { isAuthenticated: false, isRestoring: false }, { session: null, isLoading: false, error: null }, 'false'],
+    ['the Commerce token could not be minted', { isAuthenticated: true, isRestoring: false }, { session: null, isLoading: false, error: new Error('x') }, 'false'],
+    ['a session', { isAuthenticated: true, isRestoring: false }, { session: SESSION, isLoading: false, error: null }, 'false'],
+  ])('%s → sessionPending=%s', (_what, auth, commerce, pending) => {
+    vi.mocked(useAuth).mockReturnValue({ token: 't', user: auth.isAuthenticated ? { id: 'u-1' } : null, ...auth } as unknown as ReturnType<typeof useAuth>);
+    vi.mocked(useCommerceSession).mockReturnValue(commerce as ReturnType<typeof useCommerceSession>);
+    renderAt('/shop/@mama-njeri');
+    expect(screen.getByTestId('storefront-mock')).toHaveAttribute('data-pending', pending);
   });
 });
 

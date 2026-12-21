@@ -49,6 +49,9 @@
 | `customers.conversation.reply` | Reply in a customer conversation | in use | denied | denied | denied | denied | **allowed** | denied |
 | `customers.prompt.send` | Send a quick prompt to a customer who is in the shop now | in use | denied | denied | denied | denied | **allowed** | denied |
 | `customers.call.answer` | Answer a customer's voice call to the shop | in use | denied | denied | denied | denied | **allowed** | denied |
+| `customers.call.manage` | Manage a call the member answered: report it connected, exchange call signals, end it | in use | denied | denied | denied | denied | **allowed** | denied |
+| `customers.attachment.send` | Send an image or a voice note in a customer conversation | in use | denied | denied | denied | denied | **allowed** | denied |
+| `customers.control.manage` | Block or unblock a customer for the shop, or end a customer conversation for the shop | in use | denied | denied | denied | denied | **allowed** | denied |
 | `reputation.comment.moderate` | Hide or restore a comment on the shop's listing | in use | denied | denied | denied | denied | **approval_required** | denied |
 | `reputation.review.reply` | Reply to a review | planned (WP-C13) | denied | denied | denied | denied | **approval_required** | denied |
 

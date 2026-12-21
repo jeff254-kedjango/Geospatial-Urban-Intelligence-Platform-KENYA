@@ -25,8 +25,9 @@ from PE.commerce.schemas import boost as boost_schemas
 from PE.commerce.schemas import catalog as schemas
 from PE.commerce.schemas import weesstock as weesstock_schemas
 from PE.commerce.services import (
-    boost, boost_cap, building_identity, catalog, credit_score, flash_sales, reviews, shops,
+    boost, boost_cap, building_identity, catalog, credit_score, discovery, flash_sales, reviews, shops,
 )
+from PE.commerce.services.operations import OperationError, http_error
 from PE.commerce.core.permissions import DISCOVERY, OWNER_ACCOUNT, PLATFORM, SELF, declare
 
 router = APIRouter(tags=["sellers"])
@@ -560,7 +561,9 @@ def shops_by_property(
     raw coordinates never leave commerce. Only seller-published, non-PII display fields ride along
     (name/category). A uuid that matches no shop is simply absent from the list; a footprint
     shared by two shops yields two entries (property_uuid is not unique)."""
-    rows = shops.shops_by_property(db, body.property_uuids)
+    # M14 (H14.2 / H14.4): the discovery rules — shops of active businesses only; production: no development-generated
+    # shop (503 when the provenance cannot be read); development: each shop flagged (services/discovery.py)
+    rows, dev = _located(db, shops.shops_by_property(db, body.property_uuids))
     return schemas.ShopsByPropertyResponse(
         shops=[
             schemas.ShopByPropertyOut(
@@ -569,10 +572,20 @@ def shops_by_property(
                 name=r.name,
                 category=r.category,
                 wsp_id=building_identity.linked_wsp_id(r),
+                development_data=dev.get(str(r.id)),
             )
             for r in rows
         ]
     )
+
+
+def _located(db: Session, rows):
+    """services/discovery.eligible_located_shops, its refusal (503 provenance-unavailable) as an HTTP error."""
+    try:
+        return discovery.eligible_located_shops(db, rows)
+    except OperationError as exc:
+        db.rollback()
+        raise http_error(exc)
 
 
 @router.post("/shops/by-building", response_model=schemas.ShopsByBuildingResponse)
@@ -602,6 +615,8 @@ def shops_by_building(
     rows, truncated = building_identity.shops_by_building(
         db, body.wsp_ids, limit=schemas.SHOPS_BY_BUILDING_RESULT_MAX,
     )
+    # M14 (H14.2 / H14.4): active businesses only; production: no development-generated shop; development: flagged
+    rows, dev = _located(db, rows)
     return schemas.ShopsByBuildingResponse(
         shops=[
             schemas.ShopByBuildingOut(
@@ -615,6 +630,7 @@ def shops_by_building(
                 shop_number=r.shop_number,
                 entrance=r.entrance,
                 wayfinding=r.wayfinding,
+                development_data=dev.get(str(r.id)),
             )
             for r in rows
         ],
@@ -638,12 +654,16 @@ def shop_building(
     ``unresolved`` / ``ambiguous`` / ``invalid`` / ``unlinked`` (no building; wsp_id null) or
     ``unchecked`` (no twin result was applied yet). The shop keeps its own id. 404 if the shop doesn't exist (same shape as the profile card)."""
     shop = shops.get_shop(db, shop_id)
-    if shop is None:
+    # M14 (H14.2 / H14.4): a shop of an inactive business, or (production) a development-generated one, is answered
+    # exactly as an unknown shop
+    found, dev = _located(db, [shop] if shop is not None else [])
+    if not found:
         raise HTTPException(status_code=404, detail="Shop not found")
     return schemas.ShopBuildingOut(
         shop_id=str(shop.id),
         wsp_id=shop.wsp_id,
         status=shop.building_identity_status or building_identity.UNCHECKED,
+        development_data=dev.get(str(shop.id)),
     )
 
 

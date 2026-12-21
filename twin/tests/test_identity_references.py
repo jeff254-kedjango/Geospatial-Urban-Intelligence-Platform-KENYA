@@ -471,7 +471,9 @@ def test_the_command_line_applies_a_bundle_and_writes_a_private_result(ops, tmp_
     XR.write_private(src, bundle("weespas.property", [{"external_id": LISTING, "action": "link", "lon": lon, "lat": lat}]))
     assert stat.S_IMODE(os.stat(src).st_mode) == 0o600
     with package_alias() as alias:
-        env = importer_env(alias, ops.db.url(ops.db.model.readwrite[0]))
+        # AC-13H-17: the command line derives its data mode from TWIN_ENV (unset = real, which refuses every reference
+        # to a simulated identity); the scenario's identities are artificial fixtures (simulated): the development tap
+        env = {**importer_env(alias, ops.db.url(ops.db.model.readwrite[0])), "TWIN_ENV": "development"}
         run = lambda *args: subprocess.run([sys.executable, "-m", "PE.twin.identity", "link-references", *args], env=env,   # noqa: E731
                                            capture_output=True, text=True, timeout=120)
         r = run(str(src), "--out", str(out), "--dry-run")

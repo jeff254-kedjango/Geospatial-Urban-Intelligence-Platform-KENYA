@@ -7,7 +7,7 @@
 // append-only infinite scroll wants — sponsored items appear once near the top, never duplicated
 // as the user pages down.
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
-import { getFeed, type FeedItem, type FeedResponse, type CommerceSession, type FeedKind } from '../api/commerce';
+import { getFeed, type FeedItem, type FeedResponse, type CommerceSession, type FeedKind, type PostKind } from '../api/commerce';
 
 export interface UseCommerceFeedArgs {
   session: CommerceSession | null;
@@ -17,9 +17,11 @@ export interface UseCommerceFeedArgs {
   pageSize?: number;
   /** §8 Listings|Videos toggle. undefined ⇒ both kinds (the unified feed). */
   kind?: FeedKind;
+  /** Timeline kind: 'post' ⇒ plain posts only (the phone timeline, 2026-12-20); undefined ⇒ both. */
+  postKind?: PostKind;
 }
 
-export function useCommerceFeed({ session, lat, lng, radiusM, pageSize, kind }: UseCommerceFeedArgs) {
+export function useCommerceFeed({ session, lat, lng, radiusM, pageSize, kind, postKind }: UseCommerceFeedArgs) {
   const enabled = !!session && lat != null && lng != null;
 
   const query = useInfiniteQuery<
@@ -31,7 +33,7 @@ export function useCommerceFeed({ session, lat, lng, radiusM, pageSize, kind }: 
   >({
     // Keyed by location + radius + kind so moving the pin, changing radius, OR flipping the
     // Listings/Videos toggle each yields a distinct, independently-cached feed.
-    queryKey: ['commerce', 'feed', session?.commerce_url, lat, lng, radiusM ?? null, kind ?? null],
+    queryKey: ['commerce', 'feed', session?.commerce_url, lat, lng, radiusM ?? null, kind ?? null, postKind ?? null],
     queryFn: ({ pageParam }) =>
       getFeed(session!, {
         lat: lat!,
@@ -40,6 +42,7 @@ export function useCommerceFeed({ session, lat, lng, radiusM, pageSize, kind }: 
         cursor: pageParam,
         limit: pageSize,
         kind,
+        post_kind: postKind,
       }),
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     initialPageParam: null,

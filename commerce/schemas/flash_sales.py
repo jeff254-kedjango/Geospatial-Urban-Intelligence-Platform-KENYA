@@ -40,6 +40,9 @@ class FlashSaleItem(BaseModel):
     # Always "fixed" for a flash sale (a bargain listing can't run one) — carried so the card reuses
     # the shared one-tap "buy now" path.
     pricing_mode: str
+    # True when the item is sold in variants: the basket's flash price applies only to an item WITHOUT variants
+    # (services/pricing.py), so the client opens the shop rather than adding it in one tap (2026-12-20). Additive.
+    has_variants: bool = False
 
 
 class FlashSalesResponse(BaseModel):

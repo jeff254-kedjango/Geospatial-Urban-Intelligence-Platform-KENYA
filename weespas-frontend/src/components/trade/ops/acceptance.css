@@ -1,0 +1,114 @@
+/* Closed-shop acceptance (shop-operations.md §9.7) — the storefront's visual language: role tokens only, rounded
+   cards with soft depth, pill buttons. Motion: transform / opacity only, nothing loops at rest, hover behind
+   (hover: hover), every animation with a reduced-motion rule. */
+
+.acc-card {
+  margin: var(--space-3) 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  border: 1px solid var(--color-hairline);
+  box-shadow: var(--shadow-soft);
+  color: var(--color-text);
+  animation: acc-rise var(--duration-normal) var(--ease-out) both;
+}
+.acc-card--awaiting { border-color: var(--color-warning-dark); box-shadow: var(--shadow-elevated); }
+.acc-card--ok { border-color: var(--color-success-fg); }
+.acc-card--ended { border-color: var(--color-hairline-strong); }
+
+.acc-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.acc-card__title { margin: 0; font-weight: 800; font-size: var(--text-base); line-height: var(--leading-tight); }
+.acc-card__text { margin: var(--space-2) 0 0; font-size: var(--text-sm); line-height: var(--leading-normal); color: var(--color-text-secondary); }
+.acc-card__text strong { color: var(--color-text); }
+.acc-card__fine { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--color-text-tertiary); }
+
+.acc-timer {
+  display: inline-flex;
+  align-items: center;
+  min-width: 4.5ch;
+  justify-content: center;
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+  background: var(--color-warn-soft);
+  color: var(--color-warning-dark);
+  font-weight: 800;
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+}
+
+/* the shop's queue of orders awaiting acceptance */
+.acc-queue { margin: 0 0 var(--space-5); }
+.acc-queue__title { margin: 0 0 var(--space-1); font-size: var(--text-lg); font-weight: 800; }
+.acc-queue__lead { margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--color-text-secondary); }
+.acc-queue__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.acc-queue__meta { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--color-text-secondary); overflow-wrap: anywhere; }
+
+.acc-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.acc-form { margin-top: var(--space-3); display: grid; gap: var(--space-2); }
+.acc-form label { font-size: var(--text-sm); font-weight: 700; }
+.acc-form textarea {
+  width: 100%;
+  min-height: 72px;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-bg-white);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.acc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border-radius: var(--radius-full);
+  border: 1px solid transparent;
+  font: inherit;
+  font-weight: 700;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-out), opacity var(--duration-fast);
+}
+.acc-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.acc-btn--primary { background: var(--action-bg); color: var(--action-fg); }
+.acc-btn--ghost { background: transparent; border-color: var(--color-hairline-strong); color: var(--color-text); }
+.acc-btn--danger { background: transparent; border-color: var(--color-danger-strong); color: var(--color-danger-strong); }
+.acc-btn:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 2px; }
+@media (hover: hover) {
+  .acc-btn:hover:not(:disabled) { transform: translateY(-1px); }
+}
+
+/* the customer's notice before ordering from a closed shop */
+.acc-notice {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  border: 1px solid var(--color-warning-dark);
+  box-shadow: var(--shadow-soft);
+  color: var(--color-text);
+}
+.acc-notice__title { margin: 0; font-weight: 800; font-size: var(--text-sm); }
+.acc-notice__text { margin: 0; font-size: var(--text-sm); line-height: var(--leading-normal); color: var(--color-text-secondary); }
+
+@keyframes acc-rise {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .acc-card { animation: none; }
+  .acc-btn { transition: none; }
+  .acc-btn:hover:not(:disabled) { transform: none; }
+}

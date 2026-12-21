@@ -245,6 +245,8 @@ Any signed-in person. `404 {"detail": {"code": "not-found"}}` for an unknown sho
 }
 ```
 
+`acceptance_window_seconds` (2026-12-20): how long the shop has to accept an order placed while it is closed (§9.7).
+
 `exceptions`: today (shop-local) onwards, at most 60. Optional `?at=<ISO-8601 instant>` evaluates the status at
 another moment (default: now).
 
@@ -630,6 +632,9 @@ The member view (§8.6) adds `"customer_name"` (the display name the customer's 
 `GET /shops/{shop_id}/basket` → the caller's active basket in that shop; when there is none: the same object with
 `basket_id: null`, `status: "none"`, `lines: []`, zero totals (`200`). `404 not-found` for an unknown shop.
 `GET /me/baskets` → `{"baskets": [<basket>…]}` — the caller's active baskets, most recently updated first.
+Each basket of this list also carries `"shop_name"` — the shop's public display name — for the app-wide floating
+cart (2026-12-20, additive; `null` on every other basket read). Only the caller's own baskets are listed (`self`; on
+PostgreSQL under the runtime role's row-level security); a checked-out or abandoned basket leaves the list.
 
 ### 8.3 `PUT /shops/{shop_id}/basket/items` — set the quantity of one item
 
@@ -691,8 +696,14 @@ customer's own act. (Conversation, presence and voice are M12 — not here.)
  "history": [{"seq": 0, "event": "placed", "from_status": null, "to_status": "placed", "actor_role": "customer",
               "actor_user_uuid": "…", "note": null, "at": "…"}],
  "financial_state": "none",
+ "acceptance": null,
  "created_at": "…", "updated_at": "…"}
 ```
+
+* `acceptance` (2026-12-20, §9.7) — `null` when the order needed no acceptance; for an order placed while the shop
+  was **closed**: `{"state": "awaiting" | "accepted" | "declined" | "withdrawn" | "expired", "deadline": "…",
+  "placed_at": "…", "window_seconds": 300, "seconds_left": 271, "evaluated_at": "…", "reason_if_expired": "The shop
+  was closed and did not accept within 5 minutes", "source": "Owner instruction of 2026-12-20"}`.
 
 * `financial_state` is always `"none"` in M9: **a shop order is not money** — no payment, receipt, commission,
   settlement or financial record exists for it, and `delivered` / `collected` do not mean paid. (M10 / WP-C10.)
@@ -710,7 +721,8 @@ customer's own act. (Conversation, presence and voice are M12 — not here.)
 * `GET /me/shop-orders` — `?status=`, `?limit`, `?cursor` → `{"items": [<order without lines/history>…],
   "next_cursor"}` (list rows carry `lines: null`, `history: null`). `GET /me/shop-orders/{shop_order_id}` → full
   order; `404 order-not-found` (also another person's order).
-* `GET /shops/{shop_id}/shop-orders` — `?status=`, `?limit`, `?cursor`; `GET
+* `GET /shops/{shop_id}/shop-orders` — `?status=`, `?limit`, `?cursor`, `?awaiting=true` (only the orders awaiting
+  the shop's acceptance now, §9.7); `GET
   /shops/{shop_id}/shop-orders/{shop_order_id}` → full order; `404 order-not-found` (also an order of another shop).
 
 ### 9.3 Fulfilment — `POST /shops/{shop_id}/shop-orders/{shop_order_id}/fulfilment`
@@ -768,6 +780,86 @@ is not a conversation system (M12).
 Nothing of the legacy flow changed except the two guards listed in §3 (variants, drafts) and the ledger rows.
 
 ---
+
+### 9.7 Closed-shop acceptance (Owner instruction of 2026-12-20)
+
+**Source.** The Owner's instruction of 2026-12-20 (an instruction given that day, not an engineering choice): *"Shops
+that are closed should not receive an order unless the owner accepts the order within five minutes. If a shop is
+closed they have up to 5 minutes to accept an order before the order is automatically cancelled. When an order is
+cancelled you must notify the buyer who made the order."* Implementation: `commerce/services/order_acceptance.py`.
+
+**The rule.**
+
+* At checkout the **server** evaluates the shop's hours at that instant (§4.7, `branches.status_of` — never the
+  device clock). `closed` → the order is created **awaiting the shop's acceptance**: `fulfilment_status: "placed"`
+  with `acceptance_deadline = placed_at + CLOSED_SHOP_ACCEPTANCE_SECONDS` (stored, server time; the setting defaults
+  to **300 s** — the Owner's five minutes — and a production start-up refuses any other value; a test or e2e stack
+  may shorten it through its own configuration only). `open` → unchanged. The fulfilment machine and its CHECK
+  constraint are unchanged: "awaiting acceptance" is `placed` + a deadline (a new fulfilment word would need a CHECK
+  rebuild on SQLite and a second copy of every `placed` policy and guard).
+* **Hours not set (`unknown`) → unchanged (no acceptance window).** Reasoning: §4.7 rule 4 is that a shop with no
+  schedule is `unknown`, *not closed*, and every surface says "Hours not set", never "Closed"; treating it as closed
+  here would invent a closure the shop never declared and would cancel the orders of every shop that has not yet
+  entered its hours. The Owner's instruction names *closed* shops. Whether unknown-hours shops should also need
+  acceptance is the Owner's call; until then the documented rule stands.
+* **Accept** — the existing fulfilment move `placed → accepted` (`POST …/fulfilment {"to": "accepted"}`,
+  `sales.fulfilment.update`), only while `now < deadline`; afterwards `409 acceptance-window-closed` (and the system
+  cancellation is written). **Decline** — the existing shop cancellation with a reason (`sales.order.cancel`). The
+  customer may still withdraw the order while it waits (the existing customer cancel). **No new permission key.**
+* **Deadline passed without acceptance → the system cancels the order**: `cancellation = {"reason": "The shop was
+  closed and did not accept within 5 minutes", "by_role": "system", "by_user_uuid": "system"}`, a `cancelled` history
+  row by `system`, every line's stock returned with a compensating `order_cancelled` ledger row (`actor_kind:
+  system`) — exactly the existing cancellation's semantics (the basket stays checked out, as after any cancellation)
+  — and the buyer's notice, in ONE transaction.
+* While an order awaits acceptance **no payment is recorded** against it (`409 order-awaiting-acceptance`,
+  `services/financial_records.py`).
+
+**Exactly once, race-safe.** The system cancellation is one conditional statement — `UPDATE shop_orders … WHERE id =
+:id AND fulfilment_status = 'placed' AND acceptance_deadline <= :now` — issued first in its transaction; the
+acceptance is the same kind of statement with `acceptance_deadline > :now` (and the version check). On PostgreSQL the
+first takes the row lock, the other waits, re-evaluates its condition against the committed row and changes nothing:
+an acceptance at 4:59 and the sweep at 5:00 can never both happen. A shop / customer cancellation now locks the order
+row before the stock rows (as the system's cancellation and the payment do), so a cancellation racing the deadline
+never deadlocks. Proven with real concurrency: `commerce/tests/test_closed_shop_acceptance_postgres.py`. The deadline
+is judged on the application's clock (one injectable source, `order_acceptance.now()`); the database guard enforces
+who may make the system's move, not the time.
+
+**Who cancels.** A worker — `python -m PE.commerce.services.order_acceptance` (a standalone process like the expiry
+sweeper; every `ORDER_ACCEPTANCE_INTERVAL_SECONDS`, default 15) — and **lazy evaluation on every read and write** of
+orders (the customer's and the shop's), so no stale "waiting" state is ever shown and the rule holds even with no
+worker running and nobody on the page. Both run on the background-job credential (purpose `sweeper` ->
+`commerce_sweeper`, `COMMERCE_SWEEPER_DATABASE_URL`; §11.3). Production without it: the worker refuses to run and a
+read still **shows** the order as `expired` (`acceptance.state` is computed from the deadline and the server's clock).
+
+**Notices** (`shop_order_notices`, append-only, one per kind and order; delivered by the worker to the person's
+Weespas inbox through `POST /internal/commerce/order-notice` — Commerce's own service secret, the receipt outbox's
+pattern; **in-app only**, every external channel answered `not_attempted` because OD-33 is open):
+
+| kind | to | written with |
+|---|---|---|
+| `awaiting` | the shop's seller account (the Owner who opened the shop) | the checkout |
+| `declined` | the buyer | the shop's cancellation of an order that awaited acceptance |
+| `cancelled` | the buyer | the shop's cancellation of any other order (the Owner's "when an order is cancelled you must notify the buyer") |
+| `expired` | the buyer | the system's cancellation |
+
+The texts carry the shop's name and the deadline only — no amount, no item. The customer's own cancellation notifies
+nobody (it is its own act). The shop's members see awaiting orders first in the Orders section (re-asked every 15 s).
+
+**API changes (additive).** `acceptance` on every shop order (§9.1); `?awaiting=true` on `GET
+/shops/{shop_id}/shop-orders`; `acceptance_window_seconds` on `GET /shops/{shop_id}/hours` (§4.7) so a storefront can
+say how long the shop has before the order is placed; `409 acceptance-window-closed` (accept / decline / customer
+cancel after the deadline); `409 order-awaiting-acceptance` (payment while awaiting).
+
+**Schema (additive, §11.2).** `shop_orders.acceptance_deadline` (NULL on every existing order) and the index
+`ix_shop_orders_acceptance_due`; the new tables `shop_order_notices`, `shop_order_notice_attempts` (append-only for
+every role). Upgrade test on SQLite and PostgreSQL: `commerce/tests/test_order_acceptance_migration.py`.
+
+**Screens.** Shop: `weespas-frontend/src/components/trade/seller/ops/AwaitingOrders.tsx` (first in the Orders
+section: countdown, Accept, Decline with a reason, what happens at zero). Customer: `AcceptanceStatus` in the order
+view ("Waiting for the shop to accept — the shop is closed; if it does not accept by HH:MM this order is cancelled
+automatically", the countdown re-synced to the server's clock, then the reason); the list row says "Waiting for the
+shop to accept (until HH:MM)" / "Cancelled automatically"; the bell carries the notices. Before ordering:
+`weespas-frontend/src/components/trade/storefront/ClosedShopNotice.tsx` (given the public hours answer).
 
 ## 10. Public vs private fields
 
@@ -848,6 +940,17 @@ shop's **operators** are the Owner of its business and the persons with a member
 
 The database enforces the **tenant** boundary (which shop / business / person); **which role or duty profile** may
 run an operation is the permission engine's (the API) — the database cannot know an unapproved grid.
+
+**Closed-shop acceptance (2026-12-20, §9.7; `commerce/core/rls_acceptance.py`).** One purpose role is now named on
+operations tables: `commerce_sweeper` (the order-acceptance worker and the lazy cancellation) reads the orders that
+required acceptance with their lines and history, moves `placed` (with a deadline) → `cancelled` **with the system's
+attribution only**, appends the system's `cancelled` history row, and returns the stock (listing / variant update +
+the system's `order_cancelled` ledger rows) of the orders the system cancelled — nothing else (an order that needed no
+acceptance is invisible to it). The shop-order guard refuses the system's cancellation to every verified person and
+every other move to the system. `shop_order_notices` / `shop_order_notice_attempts`: read by the recipient and the
+worker; appended by the buyer (`awaiting`, its own awaiting order, to the shop's seller account), an operator
+(`declined` / `cancelled`, an order its shop cancelled, to the buyer) and the worker (`expired`, attempts); append-only
+for every role.
 
 ---
 

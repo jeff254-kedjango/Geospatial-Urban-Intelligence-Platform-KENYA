@@ -91,6 +91,31 @@ paragraph in the [roadmap](roadmap-m13-m23.md).
   database that carries the development marker and holds no real-data identity evidence; the seeder runs against
   disposable / development environments only.
 
+### 5.1 Record origin and the derived data mode (M13 H13.15, AC-13H-17; OD-59 open — safe default in force)
+
+- **No new mode setting.** Each service derives its data mode from the tap above (`ops/data_origin.py`; per service
+  `commerce/core/data_origin.py`, `twin/data_origin.py`, `weespas/core/data_origin.py`): `production` → **real**;
+  `development` (and `test` for Commerce / Weespas) → **synthetic**; an **unset** tap → **real** (Commerce: the field's
+  default `development` does not count — only a stated value); **any other value refuses the start** (Commerce
+  lifespan and `building_references`, Weespas start-up, twin API `config.load` / `link-references`). Whether a separate
+  `PE_DATA_MODE` is introduced is OD-59 — open.
+- **Real mode refuses synthetic data at start-up**: a database carrying the development-data marker
+  (`pe-demo-seed:…`) — and, for Commerce, any `synthetic_provenance` row — refuses the start.
+- **Origin is carried, never lost.** A record is `real`, `synthetic` or `unknown` (never read as real). Commerce
+  derives it from `synthetic_provenance` (a shop together with its business; a shop whose origin differs from its
+  business's is `mismatch`); the twin from `origin_class` (`simulated` → synthetic). It travels: Commerce discovery
+  `provenance.origin` → Weespas (allow-list, `provenance.origin`, `building_identity.origin`, `identity.origin`, the
+  trade verdicts' `origin`) → the clients (`weespas-frontend/src/api/discovery.ts`,
+  `InSAR-Final-main/frontend/src/lib/workspace/commerceDiscovery.ts`); and through the reference workflow: every
+  Commerce reference states `origin`, the twin echoes it and names `identity_origin`, Commerce apply checks both.
+- **Mismatched origins are refused** — a synthetic shop is never linked to or shown in a real building, a real shop
+  never in a development one, a shop of unknown or mismatched origin in none: twin `link-references`
+  (`invalid`, `refusal: origin_mismatch`, counted in `origin_refused`), Commerce apply (stored as no building,
+  `refused_origin` with reasons), twin eligibility (`record_origin` → `origin-mismatch`), Weespas
+  (`origin-mismatch`, `withheld_origin_mismatch`), the trade client (`buildingVerdictFor`). In real mode a synthetic
+  record and a simulated identity are refused per operation as well (`synthetic_refused`; Commerce export / apply /
+  by-building / discovery).
+
 ## 6. What never happens on either tap
 
 - Fabricating footprints, roads, boundaries or addresses.

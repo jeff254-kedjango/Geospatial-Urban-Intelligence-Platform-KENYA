@@ -20,7 +20,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { CommerceSession } from '../api/commerce';
 import {
-  PRODUCT_COMPARE_MAX, discoveryApi, provenanceLabel, ratingText, verifyBuildingIdentities, type BuildingVerdict, type ComparedShop,
+  DEVELOPMENT_LABEL, ORIGIN_MISMATCH, PRODUCT_COMPARE_MAX, buildingClaim, buildingVerdictFor, discoveryApi, provenanceLabel, ratingText, verifyBuildingIdentities, type BuildingVerdict, type ComparedShop,
   type DiscoveryCard, type DiscoveryProduct, type Neighbourhoods, type Provenance, type ShopDetail, type ShopFilters,
 } from '../api/discovery';
 import { getCatalogueCategories, type ProductCategory } from '../api/shopOperations';
@@ -38,16 +38,17 @@ const cannotVerify: VerifyBuildings = async (ids) => new Map(ids.map((w) => [w, 
 
 /** Where the shop is — a building only for an identity Weespas confirmed at the Twin registry. */
 export function where(c: DiscoveryCard, verdicts: Verdicts): string {
-  if (c.building) {
-    const v = verdicts.get(c.building.wsp_id);
-    if (v?.state === 'eligible') {
-      return [v.development ? 'In a building of the 3D city (development identity)' : 'In a building of the 3D city',
-        c.building.floor ? `floor ${c.building.floor}` : null, c.building.unit ? `unit ${c.building.unit}` : null].filter(Boolean).join(' · ');
-    }
-    if (!v) return 'Checking the building link…';
-    return v.state === 'unverified' ? 'Building link could not be checked — withheld' : 'Building link withheld (not confirmed by the 3D city)';
+  const claim = buildingClaim(c, verdicts);
+  if (c.building && (claim === 'verified' || claim === 'development')) {
+    return [claim === 'development' ? `${DEVELOPMENT_LABEL} — development building link (not a verified building)` : 'Verified building link — in a building of the 3D city',
+      c.building.floor ? `floor ${c.building.floor}` : null, c.building.unit ? `unit ${c.building.unit}` : null].filter(Boolean).join(' · ');
   }
-  return c.location.status === 'mapped' ? 'Not linked to a building' : 'No published location';
+  if (claim === 'checking') return 'Checking the building link…';
+  if (claim === 'unverified') return 'Building link could not be checked — withheld';
+  if (claim === 'ineligible') return buildingVerdictFor(c, verdicts)?.reason === ORIGIN_MISMATCH
+    ? 'Building link withheld (its data origin differs from the building identity)'
+    : 'Building link withheld (not confirmed by the 3D city)';
+  return c.location.status === 'mapped' ? 'Not linked to a building — the shop\'s own published point (a placement only)' : 'No published location';
 }
 
 export const ProvenanceBadge: React.FC<{ provenance: Provenance | null | undefined }> = ({ provenance }) => {
@@ -66,12 +67,16 @@ export const ShopResult: React.FC<{
   card: DiscoveryCard; chosen: boolean; full: boolean; onToggle: (id: string) => void; verdicts?: Verdicts;
   onProfile?: (id: string) => void; onBuilding?: (wspId: string) => void;
 }> = ({ card, chosen, full, onToggle, verdicts = new Map(), onProfile, onBuilding }) => {
-  const confirmed = card.building ? verdicts.get(card.building.wsp_id)?.state === 'eligible' : false;
+  const claim = buildingClaim(card, verdicts);
+  const confirmed = claim === 'verified' || claim === 'development';
   return (
     <li className="ops__item" data-testid="discover-shop" data-shop={card.shop_id} data-business={card.business_id}
-        data-building={card.building ? (confirmed ? 'confirmed' : verdicts.get(card.building.wsp_id)?.state ?? 'checking') : 'none'}>
+        data-building={claim} data-point={card.location.status}>
       <h3>{card.name}</h3>
       <ProvenanceBadge provenance={card.provenance} />
+      {claim === 'development' && !provenanceLabel(card.provenance)?.startsWith(DEVELOPMENT_LABEL) && (
+        <span data-testid="discover-link-development"><ProvenanceBadge provenance={{ development_data: true }} /></span>
+      )}
       {card.trading_name && card.trading_name !== card.name && <p className="team__sub">by {card.trading_name}</p>}
       <p className="team__note" data-testid="discover-where">{[card.shop_category, card.neighbourhood ? `${card.neighbourhood.name} (neighbourhood area)` : null, where(card, verdicts)].filter(Boolean).join(' · ')}</p>
       {card.description && <p className="team__note">{card.description}</p>}
@@ -168,6 +173,21 @@ export const ProductCompareTable: React.FC<{ products: DiscoveryProduct[] }> = (
     </div>
   );
 };
+
+/** M14 (H14.4): what this page shows, where it comes from, and its limits — always on the page, never a pop-up. */
+export const DiscoveryLimits: React.FC = () => (
+  <details className="team__note" data-testid="discover-limits">
+    <summary>What you are seeing, and its limits</summary>
+    <ul>
+      <li data-testid="discover-limits-scope">Only shops and products of businesses on PE. Other places (businesses and services not on PE) are not shown: no licensed third-party places dataset has been acquired.</li>
+      <li data-testid="discover-limits-point">A shop&apos;s location is the point its owner published. It is a placement on the map, not a statement about any building.</li>
+      <li data-testid="discover-limits-building">“Verified building link” is shown only when the 3D city&apos;s identity registry confirms a genuine, active, admitted building for this session. A development building identity is labelled “{DEVELOPMENT_LABEL}” and is never shown as verified. A link that is withheld or could not be checked is said so.</li>
+      <li data-testid="discover-limits-development">Generated test records are labelled “{DEVELOPMENT_LABEL}”; records whose origin could not be read are labelled “Provenance unavailable”. Neither is presented as genuine.</li>
+      <li data-testid="discover-limits-areas">Neighbourhood areas are approximate Commerce areas, not official wards. Ratings count verified purchases only.</li>
+      <li data-testid="discover-limits-privacy">Only what each shop publishes is shown: never stock quantities, suppliers, sales or finance figures, staff, owners, contact details or customers.</li>
+    </ul>
+  </details>
+);
 
 type Api = typeof discoveryApi;
 
@@ -330,7 +350,8 @@ export const Discover: React.FC<{
     if (verdicts.get(wspId)?.state !== 'eligible') return;          // never for an identity that is not confirmed
     setBuilding({ wspId, shops: null, error: null });
     api.buildings(session, [wspId])
-      .then((r) => setBuilding((cur) => (cur?.wspId === wspId ? { wspId, shops: r.buildings.find((b) => b.wsp_id === wspId)?.shops ?? [], error: null } : cur)))
+      // only the shops whose record origin is the identity's own are listed in it (AC-13H-17)
+      .then((r) => setBuilding((cur) => (cur?.wspId === wspId ? { wspId, shops: (r.buildings.find((b) => b.wsp_id === wspId)?.shops ?? []).filter((s) => buildingVerdictFor(s, verdictsRef.current)?.state === 'eligible'), error: null } : cur)))
       .catch((e: unknown) => setBuilding((cur) => (cur?.wspId === wspId ? { wspId, shops: null, error: e instanceof Error ? e.message : 'unavailable' } : cur)));
   };
   const list = mode === 'shops' ? shops : products;
@@ -384,6 +405,7 @@ export const Discover: React.FC<{
         <p className="team__note" data-testid="discover-street-note">
           To find the shops along a street, open the 3D city map (Risk Map) and use “Shops along a street”: a street is traced on the map there.
         </p>
+        <DiscoveryLimits />
       </section>
 
       {profile && <ShopProfile session={session} shopId={profile} api={api} verdicts={verdicts} onClose={() => setProfile(null)} />}

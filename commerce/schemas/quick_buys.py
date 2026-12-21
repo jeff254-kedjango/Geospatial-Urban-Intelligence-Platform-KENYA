@@ -38,6 +38,9 @@ class QuickBuyItem(BaseModel):
     # "fixed" ⇒ the client's cart button opens+locks an order in one tap; "bargain" ⇒ the button
     # instead opens the storefront to negotiate (a bargain order needs an opening offer).
     pricing_mode: str
+    # True when the item is sold in variants (size, colour…): a one-tap "Buy" cannot choose one, so the client
+    # opens the shop instead of adding to the basket (2026-12-20). Additive; False on older servers.
+    has_variants: bool = False
     # Provenance of this item — one of BUCKET_* above. Display/telemetry only.
     bucket: str
 

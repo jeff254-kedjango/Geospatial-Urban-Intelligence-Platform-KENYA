@@ -366,7 +366,8 @@ def test_only_buildings_the_registry_confirms_carry_cards_the_rest_are_withheld_
     assert body["environment"] == "development" and body["identity_check"] == "pe-twin-discovery-eligibility/1"
     assert [b["wsp_id"] for b in body["buildings"]] == [B1]
     b1 = body["buildings"][0]
-    assert b1["identity"] == {"state": "eligible", "development_data": True, "origin_class": "simulated"}
+    assert b1["identity"] == {"state": "eligible", "development_data": True, "origin_class": "simulated",
+                              "origin": "synthetic"}
     # every eligible shop its own card — never merged by building or by business
     assert [c["shop_id"] for c in b1["shops"]] == [f"e{i}" for i in range(8)]
     assert len({c["business_id"] for c in b1["shops"]}) == 3
@@ -408,7 +409,7 @@ def test_every_list_card_keeps_its_building_only_when_the_registry_confirms_it(d
     c = door["client"]
     got = {s["shop_id"]: s for s in c.get("/api/v1/insar/discovery/shops").json()["shops"]}
     assert got["ok"]["building"] == {"wsp_id": B1}
-    assert got["ok"]["building_identity"] == {"state": "eligible", "development_data": True}
+    assert got["ok"]["building_identity"] == {"state": "eligible", "development_data": True, "origin": "synthetic"}
     assert got["ret"]["building"] is None and got["ret"]["building_identity"] == {"state": "ineligible", "reason": "inactive"}
     assert got["gone"]["building"] is None and got["gone"]["building_identity"] == {"state": "ineligible", "reason": "unresolved"}
     assert got["free"]["building"] is None and "building_identity" not in got["free"]          # simply not linked
@@ -421,7 +422,7 @@ def test_every_list_card_keeps_its_building_only_when_the_registry_confirms_it(d
     street = c.get("/api/v1/insar/discovery/street", params={"line": "36.8,-1.29;36.81,-1.29"}).json()["shops"]
     assert [(s["shop_id"], s["building"] is not None) for s in street] == [("ok", True), ("ret", False)]
     product = c.get("/api/v1/insar/discovery/products").json()["products"][0]
-    assert product["shop"]["building_identity"] == {"state": "eligible", "development_data": True}
+    assert product["shop"]["building_identity"] == {"state": "eligible", "development_data": True, "origin": "synthetic"}
     one = c.get("/api/v1/insar/discovery/shops/ret").json()["shop"]
     assert one["building"] is None and one["building_identity"]["state"] == "ineligible"
     compared = c.get("/api/v1/insar/discovery/compare/ok", params=[("with", "ret")]).json()["shops"]
@@ -479,12 +480,16 @@ def test_production_tap_refuses_development_identities_and_development_shops(doo
         (B2, [_card("g2", B2, False)]),
         (B3, [_card("d3", B3, True)]))
     door["twin"].assets = {B1: asset(B1), B2: dev_asset(B2), B3: asset(B3)}
-    # development tap first: everything the (here: mixed) registry confirms passes, labelled
+    # development tap first: what the (here: mixed) registry confirms passes, labelled — but (M13 AC-13H-17, a
+    # deliberate change of this test) only the shops whose record origin is the identity's own: a development shop is
+    # never placed in a real building, a genuine shop never in a development one, a shop of unknown origin in none
     dev = _get_buildings(door, B1, B2, B3)
     assert [(b["wsp_id"], b["identity"]["development_data"], [c["shop_id"] for c in b["shops"]]) for b in dev["buildings"]] == [
-        (B1, False, ["g1", "d1", "n1", "a1"]), (B2, True, ["g2"]), (B3, False, ["d3"])]
-    assert [c["provenance"]["development_data"] for c in dev["buildings"][0]["shops"]] == [False, True, None, None]
-    assert dev["withheld_development"] == 0
+        (B1, False, ["g1"])]
+    assert [c["provenance"]["development_data"] for c in dev["buildings"][0]["shops"]] == [False]
+    assert dev["withheld"] == [{"wsp_id": B2, "state": "ineligible", "reason": "origin-mismatch", "shops": 1},
+                               {"wsp_id": B3, "state": "ineligible", "reason": "origin-mismatch", "shops": 1}]
+    assert dev["withheld_development"] == 0 and dev["withheld_origin_mismatch"] == 5     # d1, n1, a1 · g2 · d3
     # production tap: genuine shops of genuine identities only
     monkeypatch.setattr(settings, "app_env", "production")
     door["twin"].requests.clear()
@@ -492,7 +497,7 @@ def test_production_tap_refuses_development_identities_and_development_shops(doo
     assert body["environment"] == "production"
     assert [(b["wsp_id"], [c["shop_id"] for c in b["shops"]]) for b in body["buildings"]] == [(B1, ["g1"])]
     assert body["buildings"][0]["identity"] == {"state": "eligible", "development_data": False,
-                                                "origin_class": "external_reference"}
+                                                "origin_class": "external_reference", "origin": "real"}
     assert body["withheld"] == [{"wsp_id": B2, "state": "ineligible", "reason": "development-identity-refused", "shops": 1}]
     assert body["withheld_development"] == 4               # d1, the unknown n1, the unlabelled a1, and d3
     # B3 kept no shop after the tap: the twin was not even asked about it
@@ -596,10 +601,14 @@ def test_trade_identities_answers_the_same_verdicts_for_an_ordinary_session(trad
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["format"] == "pe-twin-identity-verdicts/1" and body["environment"] == "development"
+    # M14 (H14.3, 2026-12-20): + the claim each verdict allows — a development identity is never a verified link
     assert body["identities"] == [
-        {"wsp_id": B1, "state": "eligible", "reason": "confirmed", "development_data": True},
-        {"wsp_id": B2, "state": "ineligible", "reason": "not-admitted", "development_data": None},
-        {"wsp_id": B3, "state": "ineligible", "reason": "unresolved", "development_data": None}]
+        {"wsp_id": B1, "state": "eligible", "reason": "confirmed", "development_data": True,
+         "building_claim": "development_building_link", "origin": "synthetic"},
+        {"wsp_id": B2, "state": "ineligible", "reason": "not-admitted", "development_data": None,
+         "building_claim": "withheld", "origin": None},
+        {"wsp_id": B3, "state": "ineligible", "reason": "unresolved", "development_data": None,
+         "building_claim": "withheld", "origin": None}]
     # the twin was asked with a token of THIS user (role user), never the caller's own bearer
     sent = {r_["auth"] for r_ in trade["twin"].requests}
     assert trade["h"]["Authorization"] not in sent
@@ -609,7 +618,7 @@ def test_trade_identities_answers_the_same_verdicts_for_an_ordinary_session(trad
     body = trade["client"].get("/api/v1/trade/discovery/identities", params={"wsp_id": B1}, headers=trade["h"]).json()
     assert body["environment"] == "production"
     assert body["identities"] == [{"wsp_id": B1, "state": "ineligible", "reason": "development-identity-refused",
-                                   "development_data": True}]
+                                   "development_data": True, "building_claim": "withheld", "origin": None}]
     monkeypatch.setattr(settings, "app_env", "test")
     # outage: unverified, never eligible
     trade["twin"].status = 503

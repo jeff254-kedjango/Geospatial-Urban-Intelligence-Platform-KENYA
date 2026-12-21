@@ -22,13 +22,21 @@ An identity is eligible only when EVERY condition holds positively (anything mis
                     admission, or geometry resting on simulation). They are eligible ONLY here and always carry
                     ``development_data: true`` so every marker / popup / card can be labelled "Development data".
 
-``reasons`` lists every failed condition (machine codes, no personal data, no evidence detail).
+  7. (M13 H13.15, AC-13H-17) when the caller states the ORIGIN of the record it wants to place in the building
+     (``record_origin``: ``real`` | ``synthetic`` — a Commerce shop's origin), it must be the identity's own origin
+     (``origin``: simulated → ``synthetic``, a real-data origin → ``real``, anything else ``unknown``): a synthetic shop
+     is never eligible under a real identity, a real shop never under a development one (``origin-mismatch``).
+
+``reasons`` lists every failed condition (machine codes, no personal data, no evidence detail). ``origin`` (additive)
+is the identity's data origin in the shared vocabulary (ops/data_origin.py), so no client has to map origin classes.
 """
 from __future__ import annotations
 
 import datetime as dt
 import re
 from typing import Any, Optional, Sequence
+
+from PE.twin import data_origin as DO
 
 CONTRACT = "pe-twin-discovery-eligibility/1"
 KIND = "building"
@@ -51,8 +59,10 @@ def _aware(value: Any) -> Optional[dt.datetime]:
     return None
 
 
-def evaluate(asset: dict, successors: Sequence[dict], *, production: bool, now: Optional[dt.datetime] = None) -> dict:
-    """The ``discovery_eligibility`` block of one asset record (``queries.asset`` shape) and its lineage successors."""
+def evaluate(asset: dict, successors: Sequence[dict], *, production: bool, now: Optional[dt.datetime] = None,
+             record_origin: Optional[str] = None) -> dict:
+    """The ``discovery_eligibility`` block of one asset record (``queries.asset`` shape) and its lineage successors.
+    ``record_origin``: the stated origin of the record to be placed in the building (condition 7), or None."""
     now = now or dt.datetime.now(dt.timezone.utc)
     reasons: list[str] = []
     wsp_id = asset.get("wsp_id")
@@ -105,12 +115,17 @@ def evaluate(asset: dict, successors: Sequence[dict], *, production: bool, now: 
         reasons.append("evidence-not-real-data")
     if production and rests_on_simulation:
         reasons.append("rests-on-simulation")
+    # the identity's data origin: synthetic whenever it is development data by ANY of the signals above
+    identity_origin = DO.SYNTHETIC if development else DO.identity_origin(origin)
+    if record_origin is not None and record_origin != identity_origin:
+        reasons.append("origin-mismatch")
     return {
         "contract": CONTRACT,
         "environment": "production" if production else "development",
         "eligible": not reasons,
         "development_data": development,
         "origin_class": origin if isinstance(origin, str) else None,
+        "origin": identity_origin,
         "origin_allowlist": list(allowed),
         "evidence_class": evidence if isinstance(evidence, str) else None,
         "permanent": permanent,
@@ -118,4 +133,5 @@ def evaluate(asset: dict, successors: Sequence[dict], *, production: bool, now: 
         "current_identities": len(current),
         "admission_present": admitted,
         "reasons": reasons,
+        **({"record_origin": record_origin} if record_origin is not None else {}),
     }

@@ -154,3 +154,74 @@ describe('PropertyCard — the label never opens the listing', () => {
     expect(onSelect).toHaveBeenCalledWith(property);
   });
 });
+
+// PRIV-PROP-02 acceptance requirements of the card, client half (docs/privacy/privacy-traceability.md). The server
+// half (who may open what, the access log, 404 sameness) is weespas/tests/postgres/test_floor_plan_card_privacy.py;
+// the browser journey is e2e/floor-plan-privacy.e2e.cjs.
+describe('FloorPlanChip — acceptance (PRIV-PROP-02)', () => {
+  it('the listing owner’s list names a DELETED plan (flagged): the card never picks it, it takes the live one', async () => {
+    list.mockResolvedValue([
+      doc({ id: 'gone', title: 'Old plan', deleted: true, access: undefined }),
+      doc({ id: 'live', title: 'Ground floor' }),
+    ]);
+    renderChip();
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Floor plan' }));
+    expect(await screen.findByRole('img', { name: 'Floor plan — Ground floor' })).toBeInTheDocument();
+    expect(file).toHaveBeenCalledTimes(1);
+    expect(file).toHaveBeenCalledWith('p1', expect.objectContaining({ id: 'live' }), 'tok');
+  });
+
+  it('only deleted plans: “no floor plan”, and no file is asked for', async () => {
+    list.mockResolvedValue([doc({ id: 'gone', deleted: true })]);
+    renderChip();
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Floor plan' }));
+    expect(await screen.findByTestId('floor-plan-none')).toBeInTheDocument();
+    expect(file).not.toHaveBeenCalled();
+  });
+
+  it('a withheld plan reads exactly like no plan: whatever the server withheld, the card says the same words', async () => {
+    list.mockResolvedValue([]);
+    const first = renderChip();
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Floor plan' }));
+    await screen.findByTestId('floor-plan-none');
+    const html = screen.getByTestId('floor-plan-pop').innerHTML;
+    first.unmount();
+    list.mockResolvedValue([doc({ kind: 'other' })]);
+    renderChip();
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Floor plan' }));
+    await screen.findByTestId('floor-plan-none');
+    expect(screen.getByTestId('floor-plan-pop').innerHTML).toBe(html);
+  });
+
+  it('a PDF opens in a NEW browsing context (target _blank, no opener)', async () => {
+    list.mockResolvedValue([doc({ mime_type: 'application/pdf', title: 'Plans' })]);
+    file.mockResolvedValue(new Blob(['%PDF'], { type: 'application/pdf' }));
+    renderChip();
+    fireEvent.pointerEnter(screen.getByRole('button', { name: 'Floor plan' }));
+    const open = await screen.findByRole('link', { name: 'Open' });
+    expect(open).toHaveAttribute('target', '_blank');
+    expect(open).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(open).toHaveAttribute('href', 'blob:http://localhost/plan-1');
+    // the press opens a tab, severs its opener, and points it at an object URL of its own; this page stays
+    const tab = { opener: window as unknown, location: { href: '' } };
+    const winOpen = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    (URL.createObjectURL as ReturnType<typeof vi.fn>).mockReturnValueOnce('blob:http://localhost/tab-1');
+    const notPrevented = fireEvent.click(open);
+    expect(notPrevented).toBe(false);                       // the page itself does not navigate
+    expect(winOpen).toHaveBeenCalledWith('', '_blank');
+    expect(tab.opener).toBeNull();
+    expect(tab.location.href).toBe('blob:http://localhost/tab-1');
+    winOpen.mockRestore();
+  });
+
+  it('on touch, Escape closes the sheet and gives the focus back to the label', async () => {
+    hover = false;
+    renderChip();
+    const chip = screen.getByRole('button', { name: 'Floor plan' });
+    fireEvent.click(chip);
+    await screen.findByRole('dialog', { name: 'Floor plan of Flat in Kilimani' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(chip).toHaveFocus();
+  });
+});

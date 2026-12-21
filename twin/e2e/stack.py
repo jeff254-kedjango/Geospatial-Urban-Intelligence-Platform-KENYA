@@ -199,6 +199,26 @@ def m12_fixture(work: Path, db, state: dict) -> dict:
             "note": "SYNTHETIC IFC fixture on a development (test) identity — not a real building, not an owner's file"}
 
 
+M13_REVIEWER = "weespas-staff-e2e-0401"
+
+
+def m13_fixture(db, state: dict) -> dict:
+    """M13: ONE synthetic credential reviewer designated in this throwaway database (capability credential_review, written
+    with the migration credential and labelled TEST FIXTURE, as the Owner would designate a real reviewer — no real
+    database holds one). The building is the admitted development identity of the M12 journey (FAR)."""
+    from sqlalchemy import text
+    eng = db.migration_engine()
+    try:
+        with eng.begin() as c:
+            c.execute(text("INSERT INTO twin_operator_designation (subject, capability, action, designated_by, approval_reference) "
+                           "VALUES (:s, 'credential_review', 'designate', 'TEST FIXTURE: stands in for the Project Owner "
+                           "(synthetic account, twin e2e stack)', 'TEST-ONLY')"), {"s": M13_REVIEWER})
+    finally:
+        eng.dispose()
+    return {"wsp_id": state["m12"]["wsp_id"], "lon": state["m12"]["lon"], "lat": state["m12"]["lat"], "reviewer": M13_REVIEWER,
+            "note": "synthetic reviewer designation and development identity — no real professional, credential or building"}
+
+
 def content_3d(work: Path, db, state: dict, run_dir: Path) -> dict:
     """M6: LoD1 tiles of the synthetic run, with the identities of THIS disposable registry (identity scope 'test'),
     and a synthetic level terrain. Built with the real builder and checked with the real validator."""
@@ -329,6 +349,9 @@ def main(argv=None) -> int:
         bim_root = work / "bim-products"
         bim_root.mkdir()
         state["m12"] = m12_fixture(work, db, state)
+        evidence_root = work / "evidence-objects"
+        evidence_root.mkdir()
+        state["m13"] = m13_fixture(db, state)
         spawn("twin-api", [py, "-m", "PE.twin.api", "--port", api_port],
               {**base, "TWIN_DATABASE_URL": db.url(db.model.readonly[0]), "TWIN_REVIEW_DATABASE_URL": db.url(db.model.submitter_roles[0]),
                "TWIN_JWT_PUBLIC_KEY_PATH": str(pub), "TWIN_JWT_SCOPE": SCOPE, "TWIN_WEESPAS_URL": authority,
@@ -340,7 +363,9 @@ def main(argv=None) -> int:
                # (/v1/3d says so); the refusal itself is tested in twin/tests/test_tiles3d_withdrawal.py
                "TWIN_TILES3D_SERVE_STALE": "true",
                # M12: where accepted owner BIM products are written (one directory per product; this run only)
-               "TWIN_BIM_ROOT": str(bim_root)})
+               "TWIN_BIM_ROOT": str(bim_root),
+               # M13: the evidence object store (credential documents, inspection files; this run only)
+               "TWIN_EVIDENCE_ROOT": str(evidence_root)})
         spawn("adjudication-worker", [py, "-m", "PE.twin.identity", "adjudications", "--watch", "--poll-s", "0.1"],
               {**base, "TWIN_DATABASE_URL": db.url(db.model.readwrite[0])})
         # The workspace asks the InSAR read app for its study areas on every page; this stack has none (see the stub).

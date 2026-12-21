@@ -29,6 +29,7 @@ from PE.weespas.models.user import User, UserRole
 from PE.weespas.models.insar_link import BuildingLink, BuildingLinkCandidate
 from PE.weespas.services import commerce_read_client, contact_service, entitlement_service, insar_resolver
 from PE.weespas.services import building_reference_service, event_bus, structural_flag_service
+from PE.weespas.services import twin_identity_client as tic
 from PE.weespas.services.auth_service import (
     TelemetryPrincipal,
     create_insar_telemetry_token,
@@ -305,6 +306,11 @@ class ShopOnMap(BaseModel):
     # PER-BUILDING ground-confirmed provenance (a recorded structural assessment exists). This is
     # provenance, NOT a safety claim — same honest meaning as the listing-card shield.
     confirmed: bool = False
+    # M14 (H14.2 / H14.3, 2026-12-20): synthetic provenance as Commerce said it (true / false / null = unknown; the
+    # production tap passes only false), and WHAT the pin claims: it rides on the footprint the LISTING owner's property
+    # stitch names — a placement of the shop on that footprint, never a verified building link.
+    development_data: Optional[bool] = None
+    placement: str = "property_stitch_footprint"
     # No `wsp_id` here, by design (M5.2 Workstream 2): a pin already names the stitched LISTING
     # (property_uuid). A kept pin's shop identity equals the listing's, so returning it would
     # publish which permanent building a listing is in — private to the listing's owner.
@@ -399,12 +405,16 @@ def shops_near(
 
     pins: list[ShopOnMap] = []
     identity_conflicts = 0
+    production = tic.production()
     for listing_id, building_id in links:
         for s in shops_by_uuid.get(listing_id, ()):  # 0..n shops on this footprint
             shop_id = s.get("shop_id")
             name = s.get("name")
             if not isinstance(shop_id, str) or not isinstance(name, str):
                 continue  # skip a malformed row rather than emit a broken pin
+            dev = s.get("development_data") if isinstance(s.get("development_data"), bool) else None
+            if production and dev is not False:
+                continue  # M14 (H14.2): the production tap — only a shop Commerce positively says is not development
             # Absent (a commerce that predates it), null or malformed ⇒ unknown.
             shop_wsp = s.get("wsp_id")
             if not building_reference_service.is_canonical_wsp_id(shop_wsp):
@@ -422,6 +432,7 @@ def shops_near(
                 name=name,
                 category=s.get("category"),
                 confirmed=building_id in confirmed,
+                development_data=dev,
             ))
     return ShopsOnMapResponse(aoi_code=aoi, shops=pins, partial=False,
                               identity_conflicts=identity_conflicts)
@@ -452,6 +463,17 @@ class ShopInBuilding(BaseModel):
     shop_number: Optional[str] = None
     entrance: Optional[str] = None
     wayfinding: Optional[str] = None
+    # M14 (H14.2): synthetic provenance as Commerce said it (present only when Commerce gave a boolean)
+    development_data: Optional[bool] = None
+
+
+class BuildingIdentityClaim(BaseModel):
+    """M14 (H14.3): the Twin registry's verdict on the building (pe-twin-discovery-eligibility/1, through
+    services/twin_identity_client.py) and the claim it allows — verified only for a GENUINE eligible identity."""
+    state: str                     # eligible | ineligible | unverified
+    development_data: Optional[bool] = None
+    building_claim: str            # verified_building_link | development_building_link | withheld | unverified
+    reason: Optional[str] = None
 
 
 class BuildingReference(BaseModel):
@@ -461,11 +483,14 @@ class BuildingReference(BaseModel):
 
 class ShopsByBuildingResponse(BaseModel):
     reference: BuildingReference
-    # resolved | unresolved | ambiguous | conflict | invalid | unchecked. Only "resolved" (a
-    # linked, canonical wsp_id) carries shops.
+    # resolved | unresolved | ambiguous | conflict | invalid | unchecked | withheld. Only "resolved" (a
+    # linked, canonical wsp_id) carries shops. M14: "withheld" — the building resolved but the Twin registry did not
+    # confirm its identity NOW (ineligible / unverified): no shop is placed in it.
     resolution: str
     wsp_id: Optional[str] = None
     shops: list[ShopInBuilding] = Field(default_factory=list)
+    # M14 (H14.3): the registry's verdict for a resolved building (set only once it was asked)
+    identity: Optional[BuildingIdentityClaim] = None
     # True when a commerce read could not be completed and the answer is therefore INCOMPLETE
     # (same degrade convention as ShopsOnMapResponse.partial).
     partial: bool = False
@@ -544,9 +569,10 @@ def shops_by_building(
 
     reference = BuildingReference(kind=kind, id=ref_id)
 
-    def answer(resolution: str, building: Optional[str] = None, shops=(), partial: bool = False):
+    def answer(resolution: str, building: Optional[str] = None, shops=(), partial: bool = False, identity=None):
+        extra = {"identity": identity} if identity is not None else {}
         return ShopsByBuildingResponse(reference=reference, resolution=resolution, wsp_id=building,
-                                       shops=list(shops), partial=partial)
+                                       shops=list(shops), partial=partial, **extra)
 
     building: Optional[str] = None
     if kind == "wsp_id":
@@ -589,15 +615,43 @@ def shops_by_building(
         # Only shops commerce attributes to THIS building; a malformed row is skipped.
         if s.get("wsp_id") != building or not isinstance(sid_, str) or not isinstance(name, str):
             continue
+        if not _tap_keeps(s):
+            continue
         category = s.get("category")
         # M7: commerce's own identifiers and published location details, passed through as given.
         extra = {k: s[k] for k in ("business_id", "floor", "unit", "shop_number", "entrance", "wayfinding")
                  if isinstance(s.get(k), str)}
+        if isinstance(s.get("development_data"), bool):
+            extra["development_data"] = s["development_data"]
         shops.setdefault(sid_, ShopInBuilding(
             shop_id=sid_, name=name, wsp_id=building,
             category=category if isinstance(category, str) else None, **extra))
+    if not shops:
+        return answer("resolved", building)
+    # M14 (H14.2 / H14.3): a building carries shops only once the Twin registry confirmed its identity NOW (fail
+    # closed); a development identity is a development link, never presented as verified.
+    v = tic.verify_identities([building], _sub, sid=principal.sid, epoch=principal.epoch, cached=True,
+                              deadline_s=tic.LIST_DEADLINE_S).get(building) or tic.verdict(building, tic.UNVERIFIED, "error")
+    claim = _identity_claim(v)
+    if claim.state != tic.ELIGIBLE:
+        return answer("withheld", building, identity=claim)
     # Ordered by shop id: the same building gives the same list however it was named.
-    return answer("resolved", building, [shops[k] for k in sorted(shops)])
+    return answer("resolved", building, [shops[k] for k in sorted(shops)], identity=claim)
+
+
+def _tap_keeps(row: dict) -> bool:
+    """M14 (H14.2): the production tap of these older reads — only a shop Commerce positively says is not development
+    data. Development / test: every shop (its flag passed on)."""
+    return not tic.production() or row.get("development_data") is False
+
+
+def _identity_claim(v: dict) -> BuildingIdentityClaim:
+    from PE.weespas.routers.insar_discovery import building_claim      # one rule for every door
+    ok_ = v.get("state") == tic.ELIGIBLE and isinstance(v.get("development_data"), bool)
+    state = tic.ELIGIBLE if ok_ else (tic.UNVERIFIED if v.get("state") == tic.UNVERIFIED else tic.INELIGIBLE)
+    return BuildingIdentityClaim(state=state, development_data=v.get("development_data") if ok_ else None,
+                                 building_claim=building_claim(v),
+                                 reason=None if ok_ else str(v.get("reason") or "error")[:60])
 
 
 # ----------------------------------------------- shops of SEVERAL buildings at once (the city map's markers)
@@ -616,6 +670,9 @@ class ShopsByBuildingsResponse(BaseModel):
     # True when the commerce read could not be completed: the answer is then EMPTY and incomplete
     # (same degrade convention as ShopsByBuildingResponse.partial) — not a statement of "no shops".
     partial: bool = False
+    # M14 (H14.2 / H14.3): the Twin registry's verdict for every building that had shops — the passed ones (in
+    # ``buildings``) and the WITHHELD ones (absent from ``buildings``: their identity is not confirmed now).
+    identities: Optional[dict[str, BuildingIdentityClaim]] = None
 
 
 @router.get("/shops/by-buildings", response_model=ShopsByBuildingsResponse, response_model_exclude_unset=True)
@@ -658,11 +715,23 @@ def shops_by_buildings(
         category = s.get("category")
         extra = {k: s[k] for k in ("business_id", "floor", "unit", "shop_number", "entrance", "wayfinding")
                  if isinstance(s.get(k), str)}
+        if not _tap_keeps(s):
+            continue
+        if isinstance(s.get("development_data"), bool):
+            extra["development_data"] = s["development_data"]
         found.setdefault(building, {}).setdefault(sid_, ShopInBuilding(
             shop_id=sid_, name=name, wsp_id=building,
             category=category if isinstance(category, str) else None, **extra))
+    if not found:
+        return ShopsByBuildingsResponse(buildings={}, partial=False)
+    # M14: only buildings whose identity the Twin registry confirms NOW carry shops (fail closed)
+    verdicts = tic.verify_identities(list(found), _sub, sid=principal.sid, epoch=principal.epoch, cached=True,
+                                     deadline_s=tic.LIST_DEADLINE_S)
+    claims = {b: _identity_claim(verdicts.get(b) or tic.verdict(b, tic.UNVERIFIED, "error")) for b in found}
     return ShopsByBuildingsResponse(
-        buildings={b: [shops[k] for k in sorted(shops)] for b, shops in found.items()}, partial=False)
+        buildings={b: [shops[k] for k in sorted(shops)] for b, shops in found.items()
+                   if claims[b].state == tic.ELIGIBLE},
+        partial=False, identities=claims)
 
 
 # --------------------------------------------------------------------------- confirm flow

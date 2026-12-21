@@ -23,7 +23,11 @@ import ThemeSwitch from '../ui/ThemeSwitch';
 import './Navbar.css';
 
 const Navbar: React.FC = () => {
-  const { isAuthenticated, user, token } = useAuth();
+  const { isAuthenticated, user, token, isRestoring } = useAuth();
+  // A returning visitor's stored sign-in is being confirmed: the bar keeps the SIGNED-IN shape (invisible, inert
+  // placeholders of the same size), so nothing moves when the answer arrives (round 5, 2026-12-20). A visitor
+  // without a stored sign-in is never "restoring" and gets the signed-out bar at once.
+  const restoring = isRestoring && !isAuthenticated;
   const { favoriteCount } = useFavorites();
   // Pending-application badge for admins. The hook is internally gated
   // to admin users only — for everyone else this is a no-op subscription
@@ -160,6 +164,7 @@ const Navbar: React.FC = () => {
                 <span className="navbar__icon-label" aria-hidden="true">Homes</span>
               </Link>
 
+              {restoring && <span className="navbar__icon-btn navbar__desktop-only navbar__reserve" aria-hidden="true" data-testid="navbar-reserve" />}
               {isAuthenticated && (
                 <Link
                   to="/favorites"
@@ -178,6 +183,7 @@ const Navbar: React.FC = () => {
 
               {/* One bell for both layouts (it stays in the mobile top bar). */}
               {isAuthenticated && <NotificationBell />}
+              {restoring && <span className="notif navbar__reserve" aria-hidden="true"><span className="navbar__icon-btn" /></span>}
 
               {/* Services — the desktop mega menu (below) drops from here. */}
               <div
@@ -209,7 +215,17 @@ const Navbar: React.FC = () => {
 
             <span className="navbar__divider navbar__desktop-only" aria-hidden="true" />
 
-            {isAuthenticated ? (
+            {restoring ? (
+              <>
+                <span className="navbar__cta navbar__desktop-only navbar__reserve" aria-hidden="true">
+                  <span className="navbar__cta-icon"><Icon name="store" size={16} /></span>
+                  Trade
+                </span>
+                <span className="navbar__desktop-only navbar__reserve" aria-hidden="true">
+                  <span className="profile-menu"><span className="profile-menu__trigger"><span className="navbar__avatar" /></span></span>
+                </span>
+              </>
+            ) : isAuthenticated ? (
               <>
                 {/* The primary action: the marketplace. */}
                 <Link to="/trade" className={`navbar__cta navbar__desktop-only${onTrade ? ' navbar__cta--active' : ''}`}

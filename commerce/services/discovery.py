@@ -73,6 +73,7 @@ from PE.commerce.core.database import utcnow
 from PE.commerce.models.listing import POST_KIND_PRODUCT, Listing
 from PE.commerce.models.neighbourhood import Neighbourhood
 from PE.commerce.models.review import Review
+from PE.commerce.services import review_moderation
 from PE.commerce.models.seller import LOCATION_MAPPED, Shop
 from PE.commerce.services import branches, building_identity, catalogue_items, operations, pricing
 from PE.commerce.services.operations import OperationError
@@ -274,8 +275,10 @@ def _synthetic(kind: str, ref):
 
 
 def production() -> bool:
-    """The tap: this service's existing environment setting (COMMERCE_ENV). No other mode authority."""
-    return bool(settings.is_production())
+    """The tap: this service's existing environment setting (COMMERCE_ENV). No other mode authority. M13 AC-13H-17:
+    read through the derived data mode (core/data_origin.py) — production AND an unset tap are real mode."""
+    from PE.commerce.core import data_origin
+    return bool(settings.is_production()) or data_origin.is_real_mode()
 
 
 def _guarded(db: Session, run):
@@ -334,6 +337,34 @@ def provenance_out(development: Optional[bool]) -> dict:
     return {"development_data": development, "basis": PROVENANCE_BASIS}
 
 
+def eligible_located_shops(db: Session, shops: Iterable[Shop]) -> tuple[list[Shop], dict[str, Optional[bool]]]:
+    """M14 (H14.2 / H14.4, 2026-12-20) — the rules of this contract applied to the OLDER shop-location reads that sit
+    beside it (routers/sellers.py ``POST /shops/by-property``, ``POST /shops/by-building``,
+    ``GET /shops/{shop_id}/building`` — the InSAR map's shop pins and building lookups through Weespas):
+
+      * ELIGIBILITY — only shops of an ACTIVE business (the ``public_business_names`` view), as every discovery answer;
+      * PRODUCTION tap — a shop (or its business) recorded as development-generated is removed, whatever any flag
+        says; when the provenance cannot be read: 503 ``provenance-unavailable`` (fail closed);
+      * DEVELOPMENT tap — every eligible shop, each with its flag (``None`` = unknown, never genuine).
+
+    Returns (the shops to publish, shop id → development flag)."""
+    shops = list(shops)
+    if not shops:
+        require_tap(db)
+        return [], {}
+    active = {str(b) for (b,) in db.execute(
+        select(public_business_names.c.business_id)
+        .where(public_business_names.c.business_id.in_(sorted({str(s.business_id) for s in shops})))).all()}
+    shops = [s for s in shops if str(s.business_id) in active]
+    recorded = recorded_synthetic(db, {"shop": [s.id for s in shops], "business": [s.business_id for s in shops]})
+    dev = _shop_development(shops, recorded)
+    if production():
+        if recorded is None:
+            raise OperationError(503, PROVENANCE_UNAVAILABLE)
+        shops = [s for s in shops if dev[str(s.id)] is False]
+    return shops, dev
+
+
 # ----------------------------- ratings (the existing verified mechanism) -----------------------------
 
 
@@ -351,7 +382,8 @@ def verified_ratings(db: Session, seller_ids: Iterable[str]) -> Optional[dict[st
                     _synthetic("shop", Listing.shop_id))
     query = (db.query(Review.seller_id, func.avg(Review.rating), func.count(Review.id))
              .outerjoin(Listing, Listing.id == Review.listing_id)
-             .filter(Review.seller_id.in_(ids), ~Review.reviewer_uuid.like(SYNTHETIC_REVIEWER_PREFIX + "%"), ~synthetic)
+             .filter(Review.seller_id.in_(ids), ~Review.reviewer_uuid.like(SYNTHETIC_REVIEWER_PREFIX + "%"), ~synthetic,
+                     review_moderation.visible_clause())       # M13 (AC-C13-2): a hidden review counts nowhere
              .group_by(Review.seller_id))
     try:
         if db.get_bind().dialect.name == "postgresql":
@@ -401,9 +433,22 @@ def _location_out(shop: Shop) -> dict:
             "basis": "shop_published_point"}
 
 
+CLAIM_POINT, CLAIM_NO_POINT = "shop_published_point", "none"
+CLAIM_TWIN_LINK, CLAIM_NO_BUILDING = "twin_link_unconfirmed", "none"
+
+
+def claims_out(location: dict, building: Optional[dict]) -> dict:
+    """M14 (H14.3): what the card claims — a placement at the shop's own point, and (separately) whether the twin linked
+    it to a building. Commerce never asserts a VERIFIED building link: that is the Twin registry's verdict."""
+    return {"point": CLAIM_POINT if location["status"] == "mapped" else CLAIM_NO_POINT,
+            "building": CLAIM_TWIN_LINK if building is not None else CLAIM_NO_BUILDING,
+            "verified_building_link": False}
+
+
 def shop_card(shop: Shop, trading_name: Optional[str], areas: list[_Area], ratings: dict,
               development: Optional[bool] = None) -> dict:
     area = _resolve(areas, shop.lat, shop.lng) if shop.location_status == LOCATION_MAPPED else None
+    location, building = _location_out(shop), _building_out(shop)
     return {
         "shop_id": str(shop.id),
         "business_id": str(shop.business_id),
@@ -412,11 +457,12 @@ def shop_card(shop: Shop, trading_name: Optional[str], areas: list[_Area], ratin
         "shop_category": shop.category,
         "description": shop.description,
         "media": {"avatar_url": shop.avatar_url, "banner_url": shop.banner_url},
-        "location": _location_out(shop),
-        "building": _building_out(shop),
+        "location": location,
+        "building": building,
         "neighbourhood": {"slug": area.slug, "name": area.name} if area else None,
         "rating": _rating_out(ratings, shop.seller_id),
         "provenance": provenance_out(development),
+        "claims": claims_out(location, building),
     }
 
 
@@ -813,6 +859,15 @@ def contract() -> dict:
                        "production": ("development-generated shops and products are excluded from every answer; "
                                       "503 provenance-unavailable when the provenance cannot be read"),
                        "development": "development-generated shops and products are served, each flagged"},
+        "claims": {"field": "claims {point, building, verified_building_link} on every shop card (M14, H14.3)",
+                   "point": ("shop_published_point: a marker at the shop's OWN published point — a placement, never a "
+                             "building link; none: the shop published no point"),
+                   "building": ("twin_link_unconfirmed: the twin linked the shop's reference to building.wsp_id; the "
+                                "identity is NOT confirmed by Commerce; none: no building link"),
+                   "verified_building_link": ("always false from Commerce: only the Twin registry's verdict for a "
+                                              "genuine, active, admitted identity makes a link verified"),
+                   "third_party_places": ("not served: no licensed third-party places dataset is acquired "
+                                          "(DS-COM-001, M14-REQ-1)")},
         "neighbourhood_basis": NEIGHBOURHOOD_BASIS,
         "wards": {"available": False, "reason": WARD_UNAVAILABLE},
         "never_public": ["stock quantities", "supplier data and prices", "sales and finance figures",

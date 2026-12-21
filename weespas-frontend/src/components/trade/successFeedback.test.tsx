@@ -11,7 +11,6 @@ vi.mock('../../api/commerce', async () => {
   const actual = await vi.importActual<typeof import('../../api/commerce')>('../../api/commerce');
   return {
     ...actual,
-    openOrder: vi.fn(),
     toggleSave: vi.fn(),
     getPublicStorefront: vi.fn(),
     getPublicStorefrontByHandle: vi.fn(),
@@ -22,15 +21,12 @@ vi.mock('../../api/commerce', async () => {
 });
 
 import {
-  openOrder, toggleSave, getPublicStorefront, getShopProfile, toggleShopFollow, getSellerReviews,
-  type CommerceSession, type FeedItem, type FlashSaleItem, type OrderOut, type QuickBuyItem,
+  toggleSave, getPublicStorefront, getShopProfile, toggleShopFollow, getSellerReviews,
+  type CommerceSession, type FeedItem,
 } from '../../api/commerce';
-import QuickBuyCard from './QuickBuyCard';
-import FlashSaleCard from './FlashSaleCard';
 import ProductCard from './ProductCard';
 import Storefront from './Storefront';
 
-const mockOpenOrder = vi.mocked(openOrder);
 const mockToggleSave = vi.mocked(toggleSave);
 const mockStorefront = vi.mocked(getPublicStorefront);
 const mockProfile = vi.mocked(getShopProfile);
@@ -48,25 +44,6 @@ function held<T>() {
   });
   return { promise, resolve, reject };
 }
-
-const order: OrderOut = {
-  id: 'o1', listing_id: 'l1', status: 'PRICE_LOCKED', pricing_mode: 'fixed',
-  reference_price_cents: 5000, locked_price_cents: 5000, current_offer_cents: null,
-  created_at: '2026-07-01T00:00:00Z',
-};
-
-const quickBuy: QuickBuyItem = {
-  id: 'l1', shop_id: 'sh1', seller_id: 'sel1', shop_name: 'Mama Mboga', shop_category: 'general',
-  title: 'Fresh Sukuma', price_cents: 5000, currency: 'KES',
-  thumbnail_url: '/uploads/trade/images/p.webp', distance_m: 800, pricing_mode: 'fixed', bucket: 'near',
-};
-
-const flashSale: FlashSaleItem = {
-  id: 'l1', shop_id: 'sh1', seller_id: 'sel1', shop_name: 'Sneaker Hub', shop_category: 'shoes',
-  title: 'Air Jordan', flash_price_cents: 10000, reference_cents: 100000, discount_percent: 90,
-  currency: 'KES', thumbnail_url: '/uploads/trade/images/p.webp', expires_at: '2026-07-01T01:00:00Z',
-  distance_m: 800, pricing_mode: 'fixed',
-};
 
 const feedItem: FeedItem = {
   id: 'l1', shop_id: 's1', seller_id: 'sel1', shop_name: 'Mama Njeri', shop_avatar_url: null, shop_category: null, property_uuid: null,
@@ -89,48 +66,8 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-describe.each([
-  ['quick-buy cart', 'quick-buy-cart', () => <QuickBuyCard item={quickBuy} session={SESSION} onSelectSeller={vi.fn()} />],
-  ['flash-sale buy', 'flash-sale-buy', () => <FlashSaleCard item={flashSale} session={SESSION} onSelectSeller={vi.fn()} />],
-])('%s', (_name, testId, ui) => {
-  it('is busy — not celebrating — while the order request is in flight', async () => {
-    const request = held<OrderOut>();
-    mockOpenOrder.mockReturnValue(request.promise);
-    render(ui());
-    const button = screen.getByTestId(testId);
-    expect(button).not.toHaveAttribute('aria-busy');
-    expect(button).not.toHaveAttribute('data-feedback');
-    expect(button).toHaveAttribute('data-icon-motion', 'cart');
-
-    fireEvent.click(button);
-    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'));
-    expect(button).toBeDisabled();
-    expect(button).not.toHaveAttribute('data-feedback');
-
-    await act(async () => {
-      request.resolve(order);
-    });
-    await waitFor(() => expect(button).toHaveAttribute('data-feedback', 'success'));
-    expect(button).not.toHaveAttribute('aria-busy');
-    expect(button).toHaveAccessibleName(/Order placed/);
-  });
-
-  it('never celebrates a failed order', async () => {
-    const request = held<OrderOut>();
-    mockOpenOrder.mockReturnValue(request.promise);
-    render(ui());
-    const button = screen.getByTestId(testId);
-    fireEvent.click(button);
-    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'));
-    await act(async () => {
-      request.reject(new Error('declined'));
-    });
-    await waitFor(() => expect(button).toHaveTextContent('Try again'));
-    expect(button).not.toHaveAttribute('data-feedback');
-    expect(button).not.toHaveAttribute('aria-busy');
-    expect(button).toBeEnabled();
-  });
-});
+// 2026-12-20: QuickBuyCard and FlashSaleCard are gone — their Buy now adds to the shop basket (TradeProductCard,
+// tested in TradeProductCard.test.tsx); the success feedback for Buy is the floating cart's arrival and count.
 
 describe('trade Save heart', () => {
   it('pops only once the server confirms the save, and exposes its state', async () => {

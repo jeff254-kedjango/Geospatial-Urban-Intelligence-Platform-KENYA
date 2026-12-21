@@ -40,6 +40,27 @@ URL = "/api/v1/insar/shops/by-building"
 B1, B2 = wsp(1), wsp(2)
 
 
+# M14 (H14.2 / H14.3, 2026-12-20): these older routes now place shops in a building only once the Twin registry confirms
+# the identity NOW (services/twin_identity_client.verify_identities, fail closed). Every test here that is about the
+# RESOLUTION has the registry confirm a GENUINE identity (monkeypatched, as the commerce read is); the M14 tests below
+# change the verdict.
+GENUINE = {"state": "eligible", "development_data": False, "building_claim": "verified_building_link", "reason": None}
+
+
+@pytest.fixture(autouse=True)
+def registry(monkeypatch):
+    from PE.weespas.services import twin_identity_client as tic
+    verdicts: dict = {}
+    asked: list = []
+
+    def verify(ids, sub, *, sid=None, epoch=0, cached=False, deadline_s=None):
+        ids = list(ids)
+        asked.append(ids)
+        return {w: verdicts.get(w) or tic.verdict(w, tic.ELIGIBLE, "", development_data=False) for w in ids}
+    monkeypatch.setattr(tic, "verify_identities", verify)
+    return {"verdicts": verdicts, "asked": asked, "tic": tic}
+
+
 class Commerce:
     """A stand-in for commerce: which shop is in which building, and every call made to it."""
 
@@ -141,7 +162,7 @@ def test_the_three_reference_kinds_agree_for_one_building(env):
     by_other_shop = _get(env, shop_id="shop-b").json()
 
     assert by_wsp == {"reference": {"kind": "wsp_id", "id": B1}, "resolution": "resolved",
-                      "wsp_id": B1, "shops": EXPECTED_B1, "partial": False}
+                      "wsp_id": B1, "shops": EXPECTED_B1, "partial": False, "identity": GENUINE}
     assert by_listing["reference"] == {"kind": "listing", "id": env["listing"].id}
     assert by_shop["reference"] == {"kind": "shop", "id": "shop-a"}
     for body in (by_listing, by_shop, by_other_shop):
@@ -474,3 +495,35 @@ def test_client_shops_by_property_passes_the_shops_wsp_id_through_and_tolerates_
     legacy = {"property_uuid": "p3", "shop_id": "s3", "name": "N", "category": None}   # older commerce
     state["resp"] = _Resp(body={"shops": [with_id, null_id, legacy]})
     assert commerce_read_client.shops_by_property("u1", "user", ["p1", "p2", "p3"]) == [with_id, null_id, legacy]
+
+
+# ---- M14 (H14.2 / H14.3): a building carries shops only when the Twin registry confirms it -----------------------
+
+@pytest.mark.parametrize("state,reason", [("ineligible", "not-admitted"), ("unverified", "twin-timeout"),
+                                          ("ineligible", "development-identity-refused")])
+def test_m14_a_building_the_registry_does_not_confirm_carries_no_shop(env, registry, state, reason):
+    registry["verdicts"][B1] = registry["tic"].verdict(B1, state, reason)
+    for params in ({"wsp_id": B1}, {"shop_id": "shop-a"}, {"listing_id": env["listing"].id}):
+        body = _get(env, **params).json()
+        assert body["resolution"] == "withheld" and body["shops"] == [], params
+        assert body["identity"] == {"state": state, "development_data": None, "building_claim": "withheld"
+                                    if state == "ineligible" else "unverified", "reason": reason}
+
+
+def test_m14_a_development_identity_is_a_development_link_never_a_verified_one(env, registry):
+    registry["verdicts"][B1] = registry["tic"].verdict(B1, "eligible", "", development_data=True)
+    body = _get(env, wsp_id=B1).json()
+    assert body["resolution"] == "resolved" and [s["shop_id"] for s in body["shops"]] == ["shop-a", "shop-b"]
+    assert body["identity"] == {"state": "eligible", "development_data": True,
+                                "building_claim": "development_building_link", "reason": None}
+
+
+def test_m14_production_tap_passes_only_shops_commerce_marks_as_not_development(env, monkeypatch, registry):
+    monkeypatch.setattr(registry["tic"], "production", lambda: True)
+    monkeypatch.setattr(commerce_read_client, "shops_by_building", lambda *a, **k: [
+        {"wsp_id": B1, "shop_id": "shop-a", "name": "Genuine", "development_data": False},
+        {"wsp_id": B1, "shop_id": "shop-b", "name": "Generated", "development_data": True},
+        {"wsp_id": B1, "shop_id": "shop-c", "name": "Unknown"},
+    ])
+    body = _get(env, wsp_id=B1).json()
+    assert [(s["shop_id"], s["development_data"]) for s in body["shops"]] == [("shop-a", False)]

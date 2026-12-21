@@ -1,0 +1,129 @@
+/* ==========================================================================
+   PRODUCT SHELF — Quick Buys + Flash Sales (2026-12-20)
+   The storefront's visual language (storefront.css: .st-card, .st-price, .st-add, .st-stepper) in a paged grid.
+   Role tokens only, so Light and Sunset both render. Motion: transform/opacity only, hover behind (hover: hover),
+   nothing loops at rest, a reduced-motion rule for every transition.
+   ========================================================================== */
+
+.tp-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* The feed placement is a card of its own in the timeline, like a post — a raised surface with the storefront's
+   radius and depth. */
+.tp-shelf--feed {
+  padding: var(--space-4);
+  border-radius: var(--radius-2xl);
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-hairline);
+  box-shadow: var(--shadow-soft);
+}
+
+.tp-shelf__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-height: 36px;
+}
+.tp-shelf__title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-heading);
+  font-size: var(--text-lg);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+.tp-shelf--rail .tp-shelf__title { font-size: var(--text-base); }
+.tp-shelf__title--flash svg { color: var(--color-warning, currentColor); }
+.tp-shelf__sub { margin: 0; font-size: var(--text-xs); font-weight: 700; color: var(--color-text-secondary); }
+
+/* The round icon button (filter) — the storefront's pill / chip treatment. */
+.tp-shelf__icon-btn {
+  width: 38px;
+  height: 38px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-bg-white);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: border-color var(--duration-fast), background var(--duration-fast);
+}
+.tp-shelf__icon-btn:hover { border-color: var(--color-primary-border); }
+.tp-shelf__icon-btn.is-active { background: var(--selected-bg); border-color: var(--selected-bg); color: var(--selected-fg); }
+.tp-shelf__icon-btn:focus-visible, .tp-shelf__nav-btn:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 2px; }
+
+/* Grid: three columns in the desktop rail and on a tablet, two on a phone. */
+.tp-shelf__grid {
+  --tp-cols: 3;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--tp-cols), minmax(0, 1fr));
+  gap: var(--space-3);
+}
+@media (max-width: 600px) {
+  .tp-shelf--feed .tp-shelf__grid { --tp-cols: 2; gap: var(--space-2); }
+  .tp-shelf--feed { padding: var(--space-3); }
+}
+
+/* Skeleton cards: the real card's box (square media + the fixed body below), no content. */
+.tp-card--skeleton { box-shadow: none; }
+.tp-card--skeleton .tp-card__media { background: none; }
+.tp-card__line { display: block; height: 14px; border-radius: var(--radius-full); }
+.tp-card__line--short { width: 60%; }
+
+.tp-shelf__empty { margin: 0; padding: var(--space-4) 0; font-size: var(--text-sm); color: var(--color-text-secondary); text-align: center; }
+
+/* Pager: prev · n / N · next, centred under the grid, the storefront's round buttons. */
+.tp-shelf__nav { display: flex; align-items: center; justify-content: center; gap: var(--space-3); }
+.tp-shelf__page { min-width: 48px; text-align: center; font-size: var(--text-sm); font-weight: 800; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.tp-shelf__nav-btn {
+  width: 44px;
+  height: 44px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--radius-full);
+  border: 0;
+  background: var(--fill-strong);
+  color: var(--fill-strong-fg);
+  cursor: pointer;
+  transition: opacity var(--duration-fast);
+}
+.tp-shelf__nav-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* ── the card (storefront .st-card, compacted for a shelf) ── */
+.tp-card { content-visibility: visible; contain-intrinsic-size: none; }
+.tp-card__open { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; text-align: inherit; color: inherit; }
+.tp-card__open:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: -2px; border-radius: var(--radius-xl); }
+.tp-card__media { display: block; aspect-ratio: 1 / 1; margin: 6px 6px 0; }
+.tp-card__badge { display: inline-flex; align-items: center; gap: 3px; top: 8px; left: 8px; }
+/* A FIXED body height (title, meta, price, button) so every card — and its skeleton — has the same height. */
+.tp-card__body { gap: 4px; padding: var(--space-2) var(--space-3) var(--space-3); height: 132px; box-sizing: border-box; flex: none; overflow: hidden; }
+.tp-card__title {
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tp-card__meta { margin: 0; font-size: var(--text-2xs); font-weight: 600; color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tp-card__foot { flex-direction: column; align-items: stretch; gap: 6px; padding-top: 4px; }
+.tp-card__foot .st-price { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+.tp-card__foot .st-price strong { font-size: var(--text-base); }
+.tp-card__buy { justify-content: center; height: 34px; padding: 0 var(--space-3); font-size: var(--text-xs); }
+.tp-card__foot .st-stepper { justify-content: space-between; height: 34px; }
+.tp-card__foot .st-stepper button { width: 28px; height: 28px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-shelf__nav-btn, .tp-shelf__icon-btn { transition: none; }
+}

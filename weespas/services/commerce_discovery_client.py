@@ -174,10 +174,14 @@ _RATING = {"average": S, "count": S, "available": S, "basis": S, "scope": S}
 # SYNTHETIC PROVENANCE (2026-12-17): the development-origin indicator of a card / product is part of the contract and
 # MUST survive this allow-list (it is what lets every surface label "Development data"); the production tap that
 # excludes such records is applied by the route (routers/insar_discovery.py apply_tap), never by dropping the flag.
-_PROVENANCE = {"development_data": S, "basis": S}
+# M13 AC-13H-17 (additive): ``origin`` — the same fact as a record origin (real / synthetic / unknown)
+_PROVENANCE = {"development_data": S, "basis": S, "origin": S}
+# M14 (H14.3, 2026-12-20): the claims of a card — a placement at the shop's own point vs a building link. Passed so the
+# key is known; the door RECOMPUTES it from its own verdict (routers/insar_discovery.py card_claims) — never trusted.
+_CLAIMS = {"point": S, "building": S, "verified_building_link": S}
 CARD = {"shop_id": S, "business_id": S, "trading_name": S, "name": S, "shop_category": S, "description": S,
         "media": _MEDIA, "location": _LOCATION, "building": _opt(_BUILDING), "neighbourhood": _opt(_AREA),
-        "rating": _RATING, "provenance": _PROVENANCE}
+        "rating": _RATING, "provenance": _PROVENANCE, "claims": _opt(_CLAIMS)}
 _HOURS = {"state": S, "open_now": S, "next_change_at": S}
 _FULFIL = {"collection_offered": S, "delivery_offered": S}
 DETAIL = {**CARD, "hours": _HOURS, "fulfilment": _FULFIL}

@@ -55,6 +55,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
+from PE.ops import data_origin as O
 from PE.weespas.core.config import settings
 from PE.weespas.models.user import User
 from PE.weespas.services import building_reference_service, commerce_discovery_client as cdc, entitlement_service
@@ -112,10 +113,20 @@ def _ask(kind: str, principal: TelemetryPrincipal, *, params=None, shop_id: Opti
 # ----------------------------- synthetic provenance: pass it on (development) / exclude (production) -----------------
 
 def _development_flag(record) -> object:
-    """``True`` / ``False`` as Commerce said it; ``None`` when unknown or absent (never read as genuine)."""
+    """``True`` / ``False`` as Commerce said it; ``None`` when unknown or absent (never read as genuine). M13 AC-13H-17:
+    a stated ``origin`` that contradicts the flag makes the record UNKNOWN — nothing turns synthetic into real."""
     prov = record.get("provenance") if isinstance(record, dict) else None
     flag = prov.get("development_data") if isinstance(prov, dict) else None
-    return flag if isinstance(flag, bool) else None
+    if not isinstance(flag, bool):
+        return None
+    if "origin" in prov and prov.get("origin") != O.origin_from_flag(flag):
+        return None
+    return flag
+
+
+def record_origin(record) -> str:
+    """real | synthetic | unknown — of a card (its labelled provenance)."""
+    return O.origin_from_flag(_development_flag(record))
 
 
 def _genuine(record, *, product: bool = False) -> bool:
@@ -127,7 +138,8 @@ def _genuine(record, *, product: bool = False) -> bool:
 def _label(record, *, product: bool = False) -> None:
     """Every card leaves with an explicit provenance object (unknown stays unknown)."""
     if isinstance(record, dict):
-        record["provenance"] = {"development_data": _development_flag(record), "basis": PROVENANCE_BASIS}
+        flag = _development_flag(record)
+        record["provenance"] = {"development_data": flag, "basis": PROVENANCE_BASIS, "origin": O.origin_from_flag(flag)}
         if product:
             _label(record.get("shop"))
 
@@ -142,19 +154,60 @@ def apply_tap(records, *, product: bool = False) -> tuple[list, int]:
     return kept, len(records) - len(kept)
 
 
-def _stamp(card: dict, v: dict) -> None:
-    """A card keeps ``building`` ONLY for an identity the registry confirmed; otherwise the association is removed and
-    ``building_identity`` says why (withheld / unverified) — the shop itself stays discoverable."""
+# M14 (H14.3, 2026-12-20): what a card CLAIMS about a building, decided HERE from the registry's verdict — a placement
+# at the shop's own point is never a building claim; a link is "verified" only for a GENUINE (non-development),
+# eligible identity; a development identity is a development link (labelled "Development data"), never verified.
+CLAIM_VERIFIED = "verified_building_link"
+CLAIM_DEVELOPMENT = "development_building_link"
+CLAIM_WITHHELD = "withheld"
+CLAIM_UNVERIFIED = "unverified"
+CLAIM_NONE = "none"
+
+
+def building_claim(v: Optional[dict]) -> str:
+    """The building claim a verdict allows (``None``: the card names no building)."""
+    if v is None:
+        return CLAIM_NONE
     if v.get("state") == tic.ELIGIBLE and isinstance(v.get("development_data"), bool):
-        card["building_identity"] = {"state": tic.ELIGIBLE, "development_data": v["development_data"]}
-    else:
+        return CLAIM_DEVELOPMENT if v["development_data"] else CLAIM_VERIFIED
+    return CLAIM_UNVERIFIED if v.get("state") == tic.UNVERIFIED else CLAIM_WITHHELD
+
+
+def card_claims(card: dict, claim: str) -> None:
+    """Every card leaves the door with ``claims`` computed here (whatever upstream sent)."""
+    loc = card.get("location") if isinstance(card.get("location"), dict) else {}
+    card["claims"] = {"point": "shop_published_point" if loc.get("status") == "mapped" else "none",
+                      "building": claim, "verified_building_link": claim == CLAIM_VERIFIED}
+
+
+ORIGIN_MISMATCH = "origin-mismatch"
+
+
+def _stamp(card: dict, v: dict) -> bool:
+    """A card keeps ``building`` ONLY for an identity the registry confirmed AND whose record origin is the card's own
+    (M13 AC-13H-17: a synthetic shop is never placed in a real building, a real shop never in a development one, a shop
+    of unknown origin in none); otherwise the association is removed and ``building_identity`` says why (withheld /
+    unverified / ``origin-mismatch``) — the shop itself stays discoverable. Every card leaves with its M14 ``claims``
+    (H14.3): an origin refusal claims no building (withheld). Returns True for an origin refusal."""
+    if v.get("state") == tic.ELIGIBLE and isinstance(v.get("development_data"), bool):
+        if O.matches(record_origin(card), tic.identity_origin(v)):
+            card["building_identity"] = {"state": tic.ELIGIBLE, "development_data": v["development_data"],
+                                         "origin": tic.identity_origin(v)}
+            card_claims(card, building_claim(v))
+            return False
         card["building"] = None
-        card["building_identity"] = {
-            "state": tic.UNVERIFIED if v.get("state") == tic.UNVERIFIED else tic.INELIGIBLE,
-            "reason": str(v.get("reason") or "error")[:60]}
+        card["building_identity"] = {"state": tic.INELIGIBLE, "reason": ORIGIN_MISMATCH}
+        card_claims(card, CLAIM_WITHHELD)
+        return True
+    card["building"] = None
+    card["building_identity"] = {
+        "state": tic.UNVERIFIED if v.get("state") == tic.UNVERIFIED else tic.INELIGIBLE,
+        "reason": str(v.get("reason") or "error")[:60]}
+    card_claims(card, building_claim(v))
+    return False
 
 
-def verify_card_buildings(cards: list, principal) -> None:
+def verify_card_buildings(cards: list, principal) -> int:
     """Every card of a list / profile / comparison answer that names a building: the identity is confirmed at the
     Twin registry (session-cached verdicts, at most MAX_IDENTITIES distinct identities per answer — any beyond that
     are withheld as not checked) before the card may say so. In place. Fail closed."""
@@ -162,23 +215,27 @@ def verify_card_buildings(cards: list, principal) -> None:
     for c in cards:
         if isinstance(c, dict) and c not in named:
             c.pop("building_identity", None)                 # never taken from upstream
+            card_claims(c, CLAIM_NONE)
     if not named:
-        return
+        return 0
     ids = list(dict.fromkeys(str(c["building"].get("wsp_id")) for c in named))
     canonical = [w for w in ids if tic.is_canonical_building(w)][:tic.MAX_IDENTITIES]
     verdicts = tic.verify_identities(canonical, principal.sub, sid=principal.sid, epoch=principal.epoch, cached=True,
                                      deadline_s=tic.LIST_DEADLINE_S) if canonical else {}
+    mismatched = 0
     for c in named:
         w = str(c["building"].get("wsp_id"))
         v = verdicts.get(w) or tic.verdict(w, tic.INELIGIBLE if not tic.is_canonical_building(w) else tic.UNVERIFIED,
                                            "not-canonical" if not tic.is_canonical_building(w) else "not-checked")
-        _stamp(c, v)
+        mismatched += _stamp(c, v)
+    return mismatched
 
 
 def _tap_list(body: dict, key: str, principal, *, product: bool = False) -> dict:
     if not body.get("partial"):
         body[key], body["withheld_development"] = apply_tap(body.get(key), product=product)
-        verify_card_buildings([r.get("shop") for r in body[key]] if product else body[key], principal)
+        body["withheld_origin_mismatch"] = verify_card_buildings(
+            [r.get("shop") for r in body[key]] if product else body[key], principal)
         body["environment"] = tic.environment()
     return body
 
@@ -263,12 +320,21 @@ def discovery_buildings(wsp_id: list[str] = Query(...), principal: TelemetryPrin
         # … then the identity of every building that still has shops, at the authoritative registry (fail closed)
         verdicts = tic.verify_identities([b["wsp_id"] for b in listed], principal.sub, sid=principal.sid,
                                          epoch=principal.epoch) if listed else {}
-        passed, withheld = [], []
+        passed, withheld, mismatched = [], [], 0
         for b in listed:
             v = verdicts.get(b["wsp_id"]) or tic.verdict(b["wsp_id"], tic.UNVERIFIED, "error")
             if v.get("state") == tic.ELIGIBLE and isinstance(v.get("development_data"), bool):
+                # M13 AC-13H-17: only the shops whose record origin is the identity's own stay in the building; the
+                # others are withheld and counted — never placed there
+                kept = [c for c in b["shops"] if O.matches(record_origin(c), tic.identity_origin(v))]
+                mismatched += len(b["shops"]) - len(kept)
+                if not kept:
+                    withheld.append({"wsp_id": b["wsp_id"], "state": tic.INELIGIBLE, "reason": ORIGIN_MISMATCH,
+                                     "shops": len(b["shops"])})
+                    continue
+                b["shops"] = kept
                 b["identity"] = {"state": tic.ELIGIBLE, "development_data": v["development_data"],
-                                 "origin_class": v.get("origin_class")}
+                                 "origin_class": v.get("origin_class"), "origin": tic.identity_origin(v)}
                 for c in b["shops"]:
                     _stamp(c, v)
                 passed.append(b)
@@ -278,6 +344,7 @@ def discovery_buildings(wsp_id: list[str] = Query(...), principal: TelemetryPrin
                                  "shops": len(b["shops"])})
         body["buildings"], body["withheld"] = passed, withheld
         body["withheld_development"] = dropped
+        body["withheld_origin_mismatch"] = mismatched
         body["environment"] = tic.environment()
         body["identity_check"] = tic.ELIGIBILITY_CONTRACT
     return body
@@ -375,6 +442,11 @@ def trade_discovery_identities(wsp_id: list[str] = Query(...), user: User = Depe
         ok_ = v.get("state") == tic.ELIGIBLE and isinstance(v.get("development_data"), bool)
         out.append({"wsp_id": w, "state": tic.ELIGIBLE if ok_ else (tic.UNVERIFIED if v.get("state") == tic.UNVERIFIED else tic.INELIGIBLE),
                     "reason": str(v.get("reason") or "error")[:60],
-                    "development_data": v.get("development_data") if isinstance(v.get("development_data"), bool) else None})
+                    "development_data": v.get("development_data") if isinstance(v.get("development_data"), bool) else None,
+                    # M14 (H14.3): the claim the verdict allows — verified only for a genuine eligible identity
+                    "building_claim": building_claim(v),
+                    # M13 AC-13H-17: the identity's record origin (null unless eligible) — the trade app places a card
+                    # in the building only when the card's own origin is the same
+                    "origin": tic.identity_origin(v) if ok_ else None})
     return {"format": tic.FORMAT, "environment": tic.environment(), "identity_check": tic.ELIGIBILITY_CONTRACT,
             "identities": out}

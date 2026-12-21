@@ -13,12 +13,15 @@
   display: flex;
   width: 100%;
   box-sizing: border-box;
-  gap: 2px;
-  background: rgba(var(--ink-rgb), 0.06);
+  gap: 4px;
+  /* The storefront's tab bar (storefront.css .st-tabs, 2026-12-20): a white pill track with a hairline edge. */
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-hairline);
+  border-top: 0;
   /* Square the TOP corners so the bar butts against the composer above it and
      the pair reads as a single card; the outer bottom corners stay rounded. */
   border-radius: 0 0 var(--radius-lg, 14px) var(--radius-lg, 14px);
-  padding: 3px;
+  padding: 4px;
 }
 
 .feed-kind-toggle__btn {
@@ -31,16 +34,17 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  height: 38px;
+  padding: 0 var(--space-3);
   border: none;
   border-radius: var(--radius-full);
   background: transparent;
   color: var(--color-text-secondary);
   font-family: var(--font-heading);
   font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
+  font-weight: 700;
   cursor: pointer;
-  transition: all var(--duration-fast) var(--ease-out);
+  transition: background var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
   white-space: nowrap;
 }
 
@@ -71,7 +75,7 @@
 @media (max-width: 420px) {
   .feed-kind-toggle__btn {
     gap: 0;
-    padding: var(--space-2);
+    padding: 0 var(--space-2);
   }
   .feed-kind-toggle__btn span {
     /* Visually hidden but still announced by screen readers — the icons are

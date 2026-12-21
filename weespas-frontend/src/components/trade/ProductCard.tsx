@@ -137,6 +137,13 @@ const ProductCard: React.FC<ProductCardProps> = ({ item, confirmed, session, onS
     <article
       className={`product-card${item.is_sponsored ? ' product-card--sponsored' : ''}`}
       data-testid="product-card"
+      // Ids + the server's distance as data, so the browser specs can check the feed's proximity-first and
+      // business-diverse order (2026-12-20) on what is actually rendered. Opaque ids only — no PII.
+      data-listing-id={item.id}
+      data-shop-id={item.shop_id}
+      data-seller-id={item.seller_id}
+      data-distance-m={Math.round(item.distance_m)}
+      data-sponsored={item.is_sponsored ? 'true' : undefined}
     >
       {/* ── Post header: seller identity + open-storefront affordance. The AVATAR opens the shop
              profile hovercard (hover on desktop, tap on mobile); the META row opens the storefront.

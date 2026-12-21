@@ -1,7 +1,7 @@
 """The shop-floor AUTHORITY door (M12 / WP-C12; routers/shop_floor.py): the routes Weespas asks — per action —
 whether the signed-in person may act for a shop on its digital shop floor.
 
-  * the six routes are MEMBERSHIP-bound, each declares exactly one catalogue permission, none is a discovery route;
+  * the nine routes are MEMBERSHIP-bound, each declares exactly one catalogue permission, none is a discovery route;
   * the Owner and a Manager covering the shop are allowed; Staff are DENIED under the safe minimum (the duty-profile
     bundles are empty until the Owner approves a grid — OD-29); a non-member, another business's Owner and an unknown
     shop are the uniform 404;
@@ -28,8 +28,11 @@ from .governance_support import _KEYS, API, auth, business, make_client, member,
 OWNER, MANAGER, STAFF, STRANGER, X_OWNER = "sf-owner", "sf-manager", "sf-staff", "sf-stranger", "sf-other-owner"
 ROUTES = {"presence": ("GET", "customers.presence.read"), "profile": ("GET", "customers.profile.read"),
           "conversations": ("GET", "customers.conversation.read"), "reply": ("POST", "customers.conversation.reply"),
-          "prompt": ("POST", "customers.prompt.send"), "call": ("POST", "customers.call.answer")}
-SENSITIVE = {"reply", "prompt", "call"}
+          "prompt": ("POST", "customers.prompt.send"), "call": ("POST", "customers.call.answer"),
+          # M13 / H13-SF (AC-13H-4): call management, attachments and customer controls are their own permissions
+          "call-manage": ("GET", "customers.call.manage"), "attachment": ("POST", "customers.attachment.send"),
+          "control": ("POST", "customers.control.manage")}
+SENSITIVE = {"reply", "prompt", "call", "attachment", "control"}
 
 
 def door(sub: str, *, scopes=("shop-floor:authority",)) -> dict:
@@ -63,10 +66,11 @@ def _ask(client, who: str, shop_id: str, capability: str, **kw):
                           headers=kw.pop("headers", None) or door(who), **kw)
 
 
-def test_the_door_is_six_membership_bound_routes_each_declaring_one_catalogue_permission():
+def test_the_door_is_nine_membership_bound_routes_each_declaring_one_catalogue_permission():
     declared = {template: (method, d) for method, template, d in perms.route_declarations(app)
                 if "/shop-floor/" in template}
-    assert len(declared) == 6
+    assert len(declared) == 9
+    assert len({d.permission for _m, d in declared.values()}) == 9          # nine DISTINCT permissions (AC-13H-4)
     for capability, (method, permission) in ROUTES.items():
         got_method, d = declared[f"{API}/shops/{{shop_id}}/shop-floor/authority/{capability}"]
         assert (got_method, d.permission, d.binding, d.scope) == (method, permission, perms.MEMBERSHIP, perms.SCOPE_SHOP)
@@ -127,13 +131,14 @@ def test_a_sensitive_authority_is_attributed_without_content_and_a_read_is_not(c
             PermissionDecision.permission.in_([p for _m, p in ROUTES.values()])).all()
 
     assert rows() == []
-    for capability in ("presence", "profile", "conversations"):
+    for capability in ("presence", "profile", "conversations", "call-manage"):
         assert _ask(client, OWNER, world["shop"], capability).status_code == 200
     assert rows() == []                                                    # reads leave no attribution row
-    for capability in ("reply", "prompt", "call"):
+    for capability in ("reply", "prompt", "call", "attachment", "control"):
         assert _ask(client, MANAGER, world["shop"], capability).status_code == 200
     got = rows()
-    assert sorted(r.permission for r in got) == ["customers.call.answer", "customers.conversation.reply",
+    assert sorted(r.permission for r in got) == ["customers.attachment.send", "customers.call.answer",
+                                                 "customers.control.manage", "customers.conversation.reply",
                                                  "customers.prompt.send"]
     for r in got:
         assert (r.actor_user_uuid, r.shop_id, r.outcome) == (MANAGER, world["shop"], "allowed")

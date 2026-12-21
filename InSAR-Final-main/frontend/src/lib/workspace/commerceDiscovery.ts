@@ -70,9 +70,14 @@ export function provenanceLabel(p: Provenance | null | undefined): string | null
   if (p?.development_data === false) return null;
   return p?.development_data === true ? DEVELOPMENT_LABEL : PROVENANCE_UNKNOWN_LABEL;
 }
+/** M13 AC-13H-17: the record origin a development flag stands for (true → synthetic, false → real, else unknown). */
+export const originOfFlag = (flag: unknown): "real" | "synthetic" | "unknown" =>
+  (flag === true ? "synthetic" : flag === false ? "real" : "unknown");
 const parseProvenance = (raw: unknown): Provenance => {
-  const flag = obj(raw)?.development_data;
-  return { development_data: flag === true ? true : flag === false ? false : null };
+  const o = obj(raw);
+  const flag = o?.development_data === true ? true : o?.development_data === false ? false : null;
+  // a stated `origin` that contradicts the flag makes the record UNKNOWN — nothing turns synthetic into real
+  return { development_data: o?.origin !== undefined && o?.origin !== originOfFlag(flag) ? null : flag };
 };
 
 export interface DiscoveryRating { average: number | null; count: number | null; available: boolean; basis: "verified_purchase"; scope: "seller" }
@@ -95,12 +100,22 @@ export interface DiscoveryCard {
   link: BuildingLink | null;
 }
 export interface BuildingLink { state: "eligible" | "ineligible" | "unverified"; development: boolean; reason: string | null }
-/** What a card says about where the shop is — a building only when the registry confirmed it. */
+/** What a card says about where the shop is — a building only when the registry confirmed it. M14 (H14.3,
+ *  2026-12-20): two claims kept apart — a shop's own point is a PLACEMENT, never a building; a building link is
+ *  "verified" only for a GENUINE identity the registry confirmed; a development identity is "Development data", a
+ *  development building link, never verified. */
+export const VERIFIED_LINK_LABEL = "Verified building link";
+export const DEVELOPMENT_LINK_LABEL = `${DEVELOPMENT_LABEL} — development building link`;
 export function whereNote(c: DiscoveryCard): string {
-  if (c.building && c.link?.state === "eligible") return c.link.development ? "In a building (development identity, confirmed by the twin)" : "In a building (linked and confirmed by the twin)";
+  if (c.building && c.link?.state === "eligible") return c.link.development ? `${DEVELOPMENT_LINK_LABEL} (not a verified building)` : `${VERIFIED_LINK_LABEL} (confirmed by the twin)`;
   if (c.link?.state === "unverified") return "Building link could not be checked (the twin did not answer) — withheld";
   if (c.link?.state === "ineligible") return "Building link withheld — the twin did not confirm the identity";
   return c.location.status === "mapped" ? "Own published location — not linked to a building" : "No published location";
+}
+/** The building claim with its identity — the one wording every surface (compare, street, profile) uses. */
+export function buildingNote(c: DiscoveryCard): string {
+  if (c.building && c.link?.state === "eligible") return `${c.link.development ? DEVELOPMENT_LINK_LABEL : VERIFIED_LINK_LABEL}: ${c.building.wsp_id}`;
+  return whereNote(c);
 }
 export interface StreetCard extends DiscoveryCard { street: { along_m: number; offset_m: number } }
 export interface ShopDetail extends DiscoveryCard {
@@ -135,8 +150,15 @@ export function parseCard(raw: unknown): DiscoveryCard | null {
   // the door's verdict: an association is kept only when it says "eligible" with a boolean development flag —
   // a card naming a building WITHOUT that verdict is withheld here too (fail closed)
   const bi = obj(r.building_identity);
-  const confirmed = bi?.state === "eligible" && typeof bi.development_data === "boolean";
+  const provenance = parseProvenance(r.provenance);
+  // M13 AC-13H-17: the door places a card only in a building of its own record origin; a verdict that says otherwise
+  // (or states an origin its own flag contradicts) is withheld here as well — never shown as an association
+  const mismatch = bi?.state === "eligible" && typeof bi.development_data === "boolean"
+    && (originOfFlag(provenance.development_data) !== originOfFlag(bi.development_data)
+        || (bi.origin !== undefined && bi.origin !== originOfFlag(bi.development_data)));
+  const confirmed = bi?.state === "eligible" && typeof bi.development_data === "boolean" && !mismatch;
   const link: BuildingLink | null = confirmed ? { state: "eligible", development: bi!.development_data === true, reason: null }
+    : mismatch ? { state: "ineligible", development: false, reason: "origin-mismatch" }
     : bi ? { state: bi.state === "unverified" ? "unverified" : "ineligible", development: false, reason: str(bi.reason) }
     : b ? { state: "ineligible", development: false, reason: "door-verdict-missing" } : null;
   const building = confirmed && b && wsp && CANONICAL_BUILDING.test(wsp)
@@ -154,7 +176,7 @@ export function parseCard(raw: unknown): DiscoveryCard | null {
     rating: rat.available === true
       ? { average: num(rat.average), count: num(rat.count) ?? 0, available: true, basis: "verified_purchase", scope: "seller" }
       : { average: null, count: null, available: false, basis: "verified_purchase", scope: "seller" },
-    provenance: parseProvenance(r.provenance),
+    provenance,
     link: building ? link : link && link.state === "eligible" ? { state: "ineligible", development: false, reason: "not-canonical" } : link,
   };
 }

@@ -427,6 +427,10 @@ class ShopOrder(Base):
     version = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now())
+    # Closed-shop acceptance (Owner instruction of 2026-12-20; services/order_acceptance.py): set at checkout when the
+    # shop was CLOSED at that instant (server evaluation) — placed + the acceptance window. NULL: the order needed no
+    # acceptance (the shop was open, or its hours unknown). Written once with the order; the database guard keeps it.
+    acceptance_deadline = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         CheckConstraint("fulfilment_method IN ('collection', 'delivery')", name="ck_shop_orders_method"),
@@ -440,6 +444,7 @@ class ShopOrder(Base):
                         "total_cents AND line_count >= 1", name="ck_shop_orders_totals"),
         Index("ix_shop_orders_shop_created", "shop_id", "created_at"),
         Index("ix_shop_orders_buyer_created", "buyer_uuid", "created_at"),
+        Index("ix_shop_orders_acceptance_due", "fulfilment_status", "acceptance_deadline"),
     )
 
 
@@ -496,3 +501,56 @@ class ShopOrderEvent(Base):
 
 def item_key(listing_id: str, variant_id: str | None) -> str:
     return f"{listing_id}:{variant_id or ''}"
+
+
+# ----------------------------- closed-shop acceptance: the order notices (Owner instruction of 2026-12-20) ----------
+# The system cancels an order the shop did not accept in time: it is no person. Its attribution on the order, the
+# history and the ledger is this word (services/order_acceptance.py).
+SYSTEM_ACTOR = "system"
+ROLE_SYSTEM = "system"
+
+# awaiting: an order awaits the shop's acceptance (→ the shop); declined: the shop cancelled an order that awaited its
+# acceptance, cancelled: the shop cancelled an order it had accepted, expired: the system cancelled it (→ the buyer).
+NOTICE_AWAITING, NOTICE_DECLINED, NOTICE_CANCELLED, NOTICE_EXPIRED = "awaiting", "declined", "cancelled", "expired"
+NOTICE_KINDS = (NOTICE_AWAITING, NOTICE_DECLINED, NOTICE_CANCELLED, NOTICE_EXPIRED)
+
+
+class ShopOrderNotice(Base):
+    """One notice about a shop order to one person, written in the transaction of what it reports (the order
+    awaiting the shop's acceptance → the shop; the shop cancelled it / the system cancelled it → the buyer) and
+    delivered to the person's Weespas inbox by the order-acceptance worker (services/order_acceptance.py), like the
+    receipt outbox. APPEND-ONLY; ``id`` = ``<kind>:<order id>`` (an order reaches each of these once). The payload
+    carries the shop's name and the deadline only — no amount, no item."""
+    __tablename__ = "shop_order_notices"
+
+    id = Column(String(80), primary_key=True)
+    kind = Column(String(12), nullable=False)
+    shop_order_id = Column(String, ForeignKey("shop_orders.id"), nullable=False, index=True)
+    shop_id = Column(String, ForeignKey("shops.id"), nullable=False)
+    recipient_user_uuid = Column(String, nullable=False, index=True)
+    payload = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now(), index=True)
+
+    __table_args__ = (
+        UniqueConstraint("kind", "shop_order_id", name="uq_shop_order_notices_once"),
+        CheckConstraint("kind IN ('awaiting', 'declined', 'cancelled', 'expired')", name="ck_shop_order_notices_kind"),
+    )
+
+
+class ShopOrderNoticeAttempt(Base):
+    """The status of one channel in one delivery attempt of one notice (APPEND-ONLY; the delivery state is derived,
+    as for the receipt outbox)."""
+    __tablename__ = "shop_order_notice_attempts"
+
+    id = Column(String, primary_key=True, default=_id)
+    notice_id = Column(String(80), ForeignKey("shop_order_notices.id"), nullable=False, index=True)
+    attempt = Column(Integer, nullable=False)
+    channel = Column(String(12), nullable=False)
+    status = Column(String(16), nullable=False)
+    failure_code = Column(String(60), nullable=True)
+    attempted_at = Column(DateTime(timezone=True), nullable=False, default=utcnow, server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("notice_id", "attempt", "channel", name="uq_shop_order_notice_attempts_once"),
+        CheckConstraint("attempt >= 1", name="ck_shop_order_notice_attempts_attempt"),
+    )

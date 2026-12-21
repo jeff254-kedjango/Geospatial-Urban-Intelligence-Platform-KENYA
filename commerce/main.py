@@ -62,6 +62,10 @@ VERSION = "0.1.0"
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # M13 H13.15 (AC-13H-17): the data mode is DERIVED from COMMERCE_ENV (OD-59 safe default: no other mode setting) —
+    # real when production or unset, synthetic on the development tap; an unknown value refuses the start here.
+    from PE.commerce.core import data_origin
+    data_origin.process_mode()
     if settings.is_production() and not settings.auth_enabled:
         # Fail closed: never serve trade identity unauthenticated in production.
         raise RuntimeError(
@@ -120,6 +124,8 @@ async def lifespan(_app: FastAPI):
     else:
         verify_database(engine)
         _SCHEMA_STATE["schema"] = "verified"
+    # … and a real-mode process refuses a database marked for development data or holding synthetic records.
+    _SCHEMA_STATE["data_mode"] = data_origin.check_startup(engine)
     yield
 
 
@@ -273,6 +279,11 @@ app.include_router(discovery_router, prefix="/api/v1")
 # person may act for a shop (routers/shop_floor.py). No conversation content enters Commerce through it.
 from PE.commerce.routers.shop_floor import router as shop_floor_router  # noqa: E402
 app.include_router(shop_floor_router, prefix="/api/v1")
+
+# M13 / WP-C13 (AC-C13-2): review reports, the moderation queue, decisions with their reason in the business audit log,
+# disputes to a recorded outcome (routers/review_moderation.py; docs/commerce/review-moderation.md).
+from PE.commerce.routers.review_moderation import router as review_moderation_router  # noqa: E402
+app.include_router(review_moderation_router, prefix="/api/v1")
 
 # AC-C8-6: every route declares its permission (core/permissions.py). An application with an undeclared route does
 # not start — it is refused here, at import, not found later.

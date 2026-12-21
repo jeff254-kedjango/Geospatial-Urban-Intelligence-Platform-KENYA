@@ -40,14 +40,24 @@ async function open(browser, options) {
 }
 
 /** Is the centre of every branch card the card itself (not something painted over it)? */
-const branchCardsOnTop = (page) => page.evaluate(() => {
+// (Round 5: the page scrolls smoothly — reset.css — so each card is scrolled to INSTANTLY and the page is let settle
+// before the hit test; before, the test hit-tested mid-scroll and passed only because the list was raised over
+// everything by a z-index work-around that is gone. 'nearest' stays: a card scrolled to the bottom edge must stop
+// clear of the basket bar and the dock — storefront.css scroll-margin.)
+const branchCardsOnTop = (page) => page.evaluate(async () => {
+  const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const still = async () => { let last = -1; let calm = 0; while (calm < 8) { await frame(); calm = scrollY === last ? calm + 1 : 0; last = scrollY; } };
+  await still();
   const panel = document.querySelector('[data-testid="storefront-branches"]');
-  return Array.from(panel.querySelectorAll('[data-testid="storefront-branch"]')).map((card) => {
-    card.scrollIntoView({ block: 'nearest' });
+  const out = [];
+  for (const card of Array.from(panel.querySelectorAll('[data-testid="storefront-branch"]'))) {
+    card.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    await still();
     const r = card.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return !!hit && panel.contains(hit);
-  });
+    out.push(!!hit && panel.contains(hit));
+  }
+  return out;
 });
 
 test.beforeAll(async ({ browser }) => {

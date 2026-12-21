@@ -118,9 +118,21 @@ def mine(db: Session, user_uuid: str, shop_id: str) -> dict:
 
 
 def my_baskets(db: Session, user_uuid: str) -> list[dict]:
+    """Every active basket of the caller (newest first, bounded), each priced now, with the shop's public display
+    name so the app-wide floating cart (2026-12-20) can say which shop each basket is in. One batch query for the
+    names — no N+1 on the names (each basket is still priced by ``basket_out``)."""
     rows = db.query(Basket).filter(Basket.customer_uuid == user_uuid, Basket.status == BASKET_ACTIVE).order_by(
         Basket.updated_at.desc(), Basket.id).limit(100).all()
-    return [basket_out(db, str(b.shop_id), b) for b in rows]
+    names = {}
+    shop_ids = list({str(b.shop_id) for b in rows})
+    if shop_ids:
+        names = {str(sid): name for sid, name in db.query(Shop.id, Shop.name).filter(Shop.id.in_(shop_ids)).all()}
+    out = []
+    for b in rows:
+        view = basket_out(db, str(b.shop_id), b)
+        view["shop_name"] = names.get(str(b.shop_id))
+        out.append(view)
+    return out
 
 
 def _item_for_basket(db: Session, shop_id: str, listing_id: str, variant_id: Optional[str]):

@@ -58,7 +58,7 @@ from PE.commerce.models.finance import (
     RECORD_PAYMENT, RECORD_REFUND, RECORD_REVERSAL, RECORD_SETTLEMENT, REASON_MAX, STATE_NONE, STATE_PAID,
     STATE_PARTIALLY_REFUNDED, STATE_REFUNDED, STATE_REVERSED, STATE_SETTLED, FinancialRecord,
 )
-from PE.commerce.models.operations import ORDER_CANCELLED, ShopOrder
+from PE.commerce.models.operations import ORDER_CANCELLED, ORDER_PLACED, ShopOrder
 from PE.commerce.services import authorisation, operations, payment_rail
 from PE.commerce.services.operations import OperationError
 
@@ -318,6 +318,11 @@ def record_payment(db: Session, ctx, shop_order_id: str, *, method: str, amount_
     if order.fulfilment_status == ORDER_CANCELLED:
         db.rollback()
         raise OperationError(409, "order-cancelled")
+    if order.fulfilment_status == ORDER_PLACED and order.acceptance_deadline is not None:
+        # closed-shop acceptance (Owner instruction of 2026-12-20): an order awaiting the shop's acceptance is either
+        # accepted first or cancelled by the system at its deadline — no money is recorded against it meanwhile
+        db.rollback()
+        raise OperationError(409, "order-awaiting-acceptance")
     if amount_cents != int(order.total_cents):
         db.rollback()
         raise OperationError(422, "amount-mismatch", order_total_cents=int(order.total_cents))
@@ -328,7 +333,13 @@ def record_payment(db: Session, ctx, shop_order_id: str, *, method: str, amount_
     if method == METHOD_RAIL:
         # The rail seam of the legacy settlement (services/payment_rail.py): the inert stub, or a test's fake. A
         # failure writes nothing.
-        rail = payment_rail.get_rail()
+        try:
+            rail = payment_rail.get_rail()
+        except payment_rail.RailUnavailable:
+            # production with only the inert stub (SR-C13-01): a rail payment would be a simulated payment — refused,
+            # nothing written
+            db.rollback()
+            raise OperationError(503, "payment-rail-unavailable")
         obligation = rail.record_obligation(order_id=str(order.id), locked_price_cents=amount_cents,
                                             seller_id=str(order.shop_id))
         # no commission is collected: none is assessed for a shop-order sale (COMMISSION_STATUS)

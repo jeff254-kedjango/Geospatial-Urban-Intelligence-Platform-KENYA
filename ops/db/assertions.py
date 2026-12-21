@@ -18,7 +18,8 @@ enters the database and is never held by the process that presents the assertion
   weespas-authority    the Weespas session authority     commerce_app       pe-db:commerce tenant
                        (authority process, introspection) twin_reviewer     pe-db:twin     reviewer
                                                           twin_contributor  pe-db:twin     contributor
-  weespas-api          the Weespas API process           weespas_app        pe-db:weespas  user, listing_state
+  weespas-api          the Weespas API process           weespas_app        pe-db:weespas  user, listing_state,
+                                                                                         attachment_scan
   weespas-worker       the Weespas Celery workers        weespas_worker     pe-db:weespas  retention, listing_state
 
 PostgreSQL holds only PUBLIC keys (``pe_auth.issuer_key``), registered with the provisioning (superuser) credential.
@@ -109,8 +110,12 @@ PROFILES: dict[str, dict] = {
                         "purposes": ("building_review",), "presenters": ("commerce_references",)},
     "twin-session": {"service": "twin", "issuer": ISSUER_AUTHORITY, "audience": AUD_TWIN,
                      "purposes": ("session",), "presenters": ("twin_reviewer", "twin_contributor")},
+    # M13 / H13-SF (gap register SF-5, 2026-12-20): ``attachment_scan`` — the shop floor's scanner principal (one
+    # attachment id, no subject): the verdict of an attachment scan is recorded under it, never under the uploader's
+    # user principal (weespas/shopfloor/security.py sf_scanner). A key registered before this purpose existed keeps
+    # its registration: scans then stay quarantined (fail closed) until a key is registered with this profile.
     "weespas-api": {"service": "weespas", "issuer": ISSUER_WEESPAS_API, "audience": AUD_WEESPAS,
-                    "purposes": ("user", "listing_state"), "presenters": ("weespas_app",)},
+                    "purposes": ("user", "listing_state", "attachment_scan"), "presenters": ("weespas_app",)},
     "weespas-worker": {"service": "weespas", "issuer": ISSUER_WEESPAS_WORKER, "audience": AUD_WEESPAS,
                        "purposes": ("retention", "listing_state"), "presenters": ("weespas_worker",)},
     # PROJECT-OWNER DECISIONS (2026-12-15 engineering, NOT an Owner decision itself). A decision that changes who may

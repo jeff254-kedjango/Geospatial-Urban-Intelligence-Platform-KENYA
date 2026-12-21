@@ -48,7 +48,8 @@ function guarded<T>(qc: QueryClient, session: CommerceSession | null, run: () =>
   };
 }
 
-function useOpsQuery<T>(session: CommerceSession | null, parts: unknown[], run: (s: CommerceSession) => Promise<T>, enabled = true) {
+function useOpsQuery<T>(session: CommerceSession | null, parts: unknown[], run: (s: CommerceSession) => Promise<T>, enabled = true,
+  refetchInterval?: (data: T | undefined) => number | false) {
   const qc = useQueryClient();
   return useQuery<T, Error>({
     queryKey: key(session, ...parts),
@@ -56,8 +57,15 @@ function useOpsQuery<T>(session: CommerceSession | null, parts: unknown[], run: 
     enabled: !!session && enabled,
     staleTime: STALE_MS,
     retry: governanceRetry,
+    ...(refetchInterval ? { refetchInterval: (q: { state: { data: T | undefined } }) => refetchInterval(q.state.data), refetchOnWindowFocus: true } : {}),
   });
 }
+
+/** Closed-shop acceptance (§9.7): while an order awaits the shop's acceptance its screen re-asks the server every
+ *  10 s (and on focus) — the state is the server's, the countdown only shows the time left. */
+export const AWAITING_ORDER_POLL_MS = 10_000;
+const pollWhileAwaiting = (order: api.ShopOrder | undefined) =>
+  (order?.acceptance?.state === 'awaiting' ? AWAITING_ORDER_POLL_MS : false);
 
 /** A cursor-paged list (newest first): the next page is asked with the server's `next_cursor`. */
 function useOpsPages<T extends { next_cursor: string | null }>(
@@ -152,8 +160,24 @@ export function useBranchChange(session: CommerceSession | null, shopId: string)
   );
 }
 
+/** The public hours: a server fault (5xx) or no answer is retried ONCE, a little later; an answer (4xx, a refused
+ *  token) never. Bounded on purpose — a failing hours endpoint costs at most two requests per shop until the
+ *  person presses "Try again" (round 5, 2026-12-20). */
+export function hoursRetry(failureCount: number, error: Error): boolean {
+  if (error instanceof DownstreamAuthError) return false;
+  if (error instanceof GovernanceApiError) return error.status >= 500 && failureCount < 1;
+  return failureCount < 1;
+}
+
 export function usePublicHours(session: CommerceSession | null, shopId: string, enabled = true) {
-  return useOpsQuery(session, ['public', shopId, 'hours'], (s) => api.getPublicHours(s, shopId), enabled);
+  const qc = useQueryClient();
+  return useQuery<api.PublicHoursOut, Error>({
+    queryKey: key(session, 'public', shopId, 'hours'),
+    queryFn: guarded(qc, session, () => api.getPublicHours(need(session), shopId)),
+    enabled: !!session && enabled,
+    staleTime: STALE_MS,
+    retry: hoursRetry,
+  });
 }
 
 /** The public hours of several shops at once (the storefront's branch picker), sharing the cache — and the
@@ -164,9 +188,14 @@ export function useBranchHours(session: CommerceSession | null, shopIds: string[
     queries: shopIds.map((shopId) => ({
       queryKey: key(session, 'public', shopId, 'hours'),
       queryFn: guarded(qc, session, () => api.getPublicHours(need(session), shopId)),
-      enabled: !!session && enabled,
+      // A query that has already FAILED (asked by the page, retried once) is not asked again because the picker
+      // becomes interested: enabling an observer of an errored query would fetch it — twice, with its retry.
+      enabled: !!session && enabled && qc.getQueryState(key(session, 'public', shopId, 'hours'))?.status !== 'error',
       staleTime: STALE_MS,
-      retry: governanceRetry,
+      retry: hoursRetry,
+      // The picker's observers join a query the page already asked: one that FAILED is not asked again just because
+      // the picker mounted or opened (the Visit card's "Try again" does that).
+      retryOnMount: false,
     })),
   });
 }
@@ -314,8 +343,13 @@ export function useBasket(session: CommerceSession | null, shopId: string, enabl
   return useOpsQuery(session, ['me', 'basket', shopId], (s) => api.getBasket(s, shopId), enabled);
 }
 
-export function useMyBaskets(session: CommerceSession | null) {
-  return useOpsQuery(session, ['me', 'baskets'], (s) => api.listMyBaskets(s));
+export function useMyBaskets(session: CommerceSession | null, enabled = true) {
+  return useOpsQuery(session, ['me', 'baskets'], (s) => api.listMyBaskets(s), enabled);
+}
+
+/** Items in the caller's open baskets — the number the floating cart shows (lines of every active basket). */
+export function basketItemCount(baskets: readonly api.BasketOut[] | undefined): number {
+  return (baskets ?? []).reduce((n, b) => n + b.lines.reduce((m, l) => m + l.quantity, 0), 0);
 }
 
 export function useSetBasketItem(session: CommerceSession | null, shopId: string) {
@@ -351,7 +385,8 @@ export function useMyShopOrders(session: CommerceSession | null, status: string 
 }
 
 export function useMyShopOrder(session: CommerceSession | null, orderId: string | null) {
-  return useOpsQuery(session, ['me', 'orders', 'one', orderId], (s) => api.getMyShopOrder(s, need(orderId)), !!orderId);
+  return useOpsQuery(session, ['me', 'orders', 'one', orderId], (s) => api.getMyShopOrder(s, need(orderId)), !!orderId,
+    pollWhileAwaiting);
 }
 
 export type MyOrderAction = { kind: 'cancel'; reason: string } | { kind: 'note'; note: string };
@@ -370,7 +405,26 @@ export function useShopOrders(session: CommerceSession | null, shopId: string, s
 }
 
 export function useShopOrder(session: CommerceSession | null, shopId: string, orderId: string | null) {
-  return useOpsQuery(session, shopParts(shopId, 'orders', 'one', orderId), (s) => api.getShopOrder(s, shopId, need(orderId)), !!orderId);
+  return useOpsQuery(session, shopParts(shopId, 'orders', 'one', orderId), (s) => api.getShopOrder(s, shopId, need(orderId)), !!orderId,
+    pollWhileAwaiting);
+}
+
+/** The orders awaiting this shop's acceptance (closed-shop acceptance, §9.7). Re-asked every 15 s and whenever the
+ *  window regains focus: a new order must be seen well within its five minutes. In the shop's order cache family, so
+ *  every order action re-reads it. */
+export const AWAITING_POLL_MS = 15_000;
+
+export function useAwaitingShopOrders(session: CommerceSession | null, shopId: string, enabled = true) {
+  const qc = useQueryClient();
+  return useQuery<api.ShopOrdersPage, Error>({
+    queryKey: key(session, ...shopParts(shopId, 'orders', 'awaiting')),
+    queryFn: guarded(qc, session, () => api.listShopOrders(need(session), shopId, { awaiting: true, limit: PAGE })),
+    enabled: !!session && enabled,
+    staleTime: 0,
+    refetchInterval: AWAITING_POLL_MS,
+    refetchOnWindowFocus: true,
+    retry: governanceRetry,
+  });
 }
 
 export type ShopOrderAction =

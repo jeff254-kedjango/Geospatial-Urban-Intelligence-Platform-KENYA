@@ -379,9 +379,12 @@ def test_the_defensive_allow_list_drops_every_unpublished_key(live):
         "location": {"status": "mapped", "lat": -1.29, "lng": 36.78, "basis": "shop_published_point"},
         "media": {"avatar_url": "https://img/x", "banner_url": None},
         # the synthetic-provenance indicator survives the allow-list
-        "provenance": {"development_data": False, "basis": "synthetic_provenance"},
-        # the registry (stood in above) confirmed the building of this card
-        "building_identity": {"state": "eligible", "development_data": False}}]
+        # (M13 AC-13H-17: with the record origin the door derives from that indicator)
+        "provenance": {"development_data": False, "basis": "synthetic_provenance", "origin": "real"},
+        # the registry (stood in above) confirmed the building of this card — of the card's own origin
+        "building_identity": {"state": "eligible", "development_data": False, "origin": "real"},
+        # M14 (H14.3, 2026-12-20): the claim the door decides from that verdict — a genuine identity: verified
+        "claims": {"point": "shop_published_point", "building": "verified_building_link", "verified_building_link": True}}]
     for private in ("SELLER-PRIVATE", "7321", "PRIVATE LTD", "rating_count", "+254199000001", "credit_limit",
                     "exposure", "internal"):
         assert private not in r.text

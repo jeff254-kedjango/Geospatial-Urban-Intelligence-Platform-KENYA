@@ -89,6 +89,25 @@ Since 2026-12-05 (OD-30, Owner direction) a review is accepted ONLY by a reviewe
 identified by the subject Weespas verified (services/reviewer_authority.py); the label, the database login and
 the OS account remain supporting audit evidence.
 
+Record origin (M13 H13.15, AC-13H-17 — core/data_origin.py)
+------------------------------------------------------------------------------------------------
+Every exported reference states the ORIGIN of its shop — ``real`` or ``synthetic``, from
+``synthetic_provenance`` (the shop and its business together) — and the twin links it only to an identity
+of the SAME origin, echoing ``origin`` and naming the identity's own ``identity_origin`` in the result.
+Nothing turns synthetic into real or drops it:
+
+  * export: a shop whose origin differs from its business's (``mismatch``) is NOT exported and is
+    counted (``refused_origin_mismatch``); in REAL mode (COMMERCE_ENV production / unset) a synthetic shop
+    is not exported either (``refused_synthetic``); when the origin cannot be read at all (the
+    provenance is unreadable or invisible to this credential) the export is refused whole — an unknown
+    origin is never exported as real;
+  * apply: a LINK is stored only when the shop's origin NOW is the one exported (``origin`` echoed), the
+    twin's ``identity_origin`` is that origin too, and the mode permits it. Otherwise the entry is applied
+    as ``invalid`` (no building — an established one is reported for review as ``building_ended``) and
+    counted with its reason (``refused_origin``, ``refused_origin_reasons``). A result entry without
+    ``identity_origin`` (an older twin release) is unknown: refused in real mode; tolerated and counted
+    (``identity_origin_unknown``) on the development tap.
+
 Privacy: a bundle holds shop ids and points — it is written owner-only (mode 0600). Nothing here logs
 a coordinate.
 """
@@ -105,6 +124,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from PE.commerce.core import data_origin as DO
 from PE.commerce.core.database import utcnow
 from PE.commerce.models.business import REVIEW_ACCEPTED, REVIEW_OPEN, ShopBuildingReview
 from PE.commerce.models.seller import LOCATION_MAPPED, LOCATION_UNMAPPED, Shop
@@ -206,6 +226,10 @@ def source_state(location_status: str | None, location_revision: int | None) -> 
     return f"{kind}:{int(location_revision or 0)}"
 
 
+_ORIGIN_SAMPLE = 50                 # shop ids refused for their origin listed in a summary (the count is exact)
+_RECORD_ORIGINS = (DO.REAL, DO.SYNTHETIC)
+
+
 def export_bundle(db: Session, *, actor: str = EXPORT_ACTOR) -> tuple[dict, dict]:
     """(bundle, stats) — one ``link`` reference per shop, ordered by shop id, each with the shop's
     stored point and the ``source_state`` (location status + revision) the reference is exported for —
@@ -218,18 +242,35 @@ def export_bundle(db: Session, *, actor: str = EXPORT_ACTOR) -> tuple[dict, dict
     grammar cannot carry, or whose point is not finite, is left out and counted in
     ``stats["skipped_unexportable"]`` (it stays unchecked) — never exported under another id."""
     references, skipped = [], 0
-    rows = (db.query(Shop.id, Shop.lat, Shop.lng, Shop.location_status, Shop.location_revision)
-            .order_by(Shop.id).yield_per(1000))
-    for shop_id, lat, lng, location_status, revision in rows:
+    mode = DO.process_mode()
+    rows = (db.query(Shop.id, Shop.lat, Shop.lng, Shop.location_status, Shop.location_revision, Shop.business_id)
+            .order_by(Shop.id).all())
+    origins = DO.shop_origins(db, [(r[0], r[5]) for r in rows])
+    if any(o["origin"] == DO.UNKNOWN for o in origins.values()):
+        raise Refused("the origin of the shops cannot be read (synthetic_provenance unreadable or not visible to this "
+                      "credential): an unknown origin is never exported as real")
+    mismatched, refused_synthetic = [], []
+    counted = {DO.REAL: 0, DO.SYNTHETIC: 0}
+    for shop_id, lat, lng, location_status, revision, _business in rows:
+        origin = origins[str(shop_id)]["origin"]
+        if origin == DO.MISMATCH:
+            mismatched.append(shop_id)               # never linked: its origin is not its business's
+            continue
+        if not DO.O.permitted(mode, origin):
+            refused_synthetic.append(shop_id)        # real mode: synthetic data is refused per operation
+            continue
         state = source_state(location_status, revision)
         if location_status != LOCATION_MAPPED and _exportable(shop_id, 0.0, 0.0):
-            references.append({"external_id": shop_id, "action": ACTION_UNLINK, "source_state": state})
+            references.append({"external_id": shop_id, "action": ACTION_UNLINK, "source_state": state,
+                               "origin": origin})
+            counted[origin] += 1
             continue
         if not _exportable(shop_id, lat, lng):
             skipped += 1
             continue
         references.append({"external_id": shop_id, "action": ACTION_LINK, "lon": float(lng), "lat": float(lat),
-                           "source_state": state})
+                           "source_state": state, "origin": origin})
+        counted[origin] += 1
     if len(references) > MAX_REFERENCES:
         raise Refused(f"{len(references)} shops exceed the twin's limit of {MAX_REFERENCES} references per bundle")
     doc = {
@@ -241,7 +282,11 @@ def export_bundle(db: Session, *, actor: str = EXPORT_ACTOR) -> tuple[dict, dict
         "references": references,
     }
     doc["bundle_sha256"] = body_sha256(doc, "bundle_sha256")
-    return doc, {"references": len(references), "skipped_unexportable": skipped}
+    return doc, {"references": len(references), "skipped_unexportable": skipped, "data_mode": mode,
+                 "origins": counted, "refused_origin_mismatch": len(mismatched),
+                 "refused_origin_mismatch_shop_ids": mismatched[:_ORIGIN_SAMPLE],
+                 "refused_synthetic": len(refused_synthetic),
+                 "refused_synthetic_shop_ids": refused_synthetic[:_ORIGIN_SAMPLE]}
 
 
 # ----------------------------- apply -----------------------------
@@ -295,6 +340,12 @@ def check_result(doc) -> dict:
                           "export a new bundle and have the twin process it with a release that echoes it")
         if match.group(1) != _STATE_OF_ACTION[action]:
             raise Refused(f"entry {shown!r}: action {action!r} does not go with the state {state[:40]!r}")
+        # AC-13H-17 (additive): the echoed origin of the shop and the origin of the identity, when present, are
+        # words of the shared vocabulary — anything else is refused, never read as real
+        if "origin" in r and r["origin"] not in _RECORD_ORIGINS:
+            raise Refused(f"entry {shown!r}: origin {str(r['origin'])[:20]!r} is not 'real' or 'synthetic'")
+        if "identity_origin" in r and r["identity_origin"] not in _RECORD_ORIGINS + (DO.UNKNOWN,):
+            raise Refused(f"entry {shown!r}: identity_origin {str(r['identity_origin'])[:20]!r} is not a known origin")
     return doc
 
 
@@ -389,8 +440,31 @@ def apply_result(db: Session, doc: dict, *, actor: str = APPLY_ACTOR) -> dict:
     unknown: list[str] = []
     stale: list[str] = []
     reported: list[dict] = []
+    refused_origin: list[str] = []
+    origin_reasons: dict[str, int] = {}
+    identity_origin_unknown = 0
     now = utcnow()
     recorded_by = system_principal(db)
+    mode = DO.process_mode()
+
+    def origin_refusal(entry: dict, origin_now: str) -> str | None:
+        """Why a LINK from this entry may not be stored for the shop as it is now (None = it may)."""
+        nonlocal identity_origin_unknown
+        if origin_now not in _RECORD_ORIGINS:
+            return f"shop-origin-{origin_now}"                  # mismatch (shop vs business) or unknown
+        if not DO.O.permitted(mode, origin_now):
+            return "synthetic-refused-in-real-mode"
+        if "origin" in entry and entry["origin"] != origin_now:
+            return "shop-origin-changed"
+        held = entry.get("identity_origin")
+        if held is None:
+            if mode == DO.REAL:
+                return "identity-origin-unknown"
+            identity_origin_unknown += 1                       # an older twin release: tolerated on the development tap
+            return None
+        if held != origin_now:
+            return "origin-mismatch"
+        return None
 
     def store(shop: Shop, wsp_id: str | None, status: str) -> None:
         nonlocal changed, unchanged
@@ -408,6 +482,7 @@ def apply_result(db: Session, doc: dict, *, actor: str = APPLY_ACTOR) -> dict:
             chunk = entries[start:start + _IN_CHUNK]
             shops = _lock_shops(db, [e["external_id"] for e in chunk])
             reviews = _open_reviews(db, list(shops))
+            origins = DO.shop_origins(db, [(s.id, s.business_id) for s in shops.values()])
             for entry in chunk:
                 shop = shops.get(entry["external_id"])
                 if shop is None:                 # not ours (or since removed): never created
@@ -422,6 +497,13 @@ def apply_result(db: Session, doc: dict, *, actor: str = APPLY_ACTOR) -> dict:
                     continue
                 wsp_id, status, refused = _decide(entry)
                 non_canonical += refused
+                if status in (LINKED, CONFLICT) and wsp_id is not None:
+                    why = origin_refusal(entry, origins[shop.id]["origin"])
+                    if why is not None:
+                        # AC-13H-17: never silently linked — applied as no building, counted with its reason
+                        refused_origin.append(shop.id)
+                        origin_reasons[why] = origin_reasons.get(why, 0) + 1
+                        wsp_id, status = None, INVALID
                 review = reviews.get(shop.id)
                 established = _established(shop, review)
                 report = dict(outcome=entry["status"], result_sha256=sha, actor=actor, reported=reported,
@@ -471,7 +553,7 @@ def apply_result(db: Session, doc: dict, *, actor: str = APPLY_ACTOR) -> dict:
         #                changed after the export). Never an unqualified success: the CLI exits
         #                EXIT_PARTIAL (3), and a new round (export → twin → apply) must follow.
         # Stale entries are never forced through and never counted as applied (``applied_entries``).
-        "status": STATUS_PARTIAL if stale else STATUS_COMPLETE,
+        "status": STATUS_PARTIAL if stale or refused_origin else STATUS_COMPLETE,
         # True = the transaction committed (whatever ``status`` says) — kept for existing readers.
         "applied": True,
         "applied_entries": applied_entries,
@@ -495,6 +577,13 @@ def apply_result(db: Session, doc: dict, *, actor: str = APPLY_ACTOR) -> dict:
         "review_required": len(reported),
         "reviews_opened": opened,
         "building_changes": reported[:_CHANGES_SAMPLE],
+        # AC-13H-17: links refused for their origin (stored as no building, status invalid) — exact count, reasons,
+        # bounded list; and links tolerated without the identity's origin on the development tap
+        "data_mode": mode,
+        "refused_origin": len(refused_origin),
+        "refused_origin_reasons": dict(sorted(origin_reasons.items())),
+        "refused_origin_shop_ids": refused_origin[:_ORIGIN_SAMPLE],
+        "identity_origin_unknown": identity_origin_unknown,
     }
 
 
@@ -692,11 +781,17 @@ def shops_by_building(db: Session, wsp_ids: list[str], *, limit: int) -> tuple[l
     unique = list(dict.fromkeys(wsp_ids))
     if not unique:
         return [], False
-    rows = (
+    query = (
         db.query(Shop)
         # M7: only a shop with a point is discoverable in a building (an unmapped shop holds no link).
         .filter(Shop.wsp_id.in_(unique), Shop.building_identity_status == LINKED,
-                Shop.location_status == LOCATION_MAPPED)
+                Shop.location_status == LOCATION_MAPPED))
+    if DO.is_real_mode():
+        # AC-13H-17, per operation: in real mode a shop recorded as synthetic (or of a synthetic business) is never
+        # presented in a building — excluded in the query itself
+        query = query.filter(~DO.synthetic_shop_clause(Shop.id, Shop.business_id))
+    rows = (
+        query
         .order_by(Shop.wsp_id, Shop.id)
         .limit(limit + 1)
         .all()

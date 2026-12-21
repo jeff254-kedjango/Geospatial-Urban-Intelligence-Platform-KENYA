@@ -29,11 +29,11 @@ from sqlalchemy.orm import Session
 
 from PE.commerce.core.config import settings
 from PE.commerce.models.engagement import ListingComment, ListingInquiry, SavedListing
-from PE.commerce.models.listing import Listing
+from PE.commerce.models.listing import POST_KIND_PRODUCT, Listing
 from PE.commerce.models.order import Order
 from PE.commerce.models.seller import Shop
 from PE.commerce.schemas.quick_buys import BUCKET_INTEREST, BUCKET_NEAR, BUCKET_TRENDING
-from PE.commerce.services import boost, proximity, ranking
+from PE.commerce.services import boost, feed_order, proximity, ranking
 
 # Media path segment marking a trade video (mirrors the frontend utils/media.isVideoUrl). A video's
 # URL is never used as the grid thumbnail — the grid is an image surface (videos live in the
@@ -205,8 +205,10 @@ def _near_rows(db, lat, lng, near_radius_m, filters, *, limit, now) -> list[Quic
     if shop_ids is not None and not shop_ids:
         return []  # a category filter that matches no shop ⇒ no near items (correct, not an error)
 
+    # Quick Buys is a PRODUCT surface (2026-12-20, "posts are not products"): a plain post never appears here.
     candidates = proximity.search_listings(
         db, lat, lng, near_radius_m, limit=settings.feed_max_candidates, now=now,
+        post_kind=POST_KIND_PRODUCT,
     )
     price_clauses = _price_filter(filters)
     rows: list[QuickBuyRow] = []
@@ -216,9 +218,11 @@ def _near_rows(db, lat, lng, near_radius_m, filters, *, limit, now) -> list[Quic
         if shop_ids is not None and str(listing.shop_id) not in shop_ids:
             continue
         rows.append(QuickBuyRow(listing=listing, distance_m=distance_m, bucket=BUCKET_NEAR))
-    # Rank exactly like the feed so the near lane is consistent, then take the bounded head.
+    # Rank exactly like the feed so the near lane is consistent (2026-12-20: distance band of the item's own shop
+    # first, score inside the band, then business diversity — services/feed_order.py), then take the bounded head.
+    edges = tuple(settings.feed_proximity_bands_m)
     rows.sort(
-        key=lambda r: ranking.score(
+        key=lambda r: (-feed_order.band_of(r.distance_m, edges), ranking.score(
             distance_m=r.distance_m, created_at=r.listing.created_at,
             intent_weight=r.listing.intent_weight, now=now,
             w_distance=settings.feed_w_distance, w_freshness=settings.feed_w_freshness,
@@ -226,8 +230,20 @@ def _near_rows(db, lat, lng, near_radius_m, filters, *, limit, now) -> list[Quic
             halflife_h=settings.feed_freshness_halflife_h,
             promo_started_at=r.listing.promo_started_at,
             promo_expires_at=r.listing.promo_expires_at, w_promo=settings.feed_w_promo,
-        ),
+        ), str(r.listing.id)),
         reverse=True,
+    )
+    shop_ids_seen = {str(r.listing.shop_id) for r in rows}
+    business = {}
+    if shop_ids_seen:
+        business = {str(sid): str(bid or sid) for sid, bid in
+                    db.query(Shop.id, Shop.business_id).filter(Shop.id.in_(list(shop_ids_seen))).all()}
+    rows = feed_order.diversify(
+        rows,
+        business=lambda r: business.get(str(r.listing.shop_id), str(r.listing.shop_id)),
+        band=lambda r: feed_order.band_of(r.distance_m, edges),
+        window=settings.feed_diversity_window,
+        lookahead=settings.feed_diversity_lookahead,
     )
     return rows[:limit]
 
@@ -244,6 +260,7 @@ def _outer_query(db, lat, lng, near_radius_m, outer_cap_m, filters, *, exclude_i
         .filter(
             Listing.is_public_clause(),   # active AND published (M9: a draft / withdrawn item is in no public lane)
             proximity._buyable_or_post(),
+            Listing.post_kind == POST_KIND_PRODUCT,   # a product surface: posts never appear (2026-12-20)
             proximity._not_expired_story(now),
             outer_pred,                       # within the outer cap
             cast(distance, Float) > near_radius_m,  # strictly BEYOND the near radius
@@ -336,7 +353,7 @@ def build_quick_buys(
         grants = boost.eligible_grants(db, lat, lng, now=now, target_type="listing")
         grant_ids = [str(g.target_id) for g in grants]
         if grant_ids:
-            resolved = proximity.visible_listings_by_ids(db, grant_ids, lat, lng)
+            resolved = proximity.visible_listings_by_ids(db, grant_ids, lat, lng, post_kind=POST_KIND_PRODUCT)
             # Need shop categories to honour a category filter on this path.
             if filters.categories:
                 shop_id_set = {str(li.shop_id) for li, _ in resolved}

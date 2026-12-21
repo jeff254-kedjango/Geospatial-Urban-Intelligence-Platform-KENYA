@@ -18,6 +18,7 @@ import { useStorefront, useStorefrontByHandle } from '../hooks/useStorefront';
 import { useShopProfile } from '../hooks/useShopProfile';
 import { storefrontPath } from '../components/trade/ops/opsPaths';
 import Storefront from '../components/trade/Storefront';
+import { orderedShops } from '../components/trade/storefront/orderedShops';
 import RadarLoader from '../components/ui/RadarLoader';
 import './ShopPage.css';
 
@@ -35,43 +36,48 @@ const ShopPageShell: React.FC<{ children: React.ReactNode; name?: string }> = ({
 const ShopPage: React.FC = () => {
   const { key = '' } = useParams<{ key: string }>();
   const [params, setParams] = useSearchParams();
-  const { session } = useCommerceSession();
+  const { session, error: sessionError } = useCommerceSession();
+  const { isRestoring, isAuthenticated } = useAuth();
+  // Until the sign-in has been restored and the Commerce token minted, there is no session YET: the storefront waits
+  // (its skeleton) instead of reporting a load error or inviting a signed-in customer to sign in (round 5).
+  const sessionPending = !session && (isRestoring || (isAuthenticated && !sessionError));
   const branchId = params.get('branch');
   const onBranchChange = (id: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('branch', id); return n; }, { replace: true });
 
   // Handle path: "@handle" — the "@" is a marker only, stripped before it reaches the API.
   if (key.startsWith('@')) {
-    return <ShopByHandleInner handle={key.slice(1)} session={session} branchId={branchId} onBranchChange={onBranchChange} />;
+    return <ShopByHandleInner handle={key.slice(1)} session={session} sessionPending={sessionPending} branchId={branchId} onBranchChange={onBranchChange} />;
   }
   // Legacy sellerId path — resolve once, redirect to the canonical handle URL if the shop has one.
-  return <ShopBySellerIdInner sellerId={key} session={session} branchId={branchId} onBranchChange={onBranchChange} search={params.toString()} />;
+  return <ShopBySellerIdInner sellerId={key} session={session} sessionPending={sessionPending} branchId={branchId} onBranchChange={onBranchChange} search={params.toString()} />;
 };
 
 interface InnerProps {
   session: ReturnType<typeof useCommerceSession>['session'];
+  sessionPending: boolean;
   branchId: string | null;
   onBranchChange: (id: string) => void;
 }
 
-const ShopByHandleInner: React.FC<InnerProps & { handle: string }> = ({ handle, session, branchId, onBranchChange }) => {
+const ShopByHandleInner: React.FC<InnerProps & { handle: string }> = ({ handle, session, sessionPending, branchId, onBranchChange }) => {
   const q = useStorefrontByHandle(session, handle || null);      // dedupes with the Storefront's own read
   return (
-    <ShopPageShell name={q.data?.shops.find((s) => s.shop.id === branchId)?.shop.name ?? q.data?.shops[0]?.shop.name ?? q.data?.display_name}>
-      <Storefront session={session} entry={{ handle }} branchId={branchId} onBranchChange={onBranchChange} />
+    <ShopPageShell name={q.data?.shops.find((s) => s.shop.id === branchId)?.shop.name ?? orderedShops(q.data)[0]?.shop.name ?? q.data?.display_name}>
+      <Storefront session={session} sessionPending={sessionPending} entry={{ handle }} branchId={branchId} onBranchChange={onBranchChange} />
     </ShopPageShell>
   );
 };
 
-const ShopBySellerIdInner: React.FC<InnerProps & { sellerId: string; search: string }> = ({ sellerId, session, branchId, onBranchChange, search }) => {
+const ShopBySellerIdInner: React.FC<InnerProps & { sellerId: string; search: string }> = ({ sellerId, session, sessionPending, branchId, onBranchChange, search }) => {
   const q = useStorefront(session, sellerId || null);
-  const handle = q.data?.shops[0]?.shop.handle ?? null;
+  const handle = orderedShops(q.data)[0]?.shop.handle ?? null;
   if (handle) {
     // `replace` so the back button still points at wherever the buyer came from; the branch is kept.
     return <Navigate to={`/shop/@${encodeURIComponent(handle)}${search ? `?${search}` : ''}`} replace />;
   }
   return (
-    <ShopPageShell name={q.data?.shops.find((s) => s.shop.id === branchId)?.shop.name ?? q.data?.shops[0]?.shop.name ?? q.data?.display_name}>
-      <Storefront session={session} entry={{ sellerId }} branchId={branchId} onBranchChange={onBranchChange} />
+    <ShopPageShell name={q.data?.shops.find((s) => s.shop.id === branchId)?.shop.name ?? orderedShops(q.data)[0]?.shop.name ?? q.data?.display_name}>
+      <Storefront session={session} sessionPending={sessionPending} entry={{ sellerId }} branchId={branchId} onBranchChange={onBranchChange} />
     </ShopPageShell>
   );
 };

@@ -146,8 +146,9 @@ def test_every_exported_reference_names_the_location_state_it_was_exported_for(c
     bundle, _ = bi.export_bundle(db_session)
     refs = {r["external_id"]: r for r in bundle["references"]}
     assert refs[mapped["id"]] == {"external_id": mapped["id"], "action": "link", "lon": 36.82, "lat": -1.29,
-                                  "source_state": "mapped:0"}
-    assert refs[unmapped["id"]] == {"external_id": unmapped["id"], "action": "unlink", "source_state": "unmapped:0"}
+                                  "source_state": "mapped:0", "origin": "real"}  # M13 AC-13H-17: + origin (additive)
+    assert refs[unmapped["id"]] == {"external_id": unmapped["id"], "action": "unlink", "source_state": "unmapped:0",
+                                    "origin": "real"}
     # every change of the point is a new state; an edit of the details is not
     _patch(client, "owner-1", mapped["id"], floor="2", entrance="east")
     assert _row(db_session, mapped["id"]).location_revision == 0

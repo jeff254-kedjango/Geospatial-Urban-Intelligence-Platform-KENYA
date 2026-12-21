@@ -39,6 +39,10 @@ Who reaches what (policies for commerce_app; PUBLIC where rows are published; no
                         guard only (legal fulfilment moves; the buyer only cancels a placed order; never deleted).
   shop_order_lines      read: when the order is visible. append: the buyer, while the order is being placed.
   shop_order_events     read: when the order is visible. append: a party, as itself.
+
+Closed-shop acceptance (Owner instruction of 2026-12-20): the order-acceptance worker's policies (purpose ``sweeper``)
+and the order notices are core/rls_acceptance.py's; the shop-order guard below refuses the system's cancellation to
+every person and every other move to the system.
 """
 from __future__ import annotations
 
@@ -359,6 +363,15 @@ BEGIN
         RAISE EXCEPTION 'shop_orders: % -> % is not a move of the fulfilment machine', OLD.fulfilment_status,
             NEW.fulfilment_status USING ERRCODE = '42501';
     END IF;
+    -- closed-shop acceptance (Owner instruction of 2026-12-20): the SYSTEM cancels only an order that awaited the
+    -- shop's acceptance, from placed, as the system; no verified person ever records a cancellation as the system
+    IF NEW.fulfilment_status = 'cancelled' AND (NEW.cancelled_role = 'system' OR NEW.cancelled_by = 'system') THEN
+        IF p IS NOT NULL OR OLD.fulfilment_status <> 'placed' OR OLD.acceptance_deadline IS NULL
+           OR NEW.cancelled_role IS DISTINCT FROM 'system' OR NEW.cancelled_by IS DISTINCT FROM 'system' THEN
+            RAISE EXCEPTION 'shop_orders: only the system cancels an order the shop did not accept in time, and only that'
+                USING ERRCODE = '42501';
+        END IF;
+    END IF;
     IF p IS NOT NULL THEN
         IF NOT commerce_operates_shop(OLD.shop_id) AND NOT (OLD.buyer_uuid = p AND OLD.fulfilment_status = 'placed'
                 AND NEW.fulfilment_status = 'cancelled') THEN
@@ -481,4 +494,9 @@ OPERATIONS_ADDITIVE_DDL: tuple[str, ...] = (
     "FROM listings l JOIN shops s ON s.id = l.shop_id "
     "WHERE l.post_kind = 'product' AND l.has_variants = false AND l.stock_qty >= 0 "
     "AND NOT EXISTS (SELECT 1 FROM inventory_ledger g WHERE g.listing_id = l.id)",
+    #   6) closed-shop acceptance (Owner instruction of 2026-12-20): the acceptance deadline of a shop order - NULL on
+    #      every existing order (none of them awaited an acceptance) - and the index of the worker's due scan. The
+    #      notice tables are new (create_all makes them; core/rls_acceptance.py holds their policies).
+    "ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS acceptance_deadline TIMESTAMP WITH TIME ZONE",
+    "CREATE INDEX IF NOT EXISTS ix_shop_orders_acceptance_due ON shop_orders (fulfilment_status, acceptance_deadline)",
 )

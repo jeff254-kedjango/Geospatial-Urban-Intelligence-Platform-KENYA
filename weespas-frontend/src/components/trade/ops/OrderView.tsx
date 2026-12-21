@@ -9,14 +9,18 @@ import type { ShopOrder } from '../../../api/shopOperations';
 import PersonId from '../seller/team/PersonId';
 import { formatWhen } from '../seller/team/teamText';
 import { actorLabel, formatMoney, fulfilmentLabel, historyEventLabel, methodLabel, paymentNote } from './opsText';
+import AcceptanceStatus from './AcceptanceStatus';
 
 interface OrderViewProps {
   order: ShopOrder;
   /** The viewer's own id (GET /me/memberships) — adds "(you)" to a person; member view only. */
   me?: string | null;
+  /** Closed-shop acceptance (§9.7): whose screen this is, and what to do when the countdown reaches zero. */
+  acceptanceViewer?: 'customer' | 'shop';
+  onAcceptanceElapsed?: () => void;
 }
 
-const OrderView: React.FC<OrderViewProps> = ({ order, me }) => (
+const OrderView: React.FC<OrderViewProps> = ({ order, me, acceptanceViewer = 'customer', onAcceptanceElapsed }) => (
   <div className="ops__order" data-testid="order-view" data-order-id={order.id}>
     <p className="team__note">
       <strong>{order.shop_name}</strong>{' · '}{methodLabel(order.fulfilment_method)}
@@ -26,6 +30,7 @@ const OrderView: React.FC<OrderViewProps> = ({ order, me }) => (
     <p className="ops__state" data-testid="order-status" data-status={order.fulfilment_status}>
       Fulfilment: <strong>{fulfilmentLabel(order.fulfilment_status)}</strong>
     </p>
+    <AcceptanceStatus acceptance={order.acceptance} viewer={acceptanceViewer} onElapsed={onAcceptanceElapsed} />
     <p className="team__notice" role="note" data-testid="order-payment-note" data-financial-state={order.financial_state}>
       {paymentNote(order)}
     </p>

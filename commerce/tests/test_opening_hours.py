@@ -382,7 +382,10 @@ def test_public_hours_report_open_now_and_the_next_change(client, world):
     w = world
     ok(put_hours(client, w["owner"], w["a"], WEEK_BODY))
     public = hours(client, w["customer"], w["a"], nbo(MON, 12))
-    assert set(public) == {"shop_id", "timezone", "weekly", "exceptions", "status", "fulfilment"}
+    # 2026-12-20 (closed-shop acceptance): + the window a closed shop has to accept an order (the Owner's 300 s)
+    assert set(public) == {"shop_id", "timezone", "weekly", "exceptions", "status", "fulfilment",
+                           "acceptance_window_seconds"}
+    assert public["acceptance_window_seconds"] == 300
     assert public["shop_id"] == w["a"] and public["timezone"] == TZ and public["exceptions"] == []
     # the defaults of a shop that never set its settings
     assert public["fulfilment"] == {"collection_offered": True, "delivery_offered": False,

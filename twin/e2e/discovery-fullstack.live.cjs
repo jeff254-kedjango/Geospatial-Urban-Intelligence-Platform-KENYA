@@ -282,7 +282,7 @@ test('J11 street exploration along a traced centreline through the Kilimani butc
   // by the registry (through the Weespas door) — and labelled development data
   await expect(hit).toHaveAttribute('data-linked', 'yes');
   await expect(hit).toHaveAttribute('data-link-state', 'eligible');
-  await expect(hit.getByTestId('discovery-card-note')).toContainText(`in building ${DEV.kilimani} (development identity)`);
+  await expect(hit.getByTestId('discovery-card-note')).toContainText(`Development data — development building link: ${DEV.kilimani}`);
   await expect(hit.getByTestId('provenance-label')).toHaveText('Development data');
   // (the bakery 160 m south of the trace is outside its 40 m width: not on this street)
   await expect(page.getByTestId('street-shop').filter({ hasText: 'Synthetic Kilimani Bakery (DEV)' })).toHaveCount(0);
@@ -452,7 +452,7 @@ test('J15–J16 [development identities; BROWSER-FIXTURE for one malformed answe
   await dialog.getByTestId('discovery-card-profile').first().click();
   await expect(page.getByTestId('discovery-popup')).toHaveCount(0);
   await expect(page.getByTestId('discovery-profile')).toBeVisible();
-  await expect(page.getByTestId('discovery-profile-where')).toContainText(`In building ${A.FAR} (development identity)`);
+  await expect(page.getByTestId('discovery-profile-where')).toContainText(`Development data — development building link: ${A.FAR}`);
   await page.getByTestId('discovery-profile-close').click();
   await page.getByTestId('discovery-workbench-close').click();
   // keyboard: the 3-shop building
@@ -534,10 +534,10 @@ test('J21 a shop linked by the workflow to a DEVELOPMENT identity (genuine M4 fo
   await expect(cardEl).toHaveCount(1);
   await expect(cardEl).toHaveAttribute('data-linked', 'yes');
   await expect(cardEl).toHaveAttribute('data-development', 'yes');
-  await expect(cardEl.getByTestId('discovery-card-note')).toHaveText('In a building (development identity, confirmed by the twin)');
+  await expect(cardEl.getByTestId('discovery-card-note')).toHaveText('Development data — development building link (not a verified building)');
   await expect(cardEl.getByTestId('provenance-label')).toHaveText('Development data');
   await page.getByTestId('discovery-open-profile').click();
-  await expect(page.getByTestId('discovery-profile-where')).toHaveText(`In building ${DEV.kilimani} (development identity)`);
+  await expect(page.getByTestId('discovery-profile-where')).toHaveText(`Development data — development building link: ${DEV.kilimani}`);
   await expect(page.getByTestId('discovery-profile-provenance')).toHaveText('Development data');
   await expect(page.getByTestId('discovery-catalogue-provenance')).toHaveText('Development data');
   await expect(page.getByTestId('shop-cart')).toHaveCount(0);
@@ -558,7 +558,7 @@ test('J22 Weespas /trade/discover: the building is named only once Weespas confi
   const results = page.getByTestId('discover-results');
   const butcher = results.getByTestId('discover-shop').filter({ hasText: 'Synthetic Kilimani Butchery (DEV)' });
   await expect(butcher).toHaveCount(1);
-  await expect(butcher.getByTestId('discover-where')).toContainText('In a building of the 3D city (development identity)', { timeout: 30_000 });
+  await expect(butcher.getByTestId('discover-where')).toContainText('Development data — development building link (not a verified building)', { timeout: 30_000 });
   await expect(butcher).toHaveAttribute('data-building', 'confirmed');
   await expect(butcher.getByTestId('discover-provenance')).toHaveText('Development data');
   const bakery = results.getByTestId('discover-shop').filter({ hasText: 'Synthetic Kilimani Bakery (DEV)' });

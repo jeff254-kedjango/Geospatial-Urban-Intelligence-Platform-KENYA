@@ -29,6 +29,7 @@ from PE.commerce.models import aggregates
 from PE.commerce.models.listing import Listing
 from PE.commerce.models.order import Order, STATUS_SETTLED
 from PE.commerce.models.review import Review
+from PE.commerce.services import review_moderation
 from PE.commerce.models.seller import Shop
 
 # ─────────────────────────── weights ───────────────────────────
@@ -176,7 +177,8 @@ def _load_signals_for_shops(
     # Rating aggregate per seller. AVG + COUNT.
     rating_rows = (
         db.query(Review.seller_id, func.avg(Review.rating), func.count(Review.id))
-        .filter(Review.seller_id.in_(seller_ids))
+        # M13 (AC-C13-2): a review a moderation decision hid counts nowhere (services/review_moderation.py)
+        .filter(Review.seller_id.in_(seller_ids), review_moderation.visible_clause())
         .group_by(Review.seller_id)
         .all()
     )

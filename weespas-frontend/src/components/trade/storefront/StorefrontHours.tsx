@@ -101,4 +101,23 @@ const StorefrontHours: React.FC<{ hours: PublicHoursOut }> = ({ hours }) => {
   );
 };
 
+/** The hours card's own structure with its text made invisible, held while the hours load: the same status line, the
+ *  same seven tiles, a chip and the zone line — so the card is (for a usual week) exactly as tall as the answer and
+ *  nothing below it (the tabs, the catalogue) moves when it arrives (round 5, 2026-12-20). */
+export const HoursSkeleton: React.FC = () => (
+  <section className="st-hours st-hours--skeleton" aria-hidden="true" data-testid="shop-hours-loading">
+    <div className="st-status"><span className="st-status__dot" /><strong className="st-status__headline">Open now</strong></div>
+    <ol className="st-week">
+      {WEEKDAY_SHORT.map((d) => (
+        <li key={d} className="st-week__day">
+          <span className="st-week__name">{d}</span>
+          <span className="st-week__time"><span>08:00</span><span className="st-week__dash"> – </span><span>20:00</span></span>
+        </li>
+      ))}
+    </ol>
+    <div className="st-ways"><ul className="st-ways__list"><li className="st-way">Collection</li></ul></div>
+    <p className="st-hours__zone">Times are local</p>
+  </section>
+);
+
 export default StorefrontHours;

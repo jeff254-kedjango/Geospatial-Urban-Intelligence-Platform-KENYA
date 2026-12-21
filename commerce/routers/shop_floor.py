@@ -27,6 +27,15 @@ One route per permission, because a route declares exactly one (core/permissions
     POST /shops/{shop_id}/shop-floor/authority/reply         customers.conversation.reply   (attributed)
     POST /shops/{shop_id}/shop-floor/authority/prompt        customers.prompt.send          (attributed)
     POST /shops/{shop_id}/shop-floor/authority/call          customers.call.answer          (attributed)
+    GET  /shops/{shop_id}/shop-floor/authority/call-manage   customers.call.manage
+    POST /shops/{shop_id}/shop-floor/authority/attachment    customers.attachment.send      (attributed)
+    POST /shops/{shop_id}/shop-floor/authority/control       customers.control.manage       (attributed)
+
+M13 / H13-SF (AC-13H-4): the last three make the nine shop-floor capabilities distinct (conversation read · reply ·
+prompt · profile · call answer / manage · presence · attachments · customer controls · platform moderation — the
+ninth is Weespas's platform staff role, not a shop membership, and has no route here). Read-only authority opens none
+of the write capabilities: each is its own permission, decided here, enforced by Weespas and, independently, by
+PostgreSQL (weespas/shopfloor/security.py).
 
 Every route is MEMBERSHIP-bound: none is a discovery route, and none answers a person who is not a member. (What a
 CUSTOMER's chat window shows as the shop — its published name and picture — Weespas reads from the existing public
@@ -165,4 +174,28 @@ def prompt_authority(shop_id: str, db: Session = Depends(scoped_db), ctx: Author
 def call_authority(shop_id: str, db: Session = Depends(scoped_db), ctx: Authorised = Depends(authorised),
                    _principal: CommercePrincipal = Depends(_door)) -> ShopFloorAuthorityOut:
     """May the caller answer a customer's voice call to this shop now? (attributed, no content)"""
+    return _answer(db, ctx, shop_id)
+
+
+@router.get("/shops/{shop_id}/shop-floor/authority/call-manage", response_model=ShopFloorAuthorityOut)
+@declare("customers.call.manage", binding=MEMBERSHIP, scope=SCOPE_SHOP)
+def call_manage_authority(shop_id: str, db: Session = Depends(scoped_db), ctx: Authorised = Depends(authorised),
+                          _principal: CommercePrincipal = Depends(_door)) -> ShopFloorAuthorityOut:
+    """May the caller manage a call they answered (connected, signals, end)? (polled with the signals: not attributed)"""
+    return _answer(db, ctx, shop_id)
+
+
+@router.post("/shops/{shop_id}/shop-floor/authority/attachment", response_model=ShopFloorAuthorityOut)
+@declare("customers.attachment.send", binding=MEMBERSHIP, scope=SCOPE_SHOP)
+def attachment_authority(shop_id: str, db: Session = Depends(scoped_db), ctx: Authorised = Depends(authorised),
+                         _principal: CommercePrincipal = Depends(_door)) -> ShopFloorAuthorityOut:
+    """May the caller send an image or a voice note in this shop's conversations now? (attributed, no content)"""
+    return _answer(db, ctx, shop_id)
+
+
+@router.post("/shops/{shop_id}/shop-floor/authority/control", response_model=ShopFloorAuthorityOut)
+@declare("customers.control.manage", binding=MEMBERSHIP, scope=SCOPE_SHOP)
+def control_authority(shop_id: str, db: Session = Depends(scoped_db), ctx: Authorised = Depends(authorised),
+                      _principal: CommercePrincipal = Depends(_door)) -> ShopFloorAuthorityOut:
+    """May the caller block / unblock a customer or end a conversation for this shop now? (attributed, no content)"""
     return _answer(db, ctx, shop_id)

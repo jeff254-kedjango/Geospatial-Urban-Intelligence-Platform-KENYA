@@ -168,6 +168,8 @@ export interface FeedQuery {
   cursor?: string | null;
   limit?: number;
   kind?: FeedKind;
+  /** Timeline kind filter (2026-12-20): 'post' = plain posts only (the phone timeline), 'product' = sellable only. */
+  post_kind?: PostKind;
 }
 
 /** Fetch one page of the proximity feed. The cursor is the opaque keyset cursor from the previous
@@ -181,6 +183,7 @@ export async function getFeed(
   if (q.cursor) params.set('cursor', q.cursor);
   if (q.limit != null) params.set('limit', String(q.limit));
   if (q.kind) params.set('kind', q.kind);
+  if (q.post_kind) params.set('post_kind', q.post_kind);
   return fetchJson<FeedResponse>(`${apiBase(session.commerce_url)}/feed?${params.toString()}`, {
     ...crossOrigin,
     headers: authHeaders(session.token),
@@ -257,6 +260,8 @@ export interface QuickBuyItem {
   thumbnail_url: string | null;
   distance_m: number;
   pricing_mode: 'fixed' | 'bargain';
+  /** Sold in variants: "Buy" opens the shop to choose one instead of adding to the basket (2026-12-20). */
+  has_variants?: boolean;
   bucket: 'near' | 'interest' | 'trending';
 }
 
@@ -366,6 +371,8 @@ export interface FlashSaleItem {
   expires_at: string;          // ISO — the window close ("expires in less than an hour")
   distance_m: number | null;   // display-only (flash sales are nationwide); may be null
   pricing_mode: 'fixed' | 'bargain';
+  /** Sold in variants: "Buy" opens the shop instead of adding to the basket (2026-12-20). */
+  has_variants?: boolean;
 }
 
 export interface FlashSalesResponse {
@@ -799,6 +806,8 @@ export interface ReviewOut {
    *  returns says it; a screen never shows a review without saying which it is. */
   verified?: boolean;
   basis?: 'verified_purchase' | null;
+  /** M13 / WP-C13 (AC-C13-2): reported and awaiting a moderator's decision — still shown (and counted) meanwhile. */
+  under_review?: boolean;
 }
 
 /** Aggregate score for a seller. `average` is null when `count` is 0 (unrated, distinct from a

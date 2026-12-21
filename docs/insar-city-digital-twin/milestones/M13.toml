@@ -47,9 +47,34 @@ source = "07 §2 M13 row; 05 §6.9"
 work_package = "Core"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (07 §2 M13 row; 05 §6.9); the check is not designed yet — wire it when the milestone starts"
+paths = ["twin/migrations/0029_m13_*.sql", "twin/inspection/**/*.py", "twin/api/inspection.py", "twin/tests/m13_support.py",
+         "docs/insar-city-digital-twin/m13/core-evidence-inventory.md"]
+limitations = "Development pathway only (synthetic professionals, credentials, buildings and files; development building identities). Credential verification is a designated reviewer's recorded action — no professional register is queried (external, R-04 / DS-PRO-005); no reviewer is designated in any real database (Owner). Photo positions are read from JPEG EXIF only (a PNG has no position: no_gps). No malware scanner is called (06 §4; M16)."
+
+[[criteria.checks]]
+id = "database-and-api"
+type = "pytest"
+profile = "twin"
+targets = ["twin/tests/test_m13_evidence_quality.py", "twin/tests/test_m13_migration_0029.py",
+           "twin/tests/test_m13_api.py::test_the_inspection_journey_and_the_four_quality_rules_at_the_api",
+           "twin/tests/test_m13_api.py::test_integrity_declared_hash_media_type_and_tampering",
+           "twin/tests/test_m13_api.py::test_professional_verification_needs_a_verified_credential_at_the_api"]
+threshold = "05 §6.9 on disposable PostGIS with the real restricted roles: required-field completeness 100 % (asset wsp_id, inspector, credential ref, date, method, findings, evidence files — enforced by the database, deferred file check); 100 % of files with a SHA-256 computed at upload; 100 % of professionally_verified events rest on a prior reviewer verification of the actor's own credential in force (and no other table can declare it); photo GPS within 100 m of the building geometry (PostGIS) or flagged. All pass, 0 skipped"
+
+[[criteria.checks]]
+id = "browser"
+type = "browser"
+profile = "twin-e2e"
+targets = ["twin/e2e/inspection.e2e.cjs"]
+paths = ["InSAR-Final-main/frontend/src/components/condition/InspectionPanel.tsx", "InSAR-Final-main/frontend/src/lib/inspectionApi.ts", "twin/e2e/stack.py"]
+threshold = "real Chromium against the real twin API on a disposable stack: credential recorded → designated reviewer verifies → assigned professional submits photos + report (a photo 800 m away is flagged) → under review → attested professionally_verified → owner reads it with hash-checked downloads; stranger refused. Every journey passes, 0 skipped, 0 flaky"
+
+[[criteria.checks]]
+id = "record"
+type = "doc"
+path = "docs/insar-city-digital-twin/m13/core-evidence-inventory.md"
+must_contain = ["05 §6.9", "Required-field completeness", "Evidence integrity", "Credential verified before `professionally_verified`", "Location consistency", "EXTERNAL or an Owner item"]
+threshold = "the inventory and the enforcement table of the four 05 §6.9 requirements are recorded"
 
 [[criteria]]
 id = "M13-CORE-2"
@@ -58,9 +83,16 @@ source = "07 §2 M13 row"
 work_package = "Core"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (07 §2 M13 row); the check is not designed yet — wire it when the milestone starts"
+paths = ["twin/migrations/0029_m13_*.sql", "twin/inspection/**/*.py", "twin/api/inspection.py", "twin/tests/m13_support.py",
+         "docs/insar-city-digital-twin/m13/core-evidence-inventory.md"]
+limitations = "Development pathway only (synthetic accounts and files). The role model tested is the twin's: owner = M12 ownership link (a Weespas ownership attestation, verified by the twin API), assigned professional = assignment + verified credential, reviewer = staff / admin + Owner designation credential_review (a TEST FIXTURE designation; none exists in a real database). Institutional (organisation-agreement) access is not built."
+
+[[criteria.checks]]
+id = "database-and-api"
+type = "pytest"
+profile = "twin"
+targets = ["twin/tests/test_m13_access_control.py", "twin/tests/test_m13_api.py::test_per_category_access_at_the_api"]
+threshold = "for each evidence category (credential_document C2, site_photo C3, inspection_report C5, measurement_record C5) and each actor (owner, other owner, assigned inspector, unassigned / former professional, designated reviewer, undesignated staff / admin, stranger, no session): create / read / verify exactly as the contract's ACCESS_MATRIX; every allowed read audited; no runtime credential reads or writes the tables directly. All pass, 0 skipped"
 
 [[criteria]]
 id = "OD-21"
@@ -112,42 +144,117 @@ source = "15 §11 item 10"
 work_package = "WP-C13"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (15 §11 item 10); the check is not designed yet — wire it when the milestone starts"
+# wired 2026-12-21 (m13-moderation): docs/commerce/review-moderation.md; OD-38 / Q-06 stay OPEN — their safe default
+paths = ["commerce/models/review_moderation.py", "commerce/core/rls_moderation.py", "commerce/core/rls.py",
+         "commerce/services/review_moderation.py", "commerce/routers/review_moderation.py",
+         "commerce/schemas/review_moderation.py", "commerce/services/reviews.py", "commerce/routers/reviews.py",
+         "commerce/schemas/review.py", "commerce/services/businesses.py", "ops/db/privileges.py",
+         "weespas-frontend/src/api/reviewModeration.ts", "weespas-frontend/src/hooks/useReviewModeration.ts",
+         "weespas-frontend/src/components/moderation/*", "weespas-frontend/src/pages/ReviewModerationPage.tsx",
+         "weespas-frontend/src/pages/StaffPage.tsx", "weespas-frontend/src/components/trade/Storefront.tsx",
+         "weespas-frontend/e2e/run-auth-e2e.sh", "docs/commerce/review-moderation.md"]
+limitations = "OD-38 (M13 part) and Q-06 are OPEN Owner decisions: the workflow is their engineering safe default (a report hides nothing; platform staff decide with a required reason; one dispute, another moderator records the outcome; the 30-day first response is shown as provisional, never enforced). No screen writes a review yet (capability register O-2): the browser journey writes the reviewed purchase's review through the API as its buyer. Shop disputes are the seller account's only (no Manager / Staff permission: OD-29). The moderator in the audit row is the verified token subject on the commerce_staff role (no per-person database assertion, as for the existing staff moderation)."
+
+[[criteria.checks]]
+id = "backend-sqlite"
+type = "pytest"
+profile = "commerce-sqlite"
+targets = ["commerce/tests/test_moderation.py", "commerce/tests/test_disputes.py",
+           "commerce/tests/test_review_moderation_migration.py"]
+threshold = "report → open case (review stays shown, counted, under_review); decision refused without a reason; hide / keep with the reason in business_identity_events; one dispute by the party it went against; the deciding moderator refused; outcome with its reason in the audit log; overturned reverses the visibility; guards refuse rewrites; additive upgrade from 078105d on SQLite and PostgreSQL with no data change; all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "backend-postgres"
+type = "pytest"
+profile = "commerce-postgres"
+targets = ["commerce/tests/test_moderation.py", "commerce/tests/test_disputes.py",
+           "commerce/tests/test_review_moderation_postgres.py"]
+threshold = "the same journey as commerce_app / commerce_staff; on a production-provisioned database the row policies admit exactly each party's cases, refuse a person's decision, a decided case, a misfiled report or a dispute not theirs; no role rewrites a decision or outcome, flips visibility without an overturned dispute, lets the decider adjudicate, or deletes history; staff appends only the two moderation events; all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "component"
+type = "vitest"
+app = "weespas-frontend"
+targets = ["weespas-frontend/src/components/moderation/ReviewReportDialog.test.tsx",
+           "weespas-frontend/src/components/moderation/ReviewModerationQueue.test.tsx",
+           "weespas-frontend/src/pages/ReviewModerationPage.test.tsx",
+           "weespas-frontend/src/components/trade/Storefront.test.tsx"]
+threshold = "report dialog (modal focus, reason required), under-review chip, queue (decision and outcome need a reason; audit row shown; the decider is told another must adjudicate), the parties' page (decision + reason, dispute form only for the party it went against, outcome shown); all pass, 0 skipped (component evidence, mocked API)"
+
+[[criteria.checks]]
+id = "browser"
+type = "browser"
+profile = "weespas-e2e"
+tier = "pr"
+targets = ["weespas-frontend/e2e/review-moderation.e2e.cjs"]
+threshold = "real Chromium against real Weespas and Commerce APIs on the disposable stack: report → queue → decision with reason → audit row visible → dispute → outcome by a second moderator → audit row; every journey passes, 0 skipped, 0 flaky"
 
 [[criteria]]
 id = "AC-C13-3"
 statement = "The cross-platform suite passes end to end, headless, on the CI stack (0 skips, first-time pass)."
-source = "15 §11 item 10"
+source = "15 §11 item 10; the suite: 15 §11 item 5 (identity → discovery → shop floor → basket → order → payment → receipt → notification → WeeStock)"
 work_package = "WP-C13"
 class = "engineering"
 gate = "blocking"
+paths = ["weespas-frontend/e2e/shop-ops-helpers.cjs", "weespas-frontend/e2e/helpers.cjs", "weespas-frontend/e2e/finance_test_authority.py", "weespas-frontend/e2e/playwright.config.cjs", "weespas-frontend/e2e/run-auth-e2e.sh", "ci/test-e2e.sh", "weespas-frontend/src/pages/DiscoverPage.tsx", "weespas-frontend/src/components/shopfloor/ShopFloorLauncher.tsx", "weespas-frontend/src/components/layout/NotificationBell.tsx", "weespas-frontend/src/components/trade/receipts/CustomerReceiptView.tsx", "weespas-frontend/src/components/trade/seller/WeesStockCard.tsx", "weespas-frontend/src/pages/MarketsPage.tsx", "commerce/routers/discovery.py", "commerce/routers/baskets.py", "commerce/routers/finance.py", "commerce/routers/weesstock.py", "commerce/services/receipt_outbox.py", "commerce/services/financial_records.py", "commerce/services/payment_rail.py", "weespas/routers/internal_commerce.py", "weespas/routers/notifications.py", "weespas/services/receipt_channels.py"]
+limitations = "the shop-order payment is a CASH record under a TEST-ONLY synthetic financial authority in the throwaway database (finance_test_authority.py; withdrawn afterwards) — no money moves and no real rail exists; the receipt dispatcher runs as its own --once pass inside the journey, not as a resident process of the stack; WeeStock reads only legacy receipts under contract pe-commerce-financial-record/1 (OD-32 open), so the shop-order sale of the journey is not part of the WeeStock figures — the journey checks consent, listing and that no customer / order / receipt identifier reaches WeeStock; the commerce/e2e/* legacy scripts (gap G7) are not brought into CI by this criterion"
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (15 §11 item 10); the check is not designed yet — wire it when the milestone starts"
+type = "browser"
+profile = "weespas-e2e"
+tier = "pr"
+targets = ["weespas-frontend/e2e/cross-platform.e2e.cjs"]
+threshold = "every step of the one journey passes in headless Chromium against real Weespas + Commerce processes on the disposable stack (ci/test-e2e.sh pr, retries 0), 0 skipped, first-time pass (15 §11 item 10)"
 
 [[criteria]]
 id = "AC-C13-4"
 statement = "Every feature F-01 … F-55 is PASS in the acceptance register, or carries an owner-recorded waiver."
-source = "15 §11 item 10"
+source = "15 §11 item 10; the features: 15 §12; the register: docs/commerce/feature-acceptance-register.md"
 work_package = "WP-C13"
 class = "engineering"
 gate = "blocking"
+paths = ["docs/commerce/feature-acceptance-register.md", "dev/audit/features.py", "docs/insar-city-digital-twin/15-commerce-development-plan-m7-m13.md", "docs/insar-city-digital-twin/milestones/M0[7-9].toml", "docs/insar-city-digital-twin/milestones/M1[0-2].toml", "docs/insar-city-digital-twin/milestones/M13.toml", "docs/insar-city-digital-twin/milestones/results/M0[7-9].json", "docs/insar-city-digital-twin/milestones/results/M1[0-2].json"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (15 §11 item 10); the check is not designed yet — wire it when the milestone starts"
+type = "command"
+argv = ["dev/audit/pe-audit", "features"]
+cwd = ""
+threshold = "exit 0: every F-01 … F-55 of the register is a current PASS / PASS WITH LIMITATIONS of all its criteria on this tree, or carries an existing Owner-recorded waiver; the register lists every feature of 15 §12 and every AC id 15 §12 names (15 §11 item 10). M13's own results (AC-C13-1 … 3) are read at run time but are not under `paths` (the run writes that file)"
 
 [[criteria]]
 id = "AC-C13-5"
 statement = "Security review of Commerce closed (no open high finding); Commerce privacy requirements all PASS."
-source = "15 §11 item 10"
+source = "15 §11 items 8 and 10; the review: docs/commerce/security-review-m13.md; the privacy rows: docs/privacy/privacy-traceability.md (PRIV-SHOP)"
 work_package = "WP-C13"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (15 §11 item 10); the check is not designed yet — wire it when the milestone starts"
+paths = ["commerce/services/payment_rail.py", "commerce/services/settlement.py", "commerce/services/financial_records.py", "commerce/routers/orders.py", "commerce/routers/finance.py", "docs/privacy/privacy-traceability.md"]
+
+[[criteria.checks]]
+id = "review"
+type = "doc"
+path = "docs/commerce/security-review-m13.md"
+must_contain = ["**Open High findings: none.**", "SR-C13-01", "FIXED"]
+threshold = "the review exists and records no open High finding (15 §11 item 10)"
+
+[[criteria.checks]]
+id = "high-fixes-sqlite"
+type = "pytest"
+profile = "commerce-sqlite"
+targets = ["commerce/tests/test_security_review_m13.py"]
+threshold = "every regression test of a fixed High finding passes, 0 skipped"
+
+[[criteria.checks]]
+id = "high-fixes-postgres"
+type = "pytest"
+profile = "commerce-postgres"
+targets = ["commerce/tests/test_security_review_m13.py"]
+threshold = "the same on PostgreSQL as the restricted runtime role, 0 skipped"
+
+[[criteria.checks]]
+id = "privacy"
+type = "pytest"
+profile = "plain"
+targets = ["dev/audit/gates/tests/test_commerce_privacy_gate.py"]
+threshold = "every PRIV-SHOP requirement is IMPLEMENTED in the privacy register (or formally waived by the Owner — 15 §11 item 8), 0 skipped"
 
 # ── Added 2026-12-19 at the Owner's instruction: hardening assignment (source 07); plan: docs/product/implementation-plan-m13-m23.md#m13-h
 
@@ -245,9 +352,26 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+paths = ["commerce/core/permissions.py", "commerce/routers/shop_floor.py", "weespas/shopfloor/**/*.py", "weespas/core/db_context.py", "weespas/migrations/versions/b6c7d8e9f0a1_shop_floor_distinct_capabilities.py", "ops/db/privileges.py", "ops/db/assertions.py"]
+limitations = "Presence (Redis) and the customer profile (the customer's own users row) have no shop-floor row: Commerce decides them and Weespas enforces them; PostgreSQL has nothing of theirs to enforce. Platform moderation is Weespas's platform staff role (sf_moderator), not a shop membership, so Commerce does not decide it. The database enforces the rights the API process signs after Commerce's answer; a holder of that signing key could assert any right (ops/db/assertions.py threat model). Which duty profile holds the three new keys stays OD-29 (every bundle empty: default deny)."
+[[criteria.checks]]
+id = "database"
+type = "pytest"
+profile = "weespas-postgres"
+targets = ["weespas/tests/postgres/test_shop_floor_row_security.py::test_h13_sf_read_only_authority_performs_no_reply_prompt_call_management_attachment_or_control", "weespas/tests/postgres/test_shop_floor_row_security.py::test_the_migration_carries_exactly_the_model_sql_and_is_the_single_head", "weespas/tests/postgres/test_shop_floor_row_security.py::test_a_fresh_install_has_the_row_security_in_force_and_starts", "weespas/tests/postgres/test_shop_floor_row_security.py::test_an_upgraded_database_equals_a_fresh_one_and_keeps_its_users", "weespas/tests/postgres/test_shop_floor_row_security.py::test_the_whole_flow_works_through_the_api_on_the_runtime_role_with_row_security"]
+threshold = "by direct SQL as the API credential with a genuine verified principal: read opens 0 call state changes, call system lines, conversation ends / sequence moves, blocks, attachments, replies or prompts; each of reply, prompt, answer, manage (the accepting member only), attach (quarantined only) and control opens exactly its own write; the start-up catalogue check refuses the four-right sf_member, a read-admitting sfk_change, an uploader sfa_change and a missing column-right trigger; upgraded = fresh; all pass, 0 skipped"
+[[criteria.checks]]
+id = "weespas"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_shop_floor_calls.py::test_ac_13h_4_each_shop_floor_write_is_its_own_capability_asked_of_commerce", "weespas/tests/test_shop_floor_isolation.py::test_ac_c12_2_a_member_without_the_permission_sees_none_of_it"]
+threshold = "a member holding read, reply and call answer is refused (403 permission-denied) call management, attachments, block, end and report-and-block, each asked of Commerce under its own permission, and nothing is written; with the capability each succeeds; all pass, 0 skipped"
+[[criteria.checks]]
+id = "commerce"
+type = "pytest"
+profile = "commerce-sqlite"
+targets = ["commerce/tests/test_shop_floor_authority.py"]
+threshold = "nine membership-bound authority routes, nine distinct catalogue permissions; Owner / Manager allowed, Staff denied under the empty bundles (OD-29 default deny), non-member 404; attachment and control attributed, call management not; all pass, 0 skipped"
 
 [[criteria]]
 id = "AC-13H-5"
@@ -258,12 +382,12 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
-paths = ["weespas/shopfloor/**/*.py", "weespas/core/db_context.py", "weespas/migrations/versions/a5b6c7d8e9f0_shop_floor_verified_authority.py", "ops/db/privileges.py", "ops/db/assertions.py", "weespas/scripts/db_migrate.py"]
+paths = ["weespas/shopfloor/**/*.py", "weespas/core/db_context.py", "weespas/migrations/versions/a5b6c7d8e9f0_shop_floor_verified_authority.py", "weespas/migrations/versions/b6c7d8e9f0a1_shop_floor_distinct_capabilities.py", "ops/db/privileges.py", "ops/db/assertions.py", "weespas/scripts/db_migrate.py"]
 [criteria.check]
 type = "pytest"
 profile = "weespas-postgres"
-targets = ["weespas/tests/postgres/test_shop_floor_row_security.py::test_h13_sf_a_permitted_update_never_changes_who_or_where", "weespas/tests/postgres/test_shop_floor_row_security.py::test_a_fresh_install_has_the_row_security_in_force_and_starts", "weespas/tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_a_customer_sees_only_their_own_rows"]
-threshold = "0 identity / ownership column changes through a permitted UPDATE; the catalogue check names disabled RLS, a missing or unexpected policy, the released authority body and a missing / altered column keeper; all pass, 0 skipped"
+targets = ["weespas/tests/postgres/test_shop_floor_row_security.py::test_h13_sf_a_permitted_update_never_changes_who_or_where", "weespas/tests/postgres/test_shop_floor_row_security.py::test_a_fresh_install_has_the_row_security_in_force_and_starts", "weespas/tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_a_customer_sees_only_their_own_rows", "weespas/tests/postgres/test_shop_floor_row_security.py::test_h13_sf_5_the_uploader_never_records_a_scan_verdict_and_the_scanner_only_that"]
+threshold = "0 identity / ownership column changes through a permitted UPDATE; the uploader writes 0 scan verdicts (creates quarantined and unscanned only) and the scanner principal changes exactly its one attachment, never an infected one (SF-5); the catalogue check names disabled RLS, a missing or unexpected policy, the released authority body, an uploader verdict policy and a missing / altered column keeper; all pass, 0 skipped"
 
 [[criteria]]
 id = "AC-13H-6"
@@ -396,9 +520,12 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["commerce/services/financial_records.py", "commerce/services/financial_delegation.py", "commerce/services/authorisation.py", "commerce/core/rls_financial.py", "commerce/core/financial_context.py", "commerce/core/financial_authority.py", "commerce/core/owner_decisions.py", "commerce/routers/finance.py", "commerce/models/finance.py", "commerce/tests/finance_support.py", "commerce/tests/operations_pg_support.py", "docs/commerce/receipts-and-notifications.md"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "pytest"
+profile = "commerce-postgres"
+targets = ["commerce/tests/test_c13_financial_hardening_postgres.py", "commerce/tests/test_financial_authority_postgres.py", "commerce/tests/test_financial_records_append_only_postgres.py", "commerce/tests/test_c10_defects_postgres.py", "commerce/tests/test_c10_hardening_postgres.py", "commerce/tests/test_c10_regression_postgres.py", "commerce/tests/test_financial_delegation.py", "commerce/tests/test_financial_permissions.py", "commerce/tests/test_financial_records.py"]
+threshold = "all pass, 0 skipped, on disposable PostgreSQL provisioned with the production role model (tests as commerce_app); every element of the statement mapped to these tests in docs/commerce/receipts-and-notifications.md §10; positive paths only under the TEST-ONLY synthetic Owner decision of the disposable database"
 
 [[criteria]]
 id = "AC-13H-16"
@@ -409,9 +536,14 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["weespas-frontend/src/components/trade/seller/finance/*", "weespas-frontend/src/api/finance.ts", "weespas-frontend/src/hooks/useFinance.ts", "weespas-frontend/e2e/finance_test_authority.py", "weespas-frontend/e2e/shop-ops-helpers.cjs", "weespas-frontend/e2e/run-auth-e2e.sh", "commerce/routers/finance.py", "commerce/services/financial_records.py", "commerce/services/financial_delegation.py"]
+limitations = "a Staff member's use of a delegation is driven through the API, not a screen: under the safe-minimum permission grid (OD-29 open) no Staff duty profile holds sales.order.read, so the order view that carries the Money panel is refused to Staff — the Staff member's held-delegation and authority screens are driven in the browser"
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "browser"
+profile = "weespas-e2e"
+tier = "pr"
+targets = ["weespas-frontend/e2e/finance.e2e.cjs"]
+threshold = "every journey of the spec passes in a real browser against real Weespas and Commerce APIs on the disposable stack, 0 skipped, 0 flaky: default deny first; every financial write (cash, rail via the inert stub, refund, reversal, correction, adjustment, chargeback), the statements / records / receipts reads, delegation grant / read / revoke driven through their screens; every settlement commission not_assessed; no approval, Owner-decision or activation request sent by any screen"
 
 [[criteria]]
 id = "AC-13H-17"
@@ -422,9 +554,49 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+paths = ["ops/data_origin.py", "commerce/core/data_origin.py", "commerce/core/rls_development.py", "commerce/services/building_identity.py", "commerce/scripts/building_references.py", "commerce/schemas/discovery.py", "commerce/main.py", "twin/data_origin.py", "twin/identity/references.py", "twin/identity/__main__.py", "twin/api/discovery_eligibility.py", "twin/api/app.py", "weespas/core/data_origin.py", "weespas/main.py", "weespas/routers/insar_discovery.py", "weespas/services/twin_identity_client.py", "weespas/services/commerce_discovery_client.py", "weespas-frontend/src/api/discovery.ts", "weespas-frontend/src/pages/DiscoverPage.tsx", "InSAR-Final-main/frontend/src/lib/workspace/commerceDiscovery.ts", "docs/product/two-tap-data-pathways.md"]
+
+[[criteria.checks]]
+id = "commerce"
+type = "pytest"
+profile = "commerce-sqlite"
+targets = ["commerce/tests/test_record_origin.py", "commerce/tests/test_building_identity.py", "commerce/tests/test_discovery_provenance.py", "commerce/tests/test_discovery_public_fields.py"]
+threshold = "mode derived from COMMERCE_ENV (production / unset → real, development / test → synthetic, unknown refused at start-up); a real-mode start refuses synthetic records; every exported reference states its shop's origin, a shop / business mismatch and (real mode) a synthetic shop are not exported and are counted, an unreadable origin refuses the export; apply links only to an identity of the shop's own origin and stores every refusal as no building with its counted reason; by-building never presents a synthetic shop in real mode; discovery provenance carries origin; all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "commerce-postgres"
+type = "pytest"
+profile = "commerce-postgres"
+targets = ["commerce/tests/test_record_origin.py", "commerce/tests/test_record_origin_postgres.py", "commerce/tests/test_discovery_provenance.py"]
+threshold = "the same on disposable PostgreSQL as the restricted runtime role; the development marker alone refuses a real-mode start; the commerce_references credential sees the provenance and exports each shop's origin; a credential without a provenance policy reads UNKNOWN, never real; all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "twin"
+type = "pytest"
+profile = "twin"
+targets = ["twin/tests/test_record_origin.py", "twin/tests/test_discovery_eligibility.py"]
+threshold = "mode derived from TWIN_ENV (unset → real, unknown refused); a reference of stated origin links only to an identity of that origin (otherwise invalid / origin_mismatch, nothing written, counted); origin echoed and identity_origin named; an undefined origin refuses the bundle; real mode refuses synthetic records and simulated identities; link-references refuses an unknown TWIN_ENV and a marked database in production; eligibility names the origin and refuses a stated record_origin mismatch (unit and API); a production API refuses a marked database at start-up; all pass, 0 skipped (no real identity exists in a test registry: the real-identity side is unit-only)"
+
+[[criteria.checks]]
+id = "weespas"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_record_origin.py", "weespas/tests/test_discovery_identity_verification.py"]
+threshold = "mode derived from APP_ENV (unknown refuses the start before any schema step; a real-mode start refuses a marked database — unit stand-in engine); every card carries provenance.origin, a contradiction is unknown; a shop is placed in a building only for an identity of its own origin (marker route withholds, list routes drop the association, both counted in withheld_origin_mismatch); identity / building_identity / trade verdicts carry origin; a twin's stated origin must agree with its flags; all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "labels"
+type = "vitest"
+app = "weespas-frontend"
+targets = ["weespas-frontend/src/pages/DiscoverPage.test.tsx"]
+threshold = "the trade client carries origin, reads a contradicting origin as unknown, never places a card in a building of another origin (withheld, no building panel entry) and labels development / unknown records; all pass, 0 skipped (component evidence, not browser evidence)"
+
+[[criteria.checks]]
+id = "twin-client-labels"
+type = "vitest"
+app = "InSAR-Final-main/frontend"
+targets = ["InSAR-Final-main/frontend/src/lib/workspace/commerceDiscoveryTaps.test.ts"]
+threshold = "the Twin web client withholds a building association whose card and identity origins differ (origin-mismatch) and reads a contradicting origin as unknown; all pass, 0 skipped (component evidence)"
 
 [[criteria]]
 id = "OD-59"

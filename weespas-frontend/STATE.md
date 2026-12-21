@@ -26,7 +26,8 @@ maps via Leaflet; charts via Recharts. Native `fetch` (no axios).
   in the navbar's colour; AppFooter only in the business workspace), Hero, SearchPanel,
   Splash, ScrollToTop, PropertyGallery. (Navigation refresh 2026-12-20.)
 - **trade/** — the ONE storefront `/shop/:key` (`Storefront.tsx`): hero, About + Visit
-  cards — `storefront/BranchPicker.tsx` (a dropdown of the business's branches with the
+  cards — `storefront/BranchPicker.tsx` (a disclosure INSIDE the Visit card — normal flow, never an
+  overlay, so nothing later on the page can cover it; listing the business's branches with the
   distance from the visitor, computed on the device, open / closed from each branch's own
   hours, and "View on map" → `map/BranchMap.tsx` with directions) and
   `storefront/StorefrontHours.tsx` (status in words, the week with today lit, upcoming
@@ -113,3 +114,27 @@ then the listing cards.
 - Long lists (storefront products, listing cards) use `content-visibility: auto` and memoised
   cards; the navbar reacts to scrolling at most once per frame and re-renders only on a change.
 - Measured with `e2e/perf-audit.e2e.cjs` (real browser, production build, disposable stack).
+
+## Storefront rules (round 5, 2026-12-20 — `e2e/storefront-defects.e2e.cjs`)
+- Entrance animations of containers (the route wrapper `.page-transition`, the storefront's
+  `.st-info` cards) animate **opacity only**: a running transform makes the element the containing
+  block of `position: fixed` descendants (basket bar, order sheet, scrims). Transforms are fine on
+  leaf items that hold no fixed / overlay content.
+- No stacking work-arounds: content that must not be covered is in the flow (branch list) or
+  portalled to `<body>` (dialogs, floor-plan pop-up).
+- `/shop/:key` without a Commerce session: the skeleton while the sign-in is being restored or the
+  token minted (`ShopPage` → `sessionPending`), the sign-in invitation for a visitor who is not
+  signed in — never "couldn't load".
+- Public hours: a server fault is retried once, an answer never; the branch picker does not re-ask a
+  failed query; the Visit card says "The opening hours could not be loaded" with "Try again".
+- The navbar keeps the signed-in shape (invisible placeholders) while a stored sign-in is restored.
+- Placeholders mirror what they stand for (the hours skeleton is the hours card with invisible text;
+  the Follow button's place is held) so nothing moves when data arrives.
+- Category chips wrap (no sideways row with a hidden scrollbar); they and the grid appear once the category names
+  have answered. Nothing below the hero is laid out before the profile (About + Visit) and the hours (tabs,
+  catalogue) have answered.
+- The default branch is the seller's oldest shop (`storefront/orderedShops.ts`): Commerce lists shops unordered.
+- Web font: `display=optional` (index.html) — the text never re-flows when the font arrives.
+- `html { scrollbar-gutter: stable }` (Navbar.css): the centred fixed bar does not slide when the scrollbar appears.
+- Navbar between 769 px and a wide screen: the search box gives way (min 140 px), so the account avatar stays inside
+  the viewport (820 px reported reaching 864 px).

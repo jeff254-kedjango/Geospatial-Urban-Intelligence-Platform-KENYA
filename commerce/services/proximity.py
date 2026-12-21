@@ -22,7 +22,7 @@ from sqlalchemy import Float, and_, cast, func, or_
 from sqlalchemy.orm import Session
 
 from PE.commerce.models.geo import geog_point, st_distance, st_dwithin
-from PE.commerce.models.listing import POST_KIND_POST, PROMO_STORY, Listing
+from PE.commerce.models.listing import POST_KIND_POST, POST_KINDS, PROMO_STORY, Listing
 
 # Feed post-kind filter (§8 social toggle). The seller declares a post as a dedicated short video
 # (is_short_video) or an ordinary listing; the buyer's "Listings | Videos" toggle maps to these.
@@ -96,6 +96,14 @@ def _kind_predicate(kind: str | None):
     return None
 
 
+def _post_kind_predicate(post_kind: str | None):
+    """The §8 timeline-kind filter (Owner, 2026-12-20: "posts are not products"): 'post' keeps only plain social
+    posts, 'product' only sellable listings, None both. Rides ``ix_listings_post_kind``. Validated upstream."""
+    if post_kind in POST_KINDS:
+        return Listing.post_kind == post_kind
+    return None
+
+
 def _buyable_or_post():
     """Feed-visibility predicate over inventory (§8 timeline). A PRODUCT is shown only while it has
     stock (``stock_qty > 0`` — selling the last unit hides it); a POST has no inventory and is
@@ -120,6 +128,7 @@ def _not_expired_story(now: datetime):
 
 def visible_listings_by_ids(
     db: Session, listing_ids: list[str], lat: float, lng: float, *, kind: str | None = None,
+    post_kind: str | None = None,
 ):
     """Resolve a bounded set of listing ids → ``(Listing, distance_m)`` for those that are still
     buyable (active AND in stock), with the buyer-relative distance. Used by the §8.3 sponsored
@@ -147,13 +156,16 @@ def visible_listings_by_ids(
     kind_pred = _kind_predicate(kind)
     if kind_pred is not None:
         filters.append(kind_pred)
+    pk_pred = _post_kind_predicate(post_kind)
+    if pk_pred is not None:
+        filters.append(pk_pred)
     rows = db.query(Listing, distance.label("distance_m")).filter(*filters).all()
     return [(row[0], float(row[1])) for row in rows]
 
 
 def search_listings(
     db: Session, lat: float, lng: float, radius_m: float, *, limit: int,
-    now: datetime | None = None, kind: str | None = None,
+    now: datetime | None = None, kind: str | None = None, post_kind: str | None = None,
 ):
     """Active listings within ``radius_m``, nearest first, capped at ``limit`` candidates.
     Returns a list of ``(Listing, distance_m)`` rows. Ordering by the index-backed distance
@@ -174,6 +186,9 @@ def search_listings(
     kind_pred = _kind_predicate(kind)  # §8 toggle, index-backed; None ⇒ both kinds
     if kind_pred is not None:
         filters.append(kind_pred)
+    pk_pred = _post_kind_predicate(post_kind)  # posts-only / products-only; None ⇒ both
+    if pk_pred is not None:
+        filters.append(pk_pred)
     rows = (
         db.query(Listing, distance.label("distance_m"))
         # Out-of-stock PRODUCTS are hidden from the buyer feed (_buyable_or_post); posts have no

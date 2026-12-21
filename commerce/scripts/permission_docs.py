@@ -67,6 +67,8 @@ PROPOSAL: dict[str, dict[str, str]] = {
         "customers.inquiry.read": A, "customers.inquiry.mark_read": A, "customers.presence.read": A,
         "customers.profile.read": A, "customers.conversation.reply": A, "reputation.comment.moderate": R,
         "customers.conversation.read": A, "customers.prompt.send": A, "customers.call.answer": A,
+        # M13 / H13-SF: the three keys that made the shop-floor capabilities distinct (a PROPOSAL, like every cell)
+        "customers.call.manage": A, "customers.attachment.send": A, "customers.control.manage": A,
         "reputation.review.reply": R,
     },
     "fulfilment_assistant": {

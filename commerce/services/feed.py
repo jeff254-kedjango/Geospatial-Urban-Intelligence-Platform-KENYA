@@ -14,6 +14,7 @@ fixed (lat, lng, radius).
 from __future__ import annotations
 
 import base64
+import json
 import logging
 import math
 import random
@@ -25,7 +26,8 @@ from sqlalchemy.orm import Session
 
 from PE.commerce.core.config import settings
 from PE.commerce.models.boost import TARGET_LISTING, TARGET_SHOP, TIER_WEIGHT
-from PE.commerce.services import boost, boost_cap, proximity, ranking
+from PE.commerce.models.seller import Shop
+from PE.commerce.services import boost, boost_cap, feed_order, proximity, ranking
 
 logger = logging.getLogger(__name__)
 
@@ -51,24 +53,66 @@ def _sort_key(score: float, listing_id: str) -> tuple[float, str]:
     return (round(score, _SCORE_DP), listing_id)
 
 
-def _encode_cursor(listing_id: str) -> str:
+def _encode_cursor(listing_id: str, ranked_at: datetime | None = None) -> str:
     """The cursor anchors on the last item's STABLE id, not its score. The score is
     time-dependent (freshness decays each request), so a score-keyed cursor would drift and
     re-emit the boundary item; an id anchor resumes exactly after the last-seen listing
-    regardless of score drift."""
-    return base64.urlsafe_b64encode(listing_id.encode()).decode()
+    regardless of score drift.
+
+    2026-12-20: the cursor also carries the instant the FIRST page was ranked at (``t``, epoch ms), and the next
+    pages rank against that same instant — so the band → score → diversity order of a static candidate set is
+    identical on every page and the id anchor can neither repeat nor skip an item."""
+    if ranked_at is None:
+        return base64.urlsafe_b64encode(listing_id.encode()).decode()
+    payload = json.dumps({"id": listing_id, "t": int(ranked_at.timestamp() * 1000)}, separators=(",", ":"))
+    return base64.urlsafe_b64encode(payload.encode()).decode()
+
+
+# A cursor's ranking instant is honoured only within this window (older / future ones rank against now).
+_CURSOR_MAX_AGE_S = 6 * 3600
+
+
+def _decode_cursor_full(cursor: str, now: datetime) -> tuple[str | None, datetime | None]:
+    """Parse an opaque cursor → (listing_id, ranked_at). A bare-id cursor (before 2026-12-20) has no instant.
+    Malformed input → (None, None): a bad cursor restarts from the top rather than erroring."""
+    try:
+        raw = base64.urlsafe_b64decode(cursor.encode()).decode()
+    except (ValueError, TypeError):
+        return None, None
+    if not raw:
+        return None, None
+    if raw.startswith("{"):
+        try:
+            obj = json.loads(raw)
+            lid = str(obj["id"])
+            t = datetime.fromtimestamp(int(obj["t"]) / 1000, tz=timezone.utc)
+        except (ValueError, TypeError, KeyError, OverflowError, OSError):
+            return None, None
+        if not (0 <= (now - t).total_seconds() <= _CURSOR_MAX_AGE_S):
+            t = None
+        return lid, t
+    return raw, None
 
 
 def _decode_cursor(cursor: str) -> str | None:
-    """Parse an opaque cursor → listing_id. Returns None on malformed input (a bad cursor
-    restarts from the top rather than erroring — the feed is best-effort)."""
-    try:
-        return base64.urlsafe_b64decode(cursor.encode()).decode()
-    except (ValueError, TypeError):
-        return None
+    """Parse an opaque cursor → listing_id (None on malformed input)."""
+    return _decode_cursor_full(cursor, datetime.now(timezone.utc))[0]
 
 
-def _sponsored_listings(db, lat, lng, *, exclude_ids: set[str], now, kind=None) -> list[ScoredListing]:
+def _business_map(db, shop_ids) -> dict[str, str]:
+    """shop_id → business_id for a bounded set of shops (one indexed IN query, O(k)). A shop with no business
+    (never in M7+, defensive) is its own key, so diversity still treats it as one seller."""
+    ids = list({str(x) for x in shop_ids})
+    if not ids:
+        return {}
+    rows = db.query(Shop.id, Shop.business_id).filter(Shop.id.in_(ids)).all()
+    out = {str(sid): (str(bid) if bid else str(sid)) for sid, bid in rows}
+    for sid in ids:
+        out.setdefault(sid, sid)
+    return out
+
+
+def _sponsored_listings(db, lat, lng, *, exclude_ids: set[str], now, kind=None, post_kind=None) -> list[ScoredListing]:
     """Resolve the §8.3 sponsored lane: the bounded set of Boost-eligible, still-buyable listings
     near (or nationally reaching) the buyer, ordered by reach tier then distance — the candidates
     that fill the labelled sponsored slots.
@@ -120,7 +164,7 @@ def _sponsored_listings(db, lat, lng, *, exclude_ids: set[str], now, kind=None) 
     # Honour the §8 toggle IN SQL (visible_listings_by_ids applies _kind_predicate): a Videos feed
     # must not surface a boosted ordinary-listing post, and vice-versa — the DB filters, so the
     # sponsored lane can't leak the wrong post kind into the view.
-    resolved = proximity.visible_listings_by_ids(db, candidate_ids, lat, lng, kind=kind)
+    resolved = proximity.visible_listings_by_ids(db, candidate_ids, lat, lng, kind=kind, post_kind=post_kind)
     sponsored = [
         ScoredListing(
             listing=listing,
@@ -212,7 +256,7 @@ def _cap_per_shop(
 
 def _interleave_sponsored(
     organic: list[ScoredListing], sponsored: list[ScoredListing], every_n: int,
-    *, max_on_empty: int,
+    *, max_on_empty: int, business=None,
 ) -> list[ScoredListing]:
     """Inject sponsored items into the organic list at a fixed cadence: one sponsored slot after
     every ``every_n`` organic items. The organic order is preserved exactly (relevance intact);
@@ -226,24 +270,43 @@ def _interleave_sponsored(
     A page with NO organic items at all (a far/empty locality — precisely the buyer Sovereign reach
     exists for) surfaces the sponsored lane ON ITS OWN, bounded by ``max_on_empty``. Without this a
     nationwide-boosted listing was silently dropped for exactly the distant buyers it paid to reach
-    (the whole feed came back empty), even though the grant's scope contained them."""
+    (the whole feed came back empty), even though the grant's scope contained them.
+
+    ``business`` (item → business key), when given, keeps the diversity rule across the lanes (2026-12-20): a
+    slot takes the first remaining sponsored candidate whose business differs from the organic items either side
+    of the slot (else the first remaining one), and a lane shown alone is diversified like the organic lane."""
     if every_n <= 0 or not sponsored:
         return organic
     if not organic:
         # No local organic content to interleave into — show the (already tier/distance-sorted,
         # candidate-capped) sponsored lane alone, bounded so an empty area is never an ad wall.
-        return list(sponsored[:max_on_empty]) if max_on_empty > 0 else []
+        alone = list(sponsored[:max_on_empty]) if max_on_empty > 0 else []
+        if business is not None:
+            alone = feed_order.diversify(alone, business=business, band=lambda _s: 0,
+                                         window=settings.feed_diversity_window,
+                                         lookahead=settings.feed_diversity_lookahead)
+        return alone
+    pool = list(sponsored)
+
+    def _take(prev, nxt):
+        if business is not None:
+            avoid = {business(x) for x in (prev, nxt) if x is not None}
+            for j, cand in enumerate(pool):
+                if business(cand) not in avoid:
+                    return pool.pop(j)
+        return pool.pop(0)
+
     out: list[ScoredListing] = []
-    si = 0
+    placed = 0
     for i, item in enumerate(organic):
         out.append(item)
         # After each block of `every_n` organic items, drop in one sponsored slot (if any left).
-        if (i + 1) % every_n == 0 and si < len(sponsored):
-            out.append(sponsored[si])
-            si += 1
+        if (i + 1) % every_n == 0 and pool:
+            out.append(_take(item, organic[i + 1] if i + 1 < len(organic) else None))
+            placed += 1
     # Floor: a short page (no full block reached) still surfaces one sponsored slot.
-    if si == 0 and sponsored:
-        out.append(sponsored[0])
+    if placed == 0 and pool:
+        out.append(_take(organic[-1], None))
     return out
 
 
@@ -286,6 +349,7 @@ def build_feed(
     limit: int = 20,
     now: datetime | None = None,
     kind: str | None = None,
+    post_kind: str | None = None,
 ) -> dict:
     """Return ``{"items": [ScoredListing...], "next_cursor": str | None, "widened": bool,
     "nearest_distance_m": float | None, "immediate_count": int}``.
@@ -303,11 +367,22 @@ def build_feed(
     below); ``nearest_distance_m`` is the closest candidate's distance over the effective set, so the
     client can honestly say "closest shops are within X". ``immediate_count`` is how many the
     IMMEDIATE radius held before widening — the client keys empty (0 ⇒ "nothing in your area") vs
-    sparse (>0 ⇒ "only a few nearby, also showing farther") banner copy on it."""
+    sparse (>0 ⇒ "only a few nearby, also showing farther") banner copy on it.
+
+    ``post_kind`` ("post" | "product" | None=both) is the timeline-kind filter, applied to both lanes: the phone
+    timeline asks for posts only (products live in Quick Buys / Flash Sales / Trending).
+
+    ORDER (Owner, 2026-12-20; services/feed_order.py): organic items are ordered by the distance band of their OWN
+    shop location, then by score inside a band, then diversified by business (no business twice within
+    ``feed_diversity_window`` positions where the rule allows). The order is computed over the whole bounded
+    candidate window and the cursor carries the first page's ranking instant, so pages are exact."""
     now = now or datetime.now(timezone.utc)
+    anchor_id, ranked_at = _decode_cursor_full(cursor, now) if cursor else (None, None)
+    score_now = ranked_at or now
 
     candidates = proximity.search_listings(
-        db, lat, lng, radius_m, limit=settings.feed_max_candidates, now=now, kind=kind
+        db, lat, lng, radius_m, limit=settings.feed_max_candidates, now=now, kind=kind,
+        post_kind=post_kind,
     )
 
     # Snapshot how many the IMMEDIATE radius returned, before any widen re-search overwrites
@@ -341,7 +416,7 @@ def build_feed(
     if immediate_count < settings.feed_sparse_threshold and settings.feed_max_radius_m > radius_m:
         widened_candidates = proximity.search_listings(
             db, lat, lng, settings.feed_max_radius_m,
-            limit=settings.feed_max_candidates, now=now, kind=kind,
+            limit=settings.feed_max_candidates, now=now, kind=kind, post_kind=post_kind,
         )
         if len(widened_candidates) > immediate_count:
             candidates = widened_candidates
@@ -369,19 +444,35 @@ def build_feed(
     nearest_distance_m = min((d for _, d in candidates), default=None)
 
     scored = [
-        _score_candidate(listing, distance_m, applied_radius, now)
+        _score_candidate(listing, distance_m, applied_radius, score_now)
         for listing, distance_m in candidates
     ]
 
-    # Deterministic order: highest score first, id as a stable tiebreak. Stable across
-    # requests for a fixed candidate set even as freshness scores decay slightly, because
-    # the id tiebreak pins equal-score ordering.
-    scored.sort(key=lambda s: _sort_key(s.score, str(s.listing.id)), reverse=True)
+    # Deterministic order: nearest distance BAND first (each item's own shop location — feed_order.band_of), then
+    # highest score inside the band, id as a stable tiebreak; then the business-diversity pass. Stable across
+    # requests for a fixed candidate set (the cursor pins the ranking instant, see _encode_cursor).
+    edges = tuple(settings.feed_proximity_bands_m)
+    scored.sort(
+        key=lambda s: (-feed_order.band_of(s.distance_m, edges), *_sort_key(s.score, str(s.listing.id))),
+        reverse=True,
+    )
+    businesses = _business_map(db, [s.listing.shop_id for s in scored])
+
+    def _business_of(s: ScoredListing) -> str:
+        sid = str(s.listing.shop_id)
+        return businesses.get(sid, sid)
+
+    scored = feed_order.diversify(
+        scored,
+        business=_business_of,
+        band=lambda s: feed_order.band_of(s.distance_m, edges),
+        window=settings.feed_diversity_window,
+        lookahead=settings.feed_diversity_lookahead,
+    )
 
     # Resume strictly AFTER the last-seen id (id anchor, not score — see _encode_cursor).
     # A cursor whose id is no longer in the window (listing went inactive/out of radius)
     # falls through to start-from-top, which is the safe best-effort behaviour.
-    anchor_id = _decode_cursor(cursor) if cursor else None
     if anchor_id is not None:
         ids = [str(s.listing.id) for s in scored]
         if anchor_id in ids:
@@ -390,7 +481,7 @@ def build_feed(
     page = scored[:limit]
     next_cursor = None
     if len(scored) > limit and page:
-        next_cursor = _encode_cursor(str(page[-1].listing.id))
+        next_cursor = _encode_cursor(str(page[-1].listing.id), score_now)
 
     # §8.3 sponsored lane — FIRST PAGE ONLY. The next_cursor is computed above from the last
     # ORGANIC item, so interleaving sponsored slots now cannot disturb pagination (the cursor never
@@ -398,10 +489,15 @@ def build_feed(
     # both lanes on the same page.
     if cursor is None and settings.feed_sponsored_every_n > 0:
         organic_ids = {str(s.listing.id) for s in page}
-        sponsored = _sponsored_listings(db, lat, lng, exclude_ids=organic_ids, now=now, kind=kind)
+        sponsored = _sponsored_listings(db, lat, lng, exclude_ids=organic_ids, now=now, kind=kind,
+                                        post_kind=post_kind)
+        if sponsored:
+            businesses.update(_business_map(db, [s.listing.shop_id for s in sponsored
+                                                 if str(s.listing.shop_id) not in businesses]))
         page = _interleave_sponsored(
             page, sponsored, settings.feed_sponsored_every_n,
             max_on_empty=settings.feed_sponsored_max_on_empty,
+            business=_business_of,
         )
 
     return {

@@ -180,11 +180,13 @@ def decline(db: Session, user: User, shop_id: str, call_id: str) -> dict:
 
 
 def _party(db: Session, user: User, call_id: str, shop_id: Optional[str]) -> tuple[m.Call, str]:
-    """The call and the caller's side — the customer, or THE member who accepted it (nobody else)."""
+    """The call and the caller's side — the customer, or THE member who accepted it (nobody else) and who holds
+    customers.call.manage now (M13 / H13-SF, AC-13H-4: conversation read never manages a call)."""
     svc = _svc()
     if shop_id is None:
         return _customer_call(db, user, call_id), m.CUSTOMER
     svc.require(db, user, shop_id, auth.CONVERSATIONS)
+    svc.require(db, user, shop_id, auth.CALL_MANAGE)
     call = _shop_call(db, user, shop_id, call_id)
     if call.accepted_by_user_id != str(user.id):
         raise svc.Problem(403, "not-your-call")

@@ -277,7 +277,7 @@ describe("withheld and unverified building links are said, never drawn as a buil
     const cards = await screen.findAllByTestId("discovery-result");
     expect(cards.map((c) => [c.dataset.linked, c.dataset.linkState])).toEqual([["yes", "eligible"], ["no", "ineligible"], ["no", "unverified"], ["no", "none"]]);
     expect(screen.getAllByTestId("discovery-card-note").map((n) => n.textContent)).toEqual([
-      "In a building (development identity, confirmed by the twin)",
+      "Development data — development building link (not a verified building)",
       "Building link withheld — the twin did not confirm the identity",
       "Building link could not be checked (the twin did not answer) — withheld",
       "Own published location — not linked to a building"]);
@@ -298,7 +298,7 @@ describe("withheld and unverified building links are said, never drawn as a buil
     await userEvent.click(screen.getByTestId("street-search"));
     const rows = await screen.findAllByTestId("street-shop");
     expect(within(rows[0]).getByTestId("discovery-card-note")).toHaveTextContent("12 m along · Building link withheld");
-    expect(within(rows[1]).getByTestId("discovery-card-note")).toHaveTextContent(`in building ${W} (development identity)`);
+    expect(within(rows[1]).getByTestId("discovery-card-note")).toHaveTextContent(`Development data — development building link: ${W}`);
     expect(rows.map((r) => r.dataset.current)).toEqual(["no", "yes"]);
     await userEvent.click(within(rows[0]).getByTestId("discovery-card-profile"));
     expect(onProfile).toHaveBeenCalledWith("a");

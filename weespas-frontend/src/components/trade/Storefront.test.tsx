@@ -4,7 +4,7 @@
 // once the shop's public hours have answered) and the lazily-read Reviews tab. The buying behaviour itself is
 // covered by storefront/ShopOrdering.test.tsx.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
 
@@ -30,6 +30,11 @@ vi.mock('../../api/shopOperations', async (importOriginal) => {
   const { mockShopOpsApi } = await import('../../test-utils/shopOpsMock');
   return mockShopOpsApi(await importOriginal<typeof import('../../api/shopOperations')>());
 });
+// M13 / WP-C13 (AC-C13-2): the report request (the dialog itself: moderation/ReviewReportDialog.test.tsx)
+vi.mock('../../api/reviewModeration', async () => {
+  const actual = await vi.importActual<typeof import('../../api/reviewModeration')>('../../api/reviewModeration');
+  return { ...actual, reportReview: vi.fn() };
+});
 const toast = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
 vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ toast }) }));
 
@@ -42,6 +47,7 @@ import {
 import * as ops from '../../api/shopOperations';
 import { basket, openingStatus, opsRefusal, page, publicHours, publicItem } from '../../test-utils/shopOpsHarness';
 import Storefront from './Storefront';
+import { reportReview } from '../../api/reviewModeration';
 
 const mockStorefront = vi.mocked(getPublicStorefront);
 const mockStorefrontByHandle = vi.mocked(getPublicStorefrontByHandle);
@@ -149,6 +155,21 @@ describe('Storefront — resolution & entry', () => {
     mockStorefront.mockReturnValue(new Promise(() => {}));
     renderIt();
     expect(screen.getByTestId('storefront-loading')).toBeInTheDocument();
+  });
+
+  it('no session YET (the sign-in is being restored / the Commerce token minted): the skeleton — never the error or the sign-in invitation', () => {
+    renderIt({ session: null, sessionPending: true });
+    expect(screen.getByTestId('storefront-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('storefront-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('storefront-signin-gate')).not.toBeInTheDocument();
+    expect(mockStorefront).not.toHaveBeenCalled();
+  });
+
+  it('no session and none coming (not signed in): the sign-in invitation, not “couldn’t load”', () => {
+    renderIt({ session: null, sessionPending: false });
+    const gate = screen.getByTestId('storefront-signin-gate');
+    expect(within(gate).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login?next=trade');
+    expect(screen.queryByTestId('storefront-error')).not.toBeInTheDocument();
   });
 
   it('renders an error state when the fetch fails', async () => {
@@ -306,10 +327,47 @@ describe('Storefront — the Shop tab', () => {
     mockHours.mockReturnValue(new Promise(() => undefined));
     renderIt();
     await waitFor(() => expect(mockHours).toHaveBeenCalledWith(SESSION, 'shop1'));
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('Loading the shop…');
+    // Round 5: the tabs and the catalogue are laid out only once the hours (and the profile) have answered, so nothing
+    // below the Visit card moves when they arrive; until then a status says the shop is loading. (This test used to
+    // find the "Loading the shop…" text inside an already rendered tab panel.)
+    expect(screen.getByTestId('storefront-settling')).toHaveTextContent('Loading the shop…');
+    expect(screen.queryByRole('tabpanel')).not.toBeInTheDocument();
     expect(screen.queryByTestId('shop-ordering')).not.toBeInTheDocument();
     expect(mockItems).not.toHaveBeenCalled();
     expect(mockBasket).not.toHaveBeenCalled();
+  });
+
+  it('no layout shift (round 5): About + Visit appear together once the profile answers; the tabs once the profile and the hours have', async () => {
+    let answerProfile: (p: ShopProfile) => void = () => undefined;
+    mockProfile.mockReturnValue(new Promise<ShopProfile>((r) => { answerProfile = r; }));
+    renderIt();
+    expect(await screen.findByTestId('storefront-about-loading')).toBeInTheDocument();
+    expect(screen.queryByTestId('storefront-location')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    // the Follow button's place is held while the profile (follow state) is on its way
+    expect(screen.getByTestId('storefront-follow-reserve')).toHaveAttribute('aria-hidden', 'true');
+    await act(async () => { answerProfile(profile({ description: 'Fresh every morning.' })); });
+    expect(await screen.findByTestId('storefront-description')).toBeInTheDocument();
+    expect(screen.getByTestId('storefront-location')).toBeInTheDocument();
+    expect(await screen.findByRole('tablist')).toBeInTheDocument();
+    expect(screen.queryByTestId('storefront-about-loading')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('storefront-follow-reserve')).not.toBeInTheDocument();
+  });
+
+  it('no layout shift (round 5): the wrapping category chips and the grid wait for the category NAMES (not slugs first, names later)', async () => {
+    let answerCategories: (v: { categories: ops.ProductCategory[] }) => void = () => undefined;
+    vi.mocked(ops.getCatalogueCategories).mockReturnValue(new Promise((r) => { answerCategories = r as typeof answerCategories; }) as never);
+    mockItems.mockImplementation(async (_s, shopId) => ({ shop_id: shopId, ...page('items', [publicItem({ shop_id: shopId, product_category: 'fresh-produce' })]) }));
+    renderIt();
+    await screen.findByTestId('shop-ordering');
+    await waitFor(() => expect(mockItems).toHaveBeenCalled());
+    expect(screen.queryByTestId('shop-categories')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('shop-item')).not.toBeInTheDocument();
+    expect(screen.getByTestId('shop-items')).toHaveTextContent('Loading the items…');
+    await act(async () => { answerCategories({ categories: [{ slug: 'fresh-produce', name: 'Fresh produce', kind: 'product' }] }); });
+    expect(await screen.findByTestId('shop-item')).toBeInTheDocument();
+    expect(screen.getByTestId('shop-categories')).toHaveTextContent('Fresh produce');
+    expect(screen.getByTestId('shop-categories')).not.toHaveTextContent('fresh-produce');
   });
 
   it('then: the shop’s facts, its items and the “Your order” panel of THAT shop', async () => {
@@ -417,7 +475,10 @@ describe('Storefront — branches (the branch picker)', () => {
     expect(trigger).toHaveFocus();
   });
 
-  it('Escape and a press outside close the dropdown', async () => {
+  // Round 5 (2026-12-20): the list is a disclosure IN the Visit card (normal flow), not an overlay. Escape and the
+  // trigger close it; a press elsewhere deliberately does not (it would collapse the list under a pointer that is on
+  // its way to something below it and move that target). Previously this test asserted the outside press closed it.
+  it('Escape and the trigger close the list; a press elsewhere leaves it open (it is part of the page)', async () => {
     mockStorefront.mockResolvedValue(twoShops());
     renderIt();
     const trigger = await screen.findByTestId('branch-picker');
@@ -427,7 +488,74 @@ describe('Storefront — branches (the branch picker)', () => {
     expect(trigger).toHaveFocus();
     fireEvent.click(trigger);
     fireEvent.mouseDown(document.body);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('the list is in the flow of the Visit card: hidden (out of the flow) when closed, no raised ancestor, a short close motion then gone', async () => {
+    mockStorefront.mockResolvedValue(twoShops());
+    const { container } = renderIt();
+    const trigger = await screen.findByTestId('branch-picker');
+    const panel = screen.getByTestId('storefront-branches');
+    expect(panel).toHaveAttribute('hidden');
+    expect(panel.closest('.st-visit')).not.toBeNull();
+    fireEvent.click(trigger);
+    expect(panel).not.toHaveAttribute('hidden');
+    expect(panel).toHaveAttribute('data-open', 'true');
+    // nothing raises the About block (the former z-index work-around) — open or closed
+    expect(container.querySelector('.st-about--raised')).toBeNull();
+    expect(container.querySelector('.st-about')?.getAttribute('style')).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    // closing: still in the flow for its fade-out, then hidden
+    expect(panel).toHaveAttribute('data-closing', 'true');
+    expect(panel).not.toHaveAttribute('hidden');
+    await waitFor(() => expect(panel).toHaveAttribute('hidden'));
+    expect(panel).not.toHaveAttribute('data-closing');
+  });
+
+  it('reduced motion: the list closes at once (no closing phase)', async () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined })) as unknown as typeof window.matchMedia;
+    try {
+      mockStorefront.mockResolvedValue(twoShops());
+      renderIt();
+      const trigger = await screen.findByTestId('branch-picker');
+      fireEvent.click(trigger);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.getByTestId('storefront-branches')).toHaveAttribute('hidden');
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
+  it('failing hours (500) with several branches: each branch asked at most twice (one retry), the picker does not re-ask a failed one, and the Visit card says so with “Try again”', async () => {
+    mockStorefront.mockResolvedValue(twoShops());
+    mockHours.mockRejectedValue(opsRefusal(500, 'unavailable'));
+    renderIt();
+    const err = await screen.findByTestId('shop-hours-error', {}, { timeout: 5000 });
+    expect(err).toHaveAttribute('role', 'alert');
+    expect(err).toHaveTextContent('The opening hours could not be loaded.');
+    const trigger = screen.getByTestId('branch-picker');
+    fireEvent.pointerEnter(trigger);
+    fireEvent.click(trigger);
+    await act(async () => { await new Promise((r) => setTimeout(r, 2500)); });
+    const per = (id: string) => mockHours.mock.calls.filter((c) => c[1] === id).length;
+    expect(per('shop1')).toBe(2);
+    expect(per('shop2')).toBeLessThanOrEqual(2);
+    const before = mockHours.mock.calls.length;
+    mockHours.mockImplementation(async (_s, shopId) => publicHours({ shop_id: shopId }));
+    fireEvent.click(within(err).getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('shop-hours')).toBeInTheDocument();
+    expect(mockHours.mock.calls.length - before).toBe(1);
+  }, 15000);
+
+  it('failing hours with an ANSWER (404 / 401-refused): asked once, no retry', async () => {
+    mockHours.mockRejectedValue(opsRefusal(404, 'not_found'));
+    renderIt();
+    await screen.findByTestId('shop-hours-error');
+    await act(async () => { await new Promise((r) => setTimeout(r, 1500)); });
+    expect(mockHours).toHaveBeenCalledTimes(1);
   });
 
   it('with location allowed: each branch says how far it is from the viewer, nearest first and flagged', async () => {
@@ -509,7 +637,8 @@ describe('Storefront — branches (the branch picker)', () => {
     mockStorefront.mockResolvedValue(twoShops());
     renderIt({ branchId: 'shop2' });
     await waitFor(() => expect(screen.getByTestId('storefront-name')).toHaveTextContent('Mama Njeri Westlands'));
-    expect(screen.getByTestId('branch-current')).toHaveTextContent('Mama Njeri Westlands');
+    // (round 5: the Visit card appears once the profile has answered)
+    expect(await screen.findByTestId('branch-current')).toHaveTextContent('Mama Njeri Westlands');
     expect(pressed(screen.getByTestId('storefront-branches'))).toEqual(['false', 'true']);
     await screen.findByTestId('shop-item');
     expect(mockProfile).toHaveBeenCalledWith(SESSION, 'shop2');
@@ -518,6 +647,14 @@ describe('Storefront — branches (the branch picker)', () => {
     expect(mockBasket).toHaveBeenCalledWith(SESSION, 'shop2');
     expect(mockHours).not.toHaveBeenCalledWith(SESSION, 'shop1');
     expect(mockBasket).not.toHaveBeenCalledWith(SESSION, 'shop1');
+  });
+
+  it('the default branch is stable: the OLDEST shop, whatever order the service lists them in (round 5)', async () => {
+    const older = { ...shopEntry('shopZ', 'Mama Njeri Old Town'), shop: { ...shopEntry('shopZ', 'Mama Njeri Old Town').shop, created_at: '2026-01-01T00:00:00Z' } };
+    mockStorefront.mockResolvedValue(storefront({ shops: [shopEntry('shop1', 'Mama Njeri Groceries'), older] }));
+    renderIt();
+    await waitFor(() => expect(screen.getByTestId('storefront-name')).toHaveTextContent('Mama Njeri Old Town'));
+    expect(await screen.findByTestId('branch-current')).toHaveTextContent('Mama Njeri Old Town');
   });
 
   it('an unknown branchId falls back to the first shop', async () => {
@@ -621,5 +758,49 @@ describe('Storefront — page-only', () => {
     renderIt();
     await waitFor(() => expect(screen.getByTestId('storefront')).toBeInTheDocument());
     expect(screen.queryByLabelText('Close')).toBeNull();
+  });
+});
+
+describe('Storefront — review moderation (AC-C13-2)', () => {
+  async function openReviews() {
+    renderIt();
+    await waitFor(() => expect(screen.getByTestId('storefront-tab-reviews')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('storefront-tab-reviews'));
+    await waitFor(() => expect(screen.getByTestId('storefront-reviews')).toBeInTheDocument());
+  }
+
+  it('a reported review stays in the list, marked "Under review" — nothing is hidden by a report', async () => {
+    mockReviews.mockResolvedValue(reviewsPage({
+      items: [{ ...reviewsPage().items[0], under_review: true }, reviewsPage().items[1]],
+    }));
+    await openReviews();
+    const rows = screen.getAllByTestId('storefront-review');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByTestId('review-under-review')).toHaveTextContent('Under review');
+    expect(within(rows[1]).queryByTestId('review-under-review')).toBeNull();
+  });
+
+  it('Report opens the dialog; sending it reports THAT review and refreshes the list', async () => {
+    vi.mocked(reportReview).mockResolvedValue({
+      id: 'rep1', review_id: 'r2', case_id: 'c1', reason: 'spam', created_at: '2026-12-21T00:00:00Z',
+      review_state: 'under_review',
+    });
+    await openReviews();
+    const rows = screen.getAllByTestId('storefront-review');
+    fireEvent.click(within(rows[1]).getByTestId('review-report'));
+    const dialog = await screen.findByTestId('review-report-dialog');
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    fireEvent.click(within(dialog).getByTestId('review-report-reason-spam'));
+    fireEvent.change(within(dialog).getByTestId('review-report-note'), { target: { value: 'An advert' } });
+    fireEvent.click(within(dialog).getByTestId('review-report-submit'));
+    await waitFor(() => expect(reportReview).toHaveBeenCalledWith(SESSION, 'r2', 'spam', 'An advert'));
+    expect(await screen.findByTestId('review-report-done')).toBeInTheDocument();
+    await waitFor(() => expect(mockReviews.mock.calls.length).toBeGreaterThanOrEqual(2));    // the list re-read
+  });
+
+  it('no Report button without a Commerce session', async () => {
+    renderIt();
+    await waitFor(() => expect(screen.getByTestId('storefront')).toBeInTheDocument());
+    expect(screen.queryByTestId('review-report')).toBeNull();
   });
 });

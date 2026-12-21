@@ -61,6 +61,7 @@ KIND_PUBLIC = "public"
 KIND_USER = "user"
 KIND_RETENTION = "retention"
 KIND_LISTING_STATE = "listing_state"
+KIND_ATTACHMENT_SCAN = "attachment_scan"     # M13 / H13-SF (SF-5): the shop floor's scanner, for ONE attachment
 
 AUDIENCE = A.AUD_WEESPAS
 _REUSE_MARGIN_S = 30
@@ -74,7 +75,9 @@ class AssertionUnavailable(RuntimeError):
 
 
 # The shop-floor rights a Commerce decision can open in the database (weespas/shopfloor/authority.py CAPABILITIES).
-SHOP_FLOOR_RIGHTS = ("read", "reply", "prompt", "answer")
+# M13 / H13-SF (AC-13H-4): manage (a call the member answered), attach (send an attachment) and control (block, end a
+# conversation) were added so that read-only authority never performs a write (weespas/shopfloor/security.py).
+SHOP_FLOOR_RIGHTS = ("read", "reply", "prompt", "answer", "manage", "attach", "control")
 SHOP_FLOOR_MAX_SHOPS = 16                  # one request acts for one shop; the bound keeps the assertion small
 
 
@@ -87,10 +90,11 @@ class DocumentPrincipal:
     listing_active: Optional[bool] = None     # listing_state: the listing's NEW state
     epoch: Optional[int] = None               # user: the account epoch the request was authenticated at
     shop_floor: tuple = ()                    # user: ((shop_id, (right, …)), …) — opened by Commerce decisions only
+    attachment_id: str = ""                   # attachment_scan: the one attachment whose verdict is recorded
 
     @property
     def needs_assertion(self) -> bool:
-        return self.kind in (KIND_USER, KIND_RETENTION, KIND_LISTING_STATE)
+        return self.kind in (KIND_USER, KIND_RETENTION, KIND_LISTING_STATE, KIND_ATTACHMENT_SCAN)
 
 
 NONE = DocumentPrincipal()
@@ -148,6 +152,15 @@ def listing_state(listing_id: str, active: bool) -> DocumentPrincipal:
     return DocumentPrincipal(KIND_LISTING_STATE, listing_id=str(listing_id), listing_active=bool(active))
 
 
+def attachment_scan(attachment_id: str) -> DocumentPrincipal:
+    """The scanner principal (M13 / H13-SF, SF-5): records the scan verdict of ONE attachment — no user, no shop right.
+    Bound only around the statement that records the verdict (shopfloor/attachments.py); the uploader's own principal
+    can no longer write a verdict (sf_scanner, weespas/shopfloor/security.py)."""
+    if not attachment_id:
+        raise ValueError("the scanner principal names one attachment")
+    return DocumentPrincipal(KIND_ATTACHMENT_SCAN, attachment_id=str(attachment_id))
+
+
 def current(session: Session) -> DocumentPrincipal:
     return session.info.get(KEY) or NONE
 
@@ -180,6 +193,9 @@ def assertion_for(principal: DocumentPrincipal, cache: Optional[dict] = None, co
                             extra={"lst": principal.listing_id, "act": bool(principal.listing_active)}, cnf=cnf)
     elif principal.kind == KIND_RETENTION:
         token = signer.mint(audience=AUDIENCE, purpose=KIND_RETENTION, cnf=cnf)
+    elif principal.kind == KIND_ATTACHMENT_SCAN:
+        token = signer.mint(audience=AUDIENCE, purpose=KIND_ATTACHMENT_SCAN, extra={"att": principal.attachment_id},
+                            cnf=cnf)
     else:
         raise ValueError(f"no assertion for principal kind {principal.kind!r}")
     if cache is not None:

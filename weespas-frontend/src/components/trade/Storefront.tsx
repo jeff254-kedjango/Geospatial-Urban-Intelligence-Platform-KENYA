@@ -15,11 +15,14 @@
 // Entry: exactly ONE of `sellerId` or `handle`. Both resolve to the SAME PublicStorefront DTO via distinct
 // hooks; the other hook is disabled. The shop profile (banner, hero media, category, followers) is read once
 // the storefront has named its shops.
-import React, { useState } from 'react';
+import React, { Suspense, lazy, memo, useCallback, useState } from 'react';
+import { Link } from 'react-router';
 import { useShopProfile, useToggleShopFollow } from '../../hooks/useShopProfile';
 import useSuccessFeedback from '../../hooks/useSuccessFeedback';
 import { useStorefront, useStorefrontByHandle } from '../../hooks/useStorefront';
 import { useSellerReviews } from '../../hooks/useSellerReviews';
+import { useReportReview } from '../../hooks/useReviewModeration';
+import type { ReportReason } from '../../api/reviewModeration';
 import { useShopHeartbeat } from '../../hooks/useShopHeartbeat';
 import { useShopFloorPresence } from '../../hooks/useShopFloorPresence';
 import { usePublicHours } from '../../hooks/useShopOperations';
@@ -29,8 +32,9 @@ import ShopAvatar from './ShopAvatar';
 import StorefrontHero from './storefront/StorefrontHero';
 import { heroSlidesOf } from './storefront/heroSlides';
 import ShopOrdering from './storefront/ShopOrdering';
-import StorefrontHours from './storefront/StorefrontHours';
+import StorefrontHours, { HoursSkeleton } from './storefront/StorefrontHours';
 import BranchPicker, { type BranchSummary } from './storefront/BranchPicker';
+import { orderedShops } from './storefront/orderedShops';
 import { OpsRefusal } from './ops/OpsRefusal';
 import type { CommerceSession, PublicStorefront, ReviewOut, ShopProfile } from '../../api/commerce';
 import type { OpeningStatus } from '../../api/shopOperations';
@@ -38,8 +42,12 @@ import RadarLoader from '../ui/RadarLoader';
 import Icon from '../ui/Icon';
 import './Storefront.css';
 import './storefront/storefront.css';
+import '../moderation/moderation.css';
 
 type Tab = 'shop' | 'reviews';
+
+// M13 / WP-C13 (AC-C13-2): the report dialog is code-split — a storefront visit loads it only when someone reports.
+const ReviewReportDialog = lazy(() => import('../moderation/ReviewReportDialog'));
 
 // Discriminated input — TypeScript refuses a call that passes both or neither.
 type StorefrontKey =
@@ -56,6 +64,9 @@ export interface StorefrontProps {
   onBranchChange?: (shopId: string) => void;
   /** Forwarded into the shop heartbeat so the seller's Viewing Card can say what is being looked at. */
   viewingListingId?: string | null;
+  /** True while there is no Commerce session YET — the Weespas sign-in is being restored or the Commerce token is
+   *  being minted. The page shows its skeleton, never "couldn't load" or the sign-in invitation, until it settles. */
+  sessionPending?: boolean;
 }
 
 const OpenPill: React.FC<{ status: OpeningStatus | undefined }> = ({ status }) => {
@@ -67,7 +78,7 @@ const OpenPill: React.FC<{ status: OpeningStatus | undefined }> = ({ status }) =
 /** The branches the picker lists: the storefront's shops, plus the page's shop when the list does not carry it
  *  (a branch with nothing on sale yet — no point is known for it, so it has no distance and no map). */
 function branchesOf(storefront: PublicStorefront, shopId: string | null, shopName: string): BranchSummary[] {
-  const listed = storefront.shops.map(({ shop }) => ({ id: shop.id, name: shop.name, lat: shop.lat, lng: shop.lng }));
+  const listed = orderedShops(storefront).map(({ shop }) => ({ id: shop.id, name: shop.name, lat: shop.lat, lng: shop.lng }));
   if (shopId && !listed.some((b) => b.id === shopId)) listed.unshift({ id: shopId, name: shopName, lat: Number.NaN, lng: Number.NaN });
   return listed;
 }
@@ -111,6 +122,10 @@ const Identity: React.FC<{
       </div>
       <div className={`st-identity__actions${canFollow ? ' st-identity__actions--reserve' : ''}`}>
         {/* Follow only with a profile and a session: an anonymous viewer gets no dead button. */}
+        {canFollow && !profile ? (
+          // the profile (follow state) is still on its way: the button's place is held, so Chat does not jump
+          <span className="st-follow st-follow--reserve" aria-hidden="true" data-testid="storefront-follow-reserve">Follow</span>
+        ) : null}
         {canFollow && profile ? (
           <button
             type="button"
@@ -134,6 +149,15 @@ const Identity: React.FC<{
 // ─────────── reviews ───────────
 const ReviewsTab: React.FC<{ session: CommerceSession | null; sellerId: string }> = ({ session, sellerId }) => {
   const q = useSellerReviews(session, sellerId);
+  const report = useReportReview(session, sellerId);
+  const [reporting, setReporting] = useState<string | null>(null);
+  const onReport = useCallback((id: string) => setReporting(id), []);
+  const close = useCallback(() => setReporting(null), []);
+  const { mutateAsync } = report;
+  const submit = useCallback(
+    (reason: ReportReason, note: string) => mutateAsync({ reviewId: reporting as string, reason, note }),
+    [mutateAsync, reporting],
+  );
   if (q.isLoading) {
     return <div className="st-state" data-testid="storefront-reviews-loading"><RadarLoader size="sm" decorative inline />Loading reviews…</div>;
   }
@@ -141,20 +165,27 @@ const ReviewsTab: React.FC<{ session: CommerceSession | null; sellerId: string }
   if (q.items.length === 0) return <div className="st-state" data-testid="storefront-reviews-empty"><p>No reviews yet.</p></div>;
   return (
     <div className="st-reviews" data-testid="storefront-reviews">
-      <ul className="st-reviews__list">{q.items.map((r) => <ReviewRow key={r.id} review={r} />)}</ul>
+      <ul className="st-reviews__list">
+        {q.items.map((r) => <ReviewRow key={r.id} review={r} onReport={session ? onReport : undefined} />)}
+      </ul>
       {q.hasNextPage ? (
         <button type="button" className="st-btn st-btn--ghost" disabled={q.isFetchingNextPage} onClick={() => q.fetchNextPage()} data-testid="storefront-reviews-more">
           {q.isFetchingNextPage ? 'Loading…' : 'Load more'}
         </button>
       ) : null}
+      {reporting ? (
+        <Suspense fallback={null}>
+          <ReviewReportDialog onSubmit={submit} onClose={close} />
+        </Suspense>
+      ) : null}
     </div>
   );
 };
 
-const ReviewRow: React.FC<{ review: ReviewOut }> = ({ review }) => {
+const ReviewRow = memo(function ReviewRow({ review, onReport }: { review: ReviewOut; onReport?: (id: string) => void }) {
   const stars = '★★★★★'.slice(0, review.rating) + '☆☆☆☆☆'.slice(0, 5 - review.rating);
   return (
-    <li className="st-review" data-testid="storefront-review">
+    <li className="st-review" data-testid="storefront-review" data-review-id={review.id}>
       <div className="st-review__head">
         <span className="st-review__stars" aria-label={`${review.rating} out of 5`}>{stars}</span>
         <span className="st-review__date">{new Date(review.created_at).toLocaleDateString()}</span>
@@ -165,15 +196,49 @@ const ReviewRow: React.FC<{ review: ReviewOut }> = ({ review }) => {
         {review.verified ? '✓ Verified purchase' : 'Not a verified purchase'}
       </span>
       {review.body ? <p className="st-review__body">{review.body}</p> : null}
+      {/* AC-C13-2: a reported review stays shown, marked, until a moderator decides (OD-38 safe default) */}
+      {review.under_review || onReport ? (
+        <div className="st-review__moderation">
+          {review.under_review ? (
+            <span className="mod-chip mod-chip--review" data-testid="review-under-review">Under review</span>
+          ) : <span />}
+          {onReport ? (
+            <button type="button" className="st-btn st-btn--ghost st-review__report" onClick={() => onReport(review.id)}
+                    aria-label="Report this review" data-testid="review-report">
+              Report
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </li>
   );
-};
+});
 
-const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null, onBranchChange, viewingListingId = null }) => {
+const Loading: React.FC = () => (
+  <section className="storefront" aria-busy="true" data-testid="storefront-loading">
+    <div className="st-skeleton st-skeleton--hero" />
+    <div className="st-skeleton-row">
+      {[0, 1, 2, 3].map((i) => <div key={i} className="st-skeleton st-skeleton--card" />)}
+    </div>
+  </section>
+);
+
+/** The Visit card's hours when the service did not answer: said plainly, with a way to ask again (one request per
+ *  press — the hook retries a fault once and never loops). */
+const HoursError: React.FC<{ onRetry: () => void; retrying: boolean }> = ({ onRetry, retrying }) => (
+  <div className="st-hours st-hours--error" role="alert" data-testid="shop-hours-error">
+    <p className="st-hours__error"><Icon name="clock" size={16} /> The opening hours could not be loaded.</p>
+    <button type="button" className="st-btn st-btn--ghost st-hours__retry" onClick={onRetry} disabled={retrying} aria-busy={retrying || undefined}>
+      {retrying ? 'Trying…' : 'Try again'}
+    </button>
+  </div>
+);
+
+const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null, onBranchChange, viewingListingId = null, sessionPending = false }) => {
   const bySellerId = useStorefront(session, entry.sellerId ?? null);
   const byHandle = useStorefrontByHandle(session, entry.handle ?? null);
   const query = entry.sellerId != null ? bySellerId : byHandle;
-  const shops = query.data?.shops ?? [];
+  const shops = orderedShops(query.data);
   // The storefront answer lists only shops that have something on sale; a shop named in the URL (the old basket
   // address, a notification, a branch chip) is still THE shop of this page while its catalogue is empty — its
   // hours, ordering and shop floor are its own. The profile read below confirms it exists.
@@ -202,20 +267,22 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
   useShopFloorPresence(session ? shopId : null);
 
   const [tab, setTab] = useState<Tab>('shop');
-  const [branchesOpen, setBranchesOpen] = useState(false);
 
-  if (query.isLoading) {
+  // No session: still being restored (skeleton), or a visitor who is not signed in (the invitation). The storefront
+  // read needs a Commerce session, so without one it never ran — that is not a failure to load.
+  if (!session) {
+    if (sessionPending) return <Loading />;
     return (
-      <section className="storefront" aria-busy="true" data-testid="storefront-loading">
-        <div className="st-skeleton st-skeleton--hero" />
-        <div className="st-skeleton-row">
-          {[0, 1, 2, 3].map((i) => <div key={i} className="st-skeleton st-skeleton--card" />)}
+      <section className="storefront" data-testid="storefront-signin-gate">
+        <div className="st-state st-state--boxed">
+          <p>Sign in to see this shop’s items and order from it.</p>
+          <Link to="/login?next=trade" className="st-btn st-btn--primary">Sign in</Link>
         </div>
       </section>
     );
   }
 
-  if (query.isError || !query.data) {
+  if (query.isError) {
     return (
       <section className="storefront" data-testid="storefront-error">
         <div className="st-state st-state--boxed"><p>We couldn't load this shop.</p></div>
@@ -223,10 +290,14 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
     );
   }
 
+  if (!query.data) return <Loading />;
+
   const storefront = query.data;
   const shopName = current?.shop.name ?? profile.data?.name ?? storefront.display_name;
   const meta = profile.data?.category ? CATEGORY_META[profile.data.category] : undefined;
   const slides = heroSlidesOf(profile.data, profile.data?.banner_url);
+  // the profile and the hours have answered (or failed): the parts whose size they decide can be laid out
+  const settled = !profile.isLoading && !hours.isLoading;
 
   return (
     <section className="storefront" data-testid="storefront">
@@ -244,12 +315,17 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
         />
       </StorefrontHero>
 
-      <div className={`st-about${branchesOpen ? ' st-about--raised' : ''}`}>
-        {profile.isLoading && (
-          <section className="st-info st-about__card" aria-hidden="true" data-testid="storefront-about-loading">
+      {/* Nothing below the hero is laid out until what decides its size has answered (round 5, 2026-12-20): the About
+          and Visit cards wait for the profile (the bio's length), the tabs and the catalogue for the profile and the
+          hours. Each part then appears once, where it stays — no button is pushed down by a card that grew. */}
+      {profile.isLoading ? (
+        <div className="st-about" aria-hidden="true" data-testid="storefront-about-loading">
+          <section className="st-info st-about__card st-about__card--loading">
             <span className="st-ph st-ph--line" /><span className="st-ph st-ph--line" />
           </section>
-        )}
+        </div>
+      ) : (
+      <div className="st-about">
         {profile.data?.description && (
           <section className="st-info st-about__card" aria-labelledby="st-about-h">
             <h2 id="st-about-h" className="st-info__eyebrow"><Icon name="info" size={14} /> About</h2>
@@ -261,17 +337,19 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
           <h2 id="st-visit-h" className="st-info__eyebrow"><Icon name="mapPin" size={14} /> Visit</h2>
           {shopId && (
             <BranchPicker session={session} branches={branchesOf(storefront, shopId, shopName)} currentId={shopId}
-                          onSelect={(id) => onBranchChange?.(id)} onOpenChange={setBranchesOpen} />
+                          onSelect={(id) => onBranchChange?.(id)} />
           )}
           {hours.data && <StorefrontHours hours={hours.data} />}
-          {hours.isLoading && (
-            <div className="st-hours st-hours--loading" aria-hidden="true" data-testid="shop-hours-loading">
-              <span className="st-ph st-ph--status" /><span className="st-ph st-ph--week" /><span className="st-ph st-ph--chips" />
-            </div>
-          )}
+          {hours.isError && !hours.data && <HoursError onRetry={() => { void hours.refetch(); }} retrying={hours.isFetching} />}
+          {hours.isLoading && <HoursSkeleton />}
         </section>
       </div>
+      )}
 
+      {!settled ? (
+        <p className="st-sr" role="status" data-testid="storefront-settling">Loading the shop…</p>
+      ) : (
+      <>
       <div className="st-bar">
         <div className="st-tabs" role="tablist" aria-label="Storefront sections">
           <button type="button" role="tab" id="storefront-tab-shop" aria-selected={tab === 'shop'} aria-controls="storefront-panel-shop"
@@ -297,6 +375,8 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
         <div role="tabpanel" id="storefront-panel-reviews" aria-labelledby="storefront-tab-reviews">
           <ReviewsTab session={session} sellerId={storefront.seller_id} />
         </div>
+      )}
+      </>
       )}
     </section>
   );

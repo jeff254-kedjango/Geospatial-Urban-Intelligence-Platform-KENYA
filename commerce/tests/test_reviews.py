@@ -181,7 +181,9 @@ def test_seller_rating_aggregate_and_list(client):
     # the public list carries no customer information: neither the reviewer's account id nor the order (2026-12-05)
     raw = client.get(f"/api/v1/sellers/{seller_id}/reviews", headers=_auth("someone-else")).text
     for item in page["items"]:
-        assert set(item) == {"id", "seller_id", "listing_id", "rating", "body", "created_at", "verified", "basis"}
+        # (AC-C13-2, 2026-12-21: + under_review — a reported review awaiting a moderator, a fact about the review)
+        assert set(item) == {"id", "seller_id", "listing_id", "rating", "body", "created_at", "verified", "basis",
+                             "under_review"}
     for secret in ("buyer-a1", "buyer-a2", oid1, oid2):
         assert secret not in raw
 

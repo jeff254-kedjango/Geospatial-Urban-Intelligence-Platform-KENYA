@@ -264,6 +264,9 @@ WEESPAS = RoleModel(
         # permitted UPDATE (weespas/shopfloor/security.py KEEP_COLUMNS). ROW | BEFORE | UPDATE.
         *(Guard(t, f"trg_{t}_keep_columns", "sf_keep_columns", 1 | 2 | 16)
           for t in ("sf_conversations", "sf_prompts", "sf_attachments", "sf_calls", "sf_reports")),
+        # b6c7d8e9f0a1 (M13 / H13-SF, AC-13H-4): ending a conversation needs the control right, moving its sequence a
+        # write right — read-only authority changes neither (weespas/shopfloor/security.py RIGHT_COLUMNS).
+        Guard("sf_conversations", "trg_sf_conversations_right_columns", "sf_right_columns", 1 | 2 | 16),
     ),
 )
 
@@ -404,9 +407,11 @@ COMMERCE = RoleModel(
     # those of the transaction-local principal (commerce/core/tenancy.py). Each cross-shop purpose has its OWN login
     # role, named in its own policies only — the table grants are this model's readwrite / readonly grants, the rows
     # each role reaches are its policies' (a role with no policy on a table reaches no row of it):
-    #   commerce_sweeper     the expiry sweeper: pending orders → EXPIRED, and their events
+    #   commerce_sweeper     the expiry sweeper: pending orders → EXPIRED, and their events; the background jobs on the
+    #                        same credential: the receipt outbox, and the order-acceptance worker (shop orders the
+    #                        shop did not accept in time → cancelled by the system, their stock returned; the notices)
     #   commerce_references  building_references export / apply / reviews / accept (shops' building reference)
-    #   commerce_staff       sponsored-cap decisions and staff comment moderation
+    #   commerce_staff       sponsored-cap decisions, staff comment moderation, review moderation and disputes
     readwrite=("commerce_app", "commerce_sweeper", "commerce_references", "commerce_staff"),
     #   commerce_ranking     shop ranking: SETTLED orders of peer shops (read)
     #   commerce_weesstock   WeesStock market: orders / receipts / inquiries of CONSENTING sellers only (read)
@@ -443,7 +448,12 @@ COMMERCE = RoleModel(
                  "owner_decisions",
                  # 2026-12-16: the development-data contract (commerce/models/development.py; dev/seed/) — rows exist
                  # only in a database marked disposable, written by the seeder through the migration credential
-                 "synthetic_provenance", "dev_shop_placements", "dev_simulated_sales"),
+                 "synthetic_provenance", "dev_shop_placements", "dev_simulated_sales",
+                 # 2026-12-20 (closed-shop acceptance, Owner instruction): the notices about a shop order and their
+                 # delivery attempts (commerce/models/operations.py; services/order_acceptance.py)
+                 "shop_order_notices", "shop_order_notice_attempts",
+                 # M13 / WP-C13 (AC-C13-2; commerce/models/review_moderation.py): the reports of a review
+                 "review_reports"),
     # Written by the migration credential only (building_references designate-reviewer / withdraw-reviewer): no
     # runtime or service role can designate a reviewer, itself included. owner_decisions (2026-12-15): the migration
     # credential presents the Project Owner's VERIFIED assertion — it records nothing on its own (owner_decisions_guard).
@@ -545,6 +555,21 @@ COMMERCE = RoleModel(
         Guard("dev_shop_placements", "trg_dev_shop_placements_dev_guard", "commerce_dev_data_guard", 1 | 2 | 4),
         Guard("dev_simulated_sales", "trg_dev_simulated_sales_append_only", "commerce_append_only", APPEND_ONLY_TGTYPE),
         Guard("dev_simulated_sales", "trg_dev_simulated_sales_dev_guard", "commerce_dev_data_guard", 1 | 2 | 4),
+        # 2026-12-20 (closed-shop acceptance; commerce/core/rls_acceptance.py): the order notices and their delivery
+        # attempts are append-only for every role.
+        Guard("shop_order_notices", "trg_shop_order_notices_append_only", "commerce_append_only", APPEND_ONLY_TGTYPE),
+        Guard("shop_order_notice_attempts", "trg_shop_order_notice_attempts_append_only", "commerce_append_only",
+              APPEND_ONLY_TGTYPE),
+        # M13 / WP-C13 (AC-C13-2; commerce/core/rls_moderation.py): reports append-only; a moderation decision and a
+        # dispute outcome never rewritten, the visibility changed only by an overturned dispute, nothing deleted.
+        Guard("review_reports", "trg_review_reports_append_only", "commerce_append_only", APPEND_ONLY_TGTYPE),
+        Guard("review_moderation_cases", "trg_review_moderation_cases_guard", "review_moderation_case_guard",
+              ROW_BEFORE_UPDATE_DELETE_TGTYPE),
+        Guard("review_moderation_cases", "trg_review_moderation_cases_no_truncate", "commerce_append_only",
+              STATEMENT_BEFORE_TRUNCATE_TGTYPE),
+        Guard("review_disputes", "trg_review_disputes_guard", "review_dispute_guard", ROW_BEFORE_UPDATE_DELETE_TGTYPE),
+        Guard("review_disputes", "trg_review_disputes_no_truncate", "commerce_append_only",
+              STATEMENT_BEFORE_TRUNCATE_TGTYPE),
     ),
     # PostGIS is not a trusted extension (superuser only); pg_trgm backs the search indexes.
     extensions=("postgis", "pg_trgm"),
@@ -571,6 +596,10 @@ COMMERCE_ROW_SECURITY = (
     "owner_decisions",
     # 2026-12-16: the development-data contract (commerce/core/rls_development.py)
     "synthetic_provenance", "dev_shop_placements", "dev_simulated_sales",
+    # 2026-12-20: closed-shop acceptance — the order notices (commerce/core/rls_acceptance.py)
+    "shop_order_notices", "shop_order_notice_attempts",
+    # M13 / WP-C13 (AC-C13-2): review moderation and disputes (commerce/core/rls_moderation.py)
+    "review_reports", "review_moderation_cases", "review_disputes",
 )
 
 # The digital-twin spatial core (docs/insar-city-digital-twin/08-m2-spatial-foundation.md): its own
@@ -627,7 +656,11 @@ _TWIN_APPEND_ONLY = ("twin_schema_migrations", "dataset_generation", "publicatio
                      "infrastructure_observation",
                      # 0028 (M12 building condition, 2026-12-17): the expiring ownership links, the owner submissions of
                      # condition assertions and the register of IFC submissions / BIM products
-                     "property_owner_link", "condition_submission", "bim_product")
+                     "property_owner_link", "condition_submission", "bim_product",
+                     # 0029 (M13 professional verification, 2026-12-21): credentials and their reviews, inspector
+                     # assignments, inspections, their evidence files and their evidence-state history
+                     "professional_credential", "professional_credential_review", "inspection_assignment",
+                     "inspection_record", "evidence_file", "inspection_event")
 # (ROW_BEFORE_UPDATE_DELETE_TGTYPE — the row guard on the mutable identity tables — is defined above.)
 # Deferred lineage checks: CONSTRAINT TRIGGER AFTER INSERT, FOR EACH ROW.
 ROW_AFTER_INSERT_TGTYPE = 1 | 4
@@ -706,6 +739,22 @@ TWIN_CONDITION_DEFINER_FUNCTIONS = ("twin_condition_owner_attest(text, text, tex
                                     "twin_bim_record(text, jsonb, text)",
                                     "twin_bim_withdraw(text, uuid, text, text)")
 
+# twin 0029 (M13 professional verification; 05 §6.9, 06 §2, §3, §6.1, §6.2). Credentials, assignments, inspections and
+# their evidence files are written and read ONLY through eight audited SECURITY DEFINER functions that take the caller
+# from the database-verified session; the 05 §6.9 rules are triggers every writer is bound by. No runtime credential
+# reads or writes the six tables (twin/schema_check.py reads these constants).
+TWIN_PROFESSIONAL_VERSION = 29
+TWIN_PROFESSIONAL_TABLES = ("professional_credential", "professional_credential_review", "inspection_assignment",
+                            "inspection_record", "evidence_file", "inspection_event")
+TWIN_PROFESSIONAL_DEFINER_FUNCTIONS = ("twin_professional_credential_submit(jsonb, boolean, text)",
+                                       "twin_professional_credential_review(uuid, jsonb, text)",
+                                       "twin_inspection_assign(text, jsonb, boolean, text)",
+                                       "twin_inspection_submit(text, jsonb, boolean, text)",
+                                       "twin_inspection_transition(uuid, text, text, text)",
+                                       "twin_inspection_read(text, text, text)",
+                                       "twin_evidence_file_access(uuid, text, boolean, text)",
+                                       "twin_professional_read(text, text, text)")
+
 TWIN = RoleModel(
     service="twin",
     owner="twin_owner",
@@ -736,7 +785,9 @@ TWIN = RoleModel(
                      "twin_owner_decision", "infrastructure_component",
                      # 0028 (M12): owner-controlled records (C2 / C3) — who owns which building, what an owner submitted
                      # with which evidence, and the IFC submissions — not readable by the API's credentials either
-                     "property_owner_link", "condition_submission", "bim_product"),
+                     "property_owner_link", "condition_submission", "bim_product",
+                     # 0029 (M13): credentials (C2), assignments, inspections and evidence files (C3 / C5)
+                     *TWIN_PROFESSIONAL_TABLES),
     # twin 0021: the reviewer reads a dwelling ONLY through these two functions — a committed request, then the read
     # (0018's single function took the reviewer as arguments and is dropped).
     # twin 0026 (M10): C4 infrastructure is read ONLY through the two infrastructure functions — the same two steps,
@@ -748,7 +799,10 @@ TWIN = RoleModel(
                        (TWIN_INFRASTRUCTURE_READ_FUNCTION, ("twin_reviewer",)),
                        # twin 0028 (M12): the audited owner path — the same credential; the authority is the
                        # database-verified session AND an ownership link in force, not the role
-                       *((f, ("twin_reviewer",)) for f in TWIN_CONDITION_DEFINER_FUNCTIONS)),
+                       *((f, ("twin_reviewer",)) for f in TWIN_CONDITION_DEFINER_FUNCTIONS),
+                       # twin 0029 (M13): the audited professional path — the same credential; the authority is the
+                       # database-verified session AND a designation / ownership link / assignment + verified credential
+                       *((f, ("twin_reviewer",)) for f in TWIN_PROFESSIONAL_DEFINER_FUNCTIONS)),
     # twin 0018: `geometry && geometry` (a bounding-box comparison; its only error does not depend on a stored row) —
     # without it the API's spatial lookups on asset_geometry_version could not use ix_asset_geometry_geom.
     leakproof_functions=("geometry_overlaps(geometry, geometry)",),
@@ -777,7 +831,9 @@ TWIN = RoleModel(
                     "twin_owner_decision", "infrastructure_disclosure_policy",
                     # 0028 (M12): the controlled vocabulary is reference data; the three owner-controlled tables are
                     # written by the audited owner functions (owner rights) only — no runtime credential writes them
-                    "condition_attribute", "property_owner_link", "condition_submission", "bim_product"),
+                    "condition_attribute", "property_owner_link", "condition_submission", "bim_product",
+                    # 0029 (M13): written by the audited professional functions (owner rights) only
+                    *TWIN_PROFESSIONAL_TABLES),
     guards=(
         *(Guard(t, f"trg_{t}_append_only", "twin_meta_append_only" if t == "twin_schema_migrations"
                 else "twin_append_only", APPEND_ONLY_TGTYPE) for t in _TWIN_APPEND_ONLY),
@@ -932,6 +988,18 @@ TWIN = RoleModel(
         # not installed — whoever writes it. A twin database without this lets a writer record a verified condition.
         Guard("attribute_assertion", "trg_attribute_assertion_condition_check", "twin_condition_assertion_check",
               ROW_BEFORE_INSERT_TGTYPE),
+        # 0029 (M13, 05 §6.9): a credential is never reviewed by its holder; an inspection is consistent and carries
+        # evidence files (deferred); the location check is computed by the database; 'professionally_verified' needs the
+        # attesting professional's verified credential in force and an assignment in force; no other record declares it.
+        Guard("professional_credential_review", "trg_professional_credential_review_check", "twin_credential_review_check",
+              ROW_BEFORE_INSERT_TGTYPE),
+        Guard("inspection_record", "trg_inspection_record_check", "twin_inspection_record_check", ROW_BEFORE_INSERT_TGTYPE),
+        Guard("inspection_record", "trg_inspection_record_files_required", "twin_inspection_files_required",
+              ROW_AFTER_INSERT_TGTYPE),
+        Guard("evidence_file", "trg_evidence_file_location", "twin_evidence_file_location", ROW_BEFORE_INSERT_TGTYPE),
+        Guard("inspection_event", "trg_inspection_event_check", "twin_inspection_event_check", ROW_BEFORE_INSERT_TGTYPE),
+        *(Guard(t, f"trg_{t}_professional_guard", "twin_professional_verification_guard", ROW_BEFORE_INSERT_TGTYPE)
+          for t in ("attribute_assertion", "observation_review", "provenance")),
     ),
     # PostGIS is not a trusted extension: the provisioning superuser creates it.
     extensions=("postgis",),

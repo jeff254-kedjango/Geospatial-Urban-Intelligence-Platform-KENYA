@@ -3,11 +3,12 @@
 // microphone before "Allow" is pressed.
 import React, { useCallback, useRef, useState } from 'react';
 import { giveMicConsent, micConsentGiven } from './mic';
+import Icon from '../ui/Icon';
 import { SfDialog } from './ui';
 
 export type MicPurpose = 'voice-note' | 'call';
 
-const PURPOSE: Record<MicPurpose, string> = {
+const purposeText: Record<MicPurpose, string> = {
   'voice-note': 'to record a voice note that you can listen to, then send or discard',
   call: 'for a live voice call. The call is not recorded',
 };
@@ -41,9 +42,9 @@ export function useMicConsent(otherParty: string): {
   };
 
   const dialog = purpose ? (
-    <SfDialog testId="sf-mic-consent" title="Use your microphone?" onCancel={() => settle(false)}>
+    <SfDialog testId="sf-mic-consent" title="Use your microphone?" onCancel={() => settle(false)} badge={<Icon name="mic" size={26} />}>
       <p className="sf-dialog__text">
-        Your microphone will be used {PURPOSE[purpose]}, in your conversation with {otherParty}. An indicator is shown
+        Your microphone will be used {purposeText[purpose]}, in your conversation with {otherParty}. An indicator is shown
         for as long as the microphone is on.
       </p>
       <div className="sf-dialog__actions">

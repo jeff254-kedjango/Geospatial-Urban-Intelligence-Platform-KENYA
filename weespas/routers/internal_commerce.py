@@ -1,5 +1,7 @@
 """The Weespas consumer of Commerce's ``commerce.receipt.issued`` (Commerce M10 / WP-C10; integration contract
-IC-6): POST /internal/commerce/receipt-issued.
+IC-6): POST /internal/commerce/receipt-issued — and of ``commerce.shop_order.notice`` (Commerce closed-shop
+acceptance, Owner instruction of 2026-12-20): POST /internal/commerce/order-notice (services/order_notices.py; same
+trust boundary, same exactly-once rule, in-app only).
 
 Commerce's receipt outbox (commerce/services/receipt_outbox.py) calls it once per event — and again after any
 failure, so it must be safe to call any number of times: the inbox notification is filed ONCE per event id
@@ -34,6 +36,7 @@ from sqlalchemy.orm import Session
 from PE.weespas.core.config import settings
 from PE.weespas.core.database import get_db
 from PE.weespas.models.user import User
+from PE.weespas.services import order_notices
 from PE.weespas.services import receipt_channels as channels
 
 logger = logging.getLogger(__name__)
@@ -84,5 +87,47 @@ def receipt_issued(event: ReceiptIssued, db: Session = Depends(get_db)) -> dict:
             *(channels.ChannelResult(c, channels.NOT_ATTEMPTED).as_dict() for c in channels.EXTERNAL)]}
     results = channels.deliver(db, user, event.model_dump(mode="json"))
     logger.info("commerce.receipt_issued event=%s %s", event.event_id,
+                " ".join(f"{r.channel}={r.status}" for r in results))
+    return {"event_id": event.event_id, "channels": [r.as_dict() for r in results]}
+
+
+class OrderNotice(BaseModel):
+    """Closed: who, which order, which notice, the shop's name, the deadline, where the app opens it — no amount, no
+    item."""
+    model_config = ConfigDict(extra="forbid")
+
+    event: str = Field(pattern="^commerce\\.shop_order\\.notice$")
+    event_id: str = Field(min_length=3, max_length=80, pattern="^[A-Za-z0-9_:\\-]+$")
+    notice: str = Field(pattern="^(awaiting_acceptance|declined|cancelled_by_shop|expired)$")
+    shop_order_id: str = Field(min_length=1, max_length=64, pattern="^[A-Za-z0-9\\-]+$")
+    recipient_user_uuid: str = Field(min_length=1, max_length=64)
+    shop_name: str = Field(default="", max_length=255)
+    deadline_at: Optional[datetime] = None
+    link: Optional[str] = Field(default=None, max_length=201)
+
+    @field_validator("link")
+    @classmethod
+    def _relative(cls, value):
+        if value is not None and (not _LINK.fullmatch(value) or "//" in value):
+            raise ValueError("link is a relative in-app path")
+        return value
+
+
+_NOTICE_KIND = {"awaiting_acceptance": "awaiting", "declined": "declined", "cancelled_by_shop": "cancelled",
+                "expired": "expired"}
+
+
+@router.post("/order-notice", dependencies=[Depends(require_commerce_service)])
+def order_notice(event: OrderNotice, db: Session = Depends(get_db)) -> dict:
+    if event.event_id != f"{_NOTICE_KIND[event.notice]}:{event.shop_order_id}":
+        raise HTTPException(status_code=422, detail="event_id is <kind>:<shop_order_id>")
+    user = db.query(User).filter(User.id == event.recipient_user_uuid, User.is_active.is_(True)).first()
+    if user is None:
+        logger.warning("commerce.order_notice recipient unknown event=%s", event.event_id)
+        return {"event_id": event.event_id, "channels": [
+            channels.ChannelResult(channels.IN_APP, channels.FAILED, "recipient-unknown").as_dict(),
+            *(channels.ChannelResult(c, channels.NOT_ATTEMPTED).as_dict() for c in channels.EXTERNAL)]}
+    results = order_notices.deliver(db, user, event.model_dump(mode="json"))
+    logger.info("commerce.order_notice event=%s %s", event.event_id,
                 " ".join(f"{r.channel}={r.status}" for r in results))
     return {"event_id": event.event_id, "channels": [r.as_dict() for r in results]}

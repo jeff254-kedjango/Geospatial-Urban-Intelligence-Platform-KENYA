@@ -70,7 +70,7 @@ cleanup() {
   [ -n "${E2E_OUTPUT_DIR:-}" ] && rm -f "$E2E_OUTPUT_DIR/admin.json" 2>/dev/null || true
   # Evidence of the privilege model this run used (provisioning + install + audit output; no secrets).
   if [ -n "${E2E_OUTPUT_DIR:-}" ]; then
-    for f in schema.log commerce-schema.log; do
+    for f in schema.log commerce-schema.log order-acceptance.log; do
       [ -f "$RUN_DIR/$f" ] && cp "$RUN_DIR/$f" "$E2E_OUTPUT_DIR/$f" 2>/dev/null || true
     done
   fi
@@ -183,6 +183,15 @@ for arg in "$@"; do case "$arg" in *shop-floor.e2e.cjs*)
   export SHOPFLOOR_REQUIRE_VOLATILE_REDIS="${SHOPFLOOR_REQUIRE_VOLATILE_REDIS:-1}"
   export E2E_SF_ATTACHMENT_DIR="${E2E_SF_ATTACHMENT_DIR:-$SHOPFLOOR_ATTACHMENT_DIR}"
   ;; esac; done
+# ---- Closed-shop acceptance (Owner instruction of 2026-12-20): what closed-shop-orders.e2e.cjs needs, set only when the
+# run NAMES it: the order-acceptance worker (python -m PE.commerce.services.order_acceptance, on commerce_sweeper) and a
+# SHORTENED acceptance window for this throwaway stack only (the shipped default — and the only value production
+# accepts — is the Owner's 300 s; core/config.py refuses another value with COMMERCE_ENV=production).
+ORDER_WORKER="${E2E_ORDER_WORKER:-0}"
+for arg in "$@"; do case "$arg" in *closed-shop-orders.e2e.cjs*)
+  ORDER_WORKER=1
+  export E2E_CLOSED_SHOP_ACCEPTANCE_SECONDS="${E2E_CLOSED_SHOP_ACCEPTANCE_SECONDS:-60}"
+  ;; esac; done
 
 # ---- M12 (opt-in, E2E_TWIN=1; default off — every other journey is untouched): the REAL twin API beside this Weespas,
 # for the property owner's building-condition and BIM journey (property-condition.e2e.cjs). Weespas signs the session
@@ -192,7 +201,8 @@ for arg in "$@"; do case "$arg" in *shop-floor.e2e.cjs*)
 TWIN="${E2E_TWIN:-}"
 if [ -z "$TWIN" ]; then          # not stated: on only when the run NAMES the journey that needs it (ci/test-e2e.sh, the audit tool)
   TWIN=0
-  for arg in "$@"; do case "$arg" in *property-condition.e2e.cjs*) TWIN=1 ;; esac; done
+  # M14 (2026-12-20): the discovery journey needs the twin's registry too (a development identity to link shops to)
+  for arg in "$@"; do case "$arg" in *property-condition.e2e.cjs*|*m14-discovery.e2e.cjs*) TWIN=1 ;; esac; done
 fi
 TWIN_PORT="${E2E_TWIN_PORT:-18016}"
 # the genuine M4 candidate the development identity is issued for (internal engineering data: kept outside the repository)
@@ -266,8 +276,17 @@ if [ "$DOWNSTREAM" = "1" ]; then
     >"$RUN_DIR/commerce-schema.log" 2>&1 \
     || { cat "$RUN_DIR/commerce-schema.log" >&2; echo "commerce schema install failed" >&2; exit 2; }
   # Per-process env (`env`), so nothing here leaks into the Weespas API's environment.
+  # COMMERCE_SWEEPER_DATABASE_URL: the background-job credential the closed-shop acceptance's lazy system cancellation
+  # uses (as in production — the runtime role never cancels as the system). CLOSED_SHOP_ACCEPTANCE_SECONDS: 300 (the
+  # Owner's value) unless the run named the closed-shop journey (above).
+  # COMMERCE_STAFF_DATABASE_URL (M13 / WP-C13, AC-C13-2): platform moderation — the review-moderation queue, decisions
+  # and dispute outcomes, sponsored-cap decisions, staff comment moderation — on its own purpose role, as in
+  # production (OD-28: a cross-shop operation never runs as the runtime role with a wider context).
   ( cd "$RUN_DIR/ccwd" && exec env COMMERCE_ENV=development DATABASE_SCHEMA_STARTUP=verify \
       DATABASE_URL="postgresql+psycopg2://commerce_app@127.0.0.1:$PG_PORT/commerce_e2e" \
+      COMMERCE_SWEEPER_DATABASE_URL="postgresql+psycopg2://commerce_sweeper@127.0.0.1:$PG_PORT/commerce_e2e" \
+      COMMERCE_STAFF_DATABASE_URL="postgresql+psycopg2://commerce_staff@127.0.0.1:$PG_PORT/commerce_e2e" \
+      CLOSED_SHOP_ACCEPTANCE_SECONDS="${E2E_CLOSED_SHOP_ACCEPTANCE_SECONDS:-300}" \
       COMMERCE_JWT_PUBLIC_KEY_PATH="$INSAR_JWT_PUBLIC_KEY_PATH" \
       REDIS_URL="redis://127.0.0.1:$REDIS_PORT/3" \
       WEESPAS_URL="http://127.0.0.1:$API_PORT" WEESPAS_INTROSPECTION_SECRET="$COMMERCE_INTROSPECTION_SECRET" \
@@ -275,6 +294,17 @@ if [ "$DOWNSTREAM" = "1" ]; then
       "$COMMERCE_PY" -m uvicorn PE.commerce.main:app --host 127.0.0.1 --port "$COMMERCE_PORT" ) \
     >"$RUN_DIR/commerce.log" 2>&1 &
   PIDS+=($!)
+  if [ "$ORDER_WORKER" = "1" ]; then
+    # the order-acceptance worker: cancels the orders whose window passed and delivers the order notices to THIS
+    # stack's Weespas (in-app only; no external channel), every 2 s
+    ( cd "$RUN_DIR/ccwd" && exec env COMMERCE_ENV=development \
+        DATABASE_URL="postgresql+psycopg2://commerce_app@127.0.0.1:$PG_PORT/commerce_e2e" \
+        COMMERCE_SWEEPER_DATABASE_URL="postgresql+psycopg2://commerce_sweeper@127.0.0.1:$PG_PORT/commerce_e2e" \
+        CLOSED_SHOP_ACCEPTANCE_SECONDS="${E2E_CLOSED_SHOP_ACCEPTANCE_SECONDS:-300}" ORDER_ACCEPTANCE_INTERVAL_SECONDS=2 \
+        WEESPAS_URL="http://127.0.0.1:$API_PORT" WEESPAS_INTROSPECTION_SECRET="$COMMERCE_INTROSPECTION_SECRET" \
+        "$COMMERCE_PY" -m PE.commerce.services.order_acceptance ) >"$RUN_DIR/order-acceptance.log" 2>&1 &
+    PIDS+=($!)
+  fi
 
   if [ "$COMMERCE_ONLY" != "1" ]; then
   # A throwaway copy of the demo DB with a measured-zero, an unmeasured and a flagged-unmeasured

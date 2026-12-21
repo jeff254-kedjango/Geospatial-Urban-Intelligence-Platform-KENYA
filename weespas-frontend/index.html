@@ -28,7 +28,11 @@
     <title>Weespas</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- display=optional (round 5, 2026-12-20): with `swap` the web font replaced the fallback ~1 s into the load and every
+         line of text changed width — the navbar logo, the storefront's Chat / Follow buttons and the tabs moved
+         (e2e/storefront-defects.e2e.cjs D6 / D7). `optional` uses the font only if it is there in time (cached after the
+         first visit), so the text never re-flows. -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=optional" rel="stylesheet">
   </head>
   <body>
     <div id="root"></div>

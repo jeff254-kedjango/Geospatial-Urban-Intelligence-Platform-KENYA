@@ -1,5 +1,7 @@
 // BranchPicker — "which branch am I shopping at?" for a business with several shops (and, for one shop, where
-// it is). A dropdown card that slides open under the trigger and lists every branch with how far it is from
+// it is). A disclosure that expands INSIDE the Visit card (in the normal flow — round 5, 2026-12-20: it used to be
+// an absolutely positioned overlay that later content could paint over, worked around by raising the whole About
+// block while open; in the flow nothing can cover it, whatever overlay or animation comes later) and lists every branch with how far it is from
 // the person looking (computed on this device — utils/geo.ts; the position is never sent) and whether it is
 // open right now (each branch's own public hours, as the service evaluated them). Each card has "View on
 // map", which opens the branches on a map with directions.
@@ -41,8 +43,6 @@ interface BranchPickerProps {
   /** The branch being shopped (null while the page is still deciding). */
   currentId: string | null;
   onSelect: (id: string) => void;
-  /** Told when the list opens / closes, so the page can raise the card above what follows it. */
-  onOpenChange?: (open: boolean) => void;
 }
 
 const StatusText: React.FC<{ row: BranchRow }> = ({ row }) => {
@@ -172,9 +172,16 @@ export const BranchMapDialog: React.FC<MapDialogProps> = ({ rows, focusId, curre
 
 // ───────────────────────────── the picker ─────────────────────────────
 
-const BranchPicker: React.FC<BranchPickerProps> = ({ session, branches, currentId, onSelect, onOpenChange }) => {
+/** How long the list's closing motion runs before it leaves the flow (storefront.css `st-branch-out`). */
+const CLOSE_MS = 180;
+const reducedMotion = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const BranchPicker: React.FC<BranchPickerProps> = ({ session, branches, currentId, onSelect }) => {
   const panelId = useId();
   const [open, setOpen] = useState(false);
+  // closing: the list stays in the flow for its short fade-out (transform / opacity only), then leaves it
+  const [closing, setClosing] = useState(false);
   const [interested, setInterested] = useState(false);
   const [mapFocus, setMapFocus] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -182,13 +189,17 @@ const BranchPicker: React.FC<BranchPickerProps> = ({ session, branches, currentI
   const panelRef = useRef<HTMLDivElement>(null);
   const several = branches.length > 1;
 
-  // Opened low on a phone, the list would slide under the bottom dock: bring it into view.
+  // Opened low on a phone, the list would reach under the bottom dock: bring it into view.
   useEffect(() => {
-    onOpenChange?.(open);
     if (!open) return undefined;
-    const id = window.setTimeout(() => panelRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }), 120);
+    const id = window.setTimeout(() => panelRef.current?.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' }), 120);
     return () => window.clearTimeout(id);
-  }, [open, onOpenChange]);
+  }, [open]);
+  useEffect(() => {
+    if (!closing) return undefined;
+    const id = window.setTimeout(() => setClosing(false), CLOSE_MS);
+    return () => window.clearTimeout(id);
+  }, [closing]);
 
   const viewer = useViewerPosition(open || mapFocus != null);
   const ids = useMemo(() => branches.map((b) => b.id), [branches]);
@@ -212,22 +223,18 @@ const BranchPicker: React.FC<BranchPickerProps> = ({ session, branches, currentI
 
   const close = useCallback((returnFocus: boolean) => {
     setOpen(false);
+    setClosing(!reducedMotion());
     if (returnFocus) triggerRef.current?.focus();
   }, []);
+  const toggle = () => { if (open) close(false); else { setClosing(false); setOpen(true); } };
 
+  // Escape closes it. A press elsewhere does NOT: the list is part of the page, not an overlay to dismiss — and
+  // collapsing it under a pointer that is on its way to something below would move that target away.
   useEffect(() => {
     if (!open) return undefined;
-    const onPointer = (e: MouseEvent) => {
-      // (the map dialog is outside this element but belongs to the list: using it must not close the list)
-      if (mapFocus == null && rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && mapFocus == null) close(true); };
-    document.addEventListener('mousedown', onPointer);
     document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onPointer);
-      document.removeEventListener('keydown', onKey);
-    };
+    return () => document.removeEventListener('keydown', onKey);
   }, [open, close, mapFocus]);
 
   const choose = (id: string) => {
@@ -284,7 +291,7 @@ const BranchPicker: React.FC<BranchPickerProps> = ({ session, branches, currentI
         className="st-branch-trigger"
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => { warm(); setOpen((v) => !v); }}
+        onClick={() => { warm(); toggle(); }}
         onPointerEnter={warm}
         onFocus={warm}
         data-testid="branch-picker"
@@ -298,7 +305,7 @@ const BranchPicker: React.FC<BranchPickerProps> = ({ session, branches, currentI
       </button>
 
       <div id={panelId} ref={panelRef} className="st-branch-panel" role="region" aria-label="Branches" data-open={open || undefined}
-           data-testid="storefront-branches">
+           data-closing={closing || undefined} hidden={!open && !closing} data-testid="storefront-branches">
         <div className="st-branch-panel__head">
           <span className="st-branch-panel__title">Choose a branch</span>
           {locationHint}

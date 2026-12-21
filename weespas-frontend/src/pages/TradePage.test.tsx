@@ -53,7 +53,11 @@ vi.mock('../components/trade/ShopVideoStrip', () => ({
     <button type="button" data-testid="rail-tile" onClick={() => onOpenVideo('s1')}>tile</button>
   ),
 }));
-vi.mock('../components/trade/QuickBuys', () => ({ default: () => <div data-testid="quickbuys" /> }));
+vi.mock('../components/trade/QuickBuys', () => ({
+  default: ({ variant }: { variant?: string }) => <div data-testid="quickbuys" data-variant={variant ?? 'rail'} />,
+}));
+vi.mock('../components/trade/TrendingPills', () => ({ default: () => <div data-testid="trending-pills" /> }));
+vi.mock('../components/trade/MobileTradeTimeline', () => ({ default: () => <div data-testid="mobile-timeline" /> }));
 vi.mock('../components/trade/FlashSales', () => ({ default: () => <div data-testid="flash" /> }));
 // MarketsSection fetches the live market board through useMarkets — stub it like the other heavy
 // rail children so the lane tests don't fire a network call.
@@ -157,5 +161,41 @@ describe('TradePage — Shops|Clips|Podcasts lane toggle', () => {
     expect(screen.queryByText(/closest shops are within/i)).toBeNull();
     fireEvent.click(screen.getByTestId('kind-clips'));
     expect(screen.getByTestId('vertical-feed').getAttribute('data-notice')).toBe('');
+  });
+});
+
+describe('TradePage — phones and tablets (2026-12-20)', () => {
+  const setCompact = (on: boolean) => {
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: on && query.includes('max-width: 1100px'), media: query, onchange: null,
+      addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+  };
+  afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia; });
+
+  it('is one column: composer → lane toggle → Trending pills → WeesStock → Quick Buys → the posts timeline', () => {
+    setCompact(true);
+    renderPage();
+    const order = ['composer', 'kind-shops', 'trending-pills', 'markets-section', 'quickbuys', 'mobile-timeline']
+      .map((id) => screen.getByTestId(id));
+    for (let i = 1; i < order.length; i += 1) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.getByTestId('quickbuys')).toHaveAttribute('data-variant', 'feed');
+    // The desktop rails and the desktop image timeline are not mounted (no second fetch, nothing hidden).
+    expect(screen.queryByTestId('trending')).toBeNull();
+    expect(screen.queryByTestId('product-feed')).toBeNull();
+    expect(screen.queryByTestId('flash')).toBeNull();
+    expect(screen.getAllByTestId('markets-section')).toHaveLength(1);
+  });
+
+  it('the desktop keeps the three-column layout with one WeesStock instance (in the right column)', () => {
+    setCompact(false);
+    renderPage();
+    expect(screen.getByTestId('trending')).toBeInTheDocument();
+    expect(screen.getByTestId('product-feed')).toBeInTheDocument();
+    expect(screen.queryByTestId('mobile-timeline')).toBeNull();
+    expect(screen.getAllByTestId('markets-section')).toHaveLength(1);
+    expect(screen.getByTestId('quickbuys')).toHaveAttribute('data-variant', 'rail');
   });
 });

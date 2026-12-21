@@ -1,19 +1,19 @@
 {
   "criteria": {
     "AC-13H-1": {
-      "changed_paths": 80,
+      "changed_paths": 79,
       "command": "doc check of docs/insar-city-digital-twin/m13/gap-register.md (must_contain / must_not_contain of the milestone file)",
-      "date": "2026-12-20T00:57:12+03:00",
+      "date": "2026-12-21T04:21:04+03:00",
       "duration_s": 0.0,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-1-005712.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-1-005712.meta"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-1-042104.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-1-042104.meta"
       ],
       "exit_code": 0,
       "files": 1,
-      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
-      "paths_sha256": "910b668783d4f417be972ad7874c5b25874c5d42812e080f42a3c1abfdc2ef51",
-      "seal": "5fbdceded729c65418f0ead303c22341392097d3a92cd055dc22034d3bc01a6b",
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "paths_sha256": "50598816cfc08675a7f93dd209a0d74adc29358df03c314cc2229df68d6d0e4a",
+      "seal": "a97ae8b736059f3a9e034ea80fd88f224494981d699baa83e80112886646894b",
       "source": "run",
       "status": "PASS"
     },
@@ -42,122 +42,426 @@
       "status": "PASS"
     },
     "AC-13H-12": {
-      "changed_paths": 81,
-      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-12-012231.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-12-012231.junit.xml tests/test_tenant_isolation_postgres.py::test_the_reference_cli_refuses_a_credential_that_cannot_see_the_shops tests/test_release_outcome.py",
+      "changed_paths": 313,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-12-104649.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-12-104649.junit.xml tests/test_tenant_isolation_postgres.py::test_the_reference_cli_refuses_a_credential_that_cannot_see_the_shops tests/test_release_outcome.py",
       "counts": {
         "collected": 5,
         "failed": 0,
         "passed": 5,
         "skipped": 0
       },
-      "date": "2026-12-20T01:22:31+03:00",
-      "duration_s": 18.6,
+      "date": "2026-12-21T10:46:49+03:00",
+      "duration_s": 17.2,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-12-012231.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-12-012231.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-12-012231.meta"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-12-104649.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-12-104649.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-12-104649.meta"
       ],
       "exit_code": 0,
       "files": 4,
-      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
-      "paths_sha256": "ff1602daac8b8b663d871559fdaa818549e5626a35f1a727f257b6e18d87dcfa",
-      "seal": "2c2b2963ae941f7300c0a374307e01d80f1b1843b77d9fe297aa2227dadb8442",
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "paths_sha256": "027d97dadbb8e4cadf8ef5ecd7cc823fac849021d05692334cfadb5a387a2f38",
+      "seal": "ba244b7449850ddab2d3107ef2aee3635446d7f677818804f251ae6593a1f5ea",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-13H-15": {
+      "changed_paths": 313,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-15-104706.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-15-104706.junit.xml tests/test_c13_financial_hardening_postgres.py tests/test_financial_authority_postgres.py tests/test_financial_records_append_only_postgres.py tests/test_c10_defects_postgres.py tests/test_c10_hardening_postgres.py tests/test_c10_regression_postgres.py tests/test_financial_delegation.py tests/test_financial_permissions.py tests/test_financial_records.py",
+      "counts": {
+        "collected": 94,
+        "failed": 0,
+        "passed": 94,
+        "skipped": 0
+      },
+      "date": "2026-12-21T10:47:06+03:00",
+      "duration_s": 363.8,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-15-104706.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-15-104706.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-15-104706.meta"
+      ],
+      "exit_code": 0,
+      "files": 21,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "paths_sha256": "61d49afe603c57f5b61279ce706c1fe845daebd1ff9726220953a1639e44fc54",
+      "seal": "7d352d320f44f0f53702a5ef5364e768716ddc56e7e86f0e02def95cdc3b4f58",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-13H-16": {
+      "changed_paths": 313,
+      "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-16-105310.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-16-105310.playwright.json pr finance.e2e.cjs",
+      "counts": {
+        "collected": 7,
+        "failed": 0,
+        "passed": 7,
+        "skipped": 0
+      },
+      "date": "2026-12-21T10:53:10+03:00",
+      "duration_s": 240.1,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-16-105310.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-16-105310.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-16-105310.meta"
+      ],
+      "exit_code": 0,
+      "files": 17,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "limitations": "a Staff member's use of a delegation is driven through the API, not a screen: under the safe-minimum permission grid (OD-29 open) no Staff duty profile holds sales.order.read, so the order view that carries the Money panel is refused to Staff — the Staff member's held-delegation and authority screens are driven in the browser",
+      "paths_sha256": "d1b24f2b4578d13155ee527411d1306b1656eb3d41aa73c99f7c8304364f80eb",
+      "seal": "f518fd0373d98332e7d6ad09d075db420f6a794728efda3cc8ba602ddc9a57eb",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
+    },
+    "AC-13H-17": {
+      "changed_paths": 313,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce.junit.xml tests/test_record_origin.py tests/test_building_identity.py tests/test_discovery_provenance.py tests/test_discovery_public_fields.py",
+          "counts": {
+            "collected": 137,
+            "failed": 0,
+            "passed": 137,
+            "skipped": 0
+          },
+          "duration_s": 86.7,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "commerce",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce-postgres.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce-postgres.junit.xml tests/test_record_origin.py tests/test_record_origin_postgres.py tests/test_discovery_provenance.py",
+          "counts": {
+            "collected": 36,
+            "failed": 0,
+            "passed": 36,
+            "skipped": 0
+          },
+          "duration_s": 82.6,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce-postgres.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce-postgres.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce-postgres.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "commerce-postgres",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin.junit.xml tests/test_record_origin.py tests/test_discovery_eligibility.py",
+          "counts": {
+            "collected": 60,
+            "failed": 0,
+            "passed": 60,
+            "skipped": 0
+          },
+          "duration_s": 66.5,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "twin",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-weespas.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-weespas.junit.xml tests/test_record_origin.py tests/test_discovery_identity_verification.py",
+          "counts": {
+            "collected": 104,
+            "failed": 0,
+            "passed": 104,
+            "skipped": 0
+          },
+          "duration_s": 17.7,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-weespas.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-weespas.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-weespas.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "weespas",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "npx --no-install vitest run src/pages/DiscoverPage.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-labels.junit.xml",
+          "counts": {
+            "collected": 18,
+            "failed": 0,
+            "passed": 18,
+            "skipped": 0
+          },
+          "duration_s": 4.3,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-labels.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-labels.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-labels.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "labels",
+          "status": "PASS",
+          "type": "vitest"
+        },
+        {
+          "command": "npx --no-install vitest run src/lib/workspace/commerceDiscoveryTaps.test.ts --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin-client-labels.junit.xml",
+          "counts": {
+            "collected": 35,
+            "failed": 0,
+            "passed": 35,
+            "skipped": 0
+          },
+          "duration_s": 3.7,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin-client-labels.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin-client-labels.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin-client-labels.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "twin-client-labels",
+          "status": "PASS",
+          "type": "vitest"
+        }
+      ],
+      "counts": {
+        "collected": 390,
+        "failed": 0,
+        "passed": 390,
+        "skipped": 0
+      },
+      "date": "2026-12-21T10:57:10+03:00",
+      "duration_s": 261.5,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce-postgres.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce-postgres.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-commerce-postgres.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-weespas.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-weespas.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-weespas.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-labels.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-labels.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-labels.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin-client-labels.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin-client-labels.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-17-105710-twin-client-labels.meta"
+      ],
+      "exit_code": 0,
+      "files": 32,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "paths_sha256": "44e02d5887fc37fdab01761fac6a590c43764b6196b1556155ed1de1c9b688c9",
+      "seal": "8229cbc117e35a50434428efe8edec34fc43dca6952b417908429c57f4435f40",
       "source": "run",
       "status": "PASS"
     },
     "AC-13H-2": {
-      "changed_paths": 81,
-      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh weespas-postgres /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-2-005955.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-2-005955.junit.xml tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_no_runtime_credential_reads_or_writes_a_shop_floor_row_without_a_verified_principal tests/postgres/test_shop_floor_row_security.py::test_h13_sf_a_grant_row_is_no_authority_and_no_runtime_credential_can_write_one tests/postgres/test_shop_floor_row_security.py::test_the_migration_carries_exactly_the_model_sql_and_is_the_single_head tests/postgres/test_shop_floor_row_security.py::test_an_upgraded_database_equals_a_fresh_one_and_keeps_its_users tests/postgres/test_privilege_separation.py",
+      "changed_paths": 313,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-2-104050.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-2-104050.junit.xml tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_no_runtime_credential_reads_or_writes_a_shop_floor_row_without_a_verified_principal tests/postgres/test_shop_floor_row_security.py::test_h13_sf_a_grant_row_is_no_authority_and_no_runtime_credential_can_write_one tests/postgres/test_shop_floor_row_security.py::test_the_migration_carries_exactly_the_model_sql_and_is_the_single_head tests/postgres/test_shop_floor_row_security.py::test_an_upgraded_database_equals_a_fresh_one_and_keeps_its_users tests/postgres/test_privilege_separation.py",
       "counts": {
-        "collected": 885,
+        "collected": 913,
         "failed": 0,
-        "passed": 885,
+        "passed": 913,
         "skipped": 0
       },
-      "date": "2026-12-20T00:59:55+03:00",
-      "duration_s": 124.8,
+      "date": "2026-12-21T10:40:50+03:00",
+      "duration_s": 124.9,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-2-005955.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-2-005955.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-2-005955.meta"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-2-104050.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-2-104050.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-2-104050.meta"
       ],
       "exit_code": 0,
       "files": 20,
-      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
-      "paths_sha256": "2fc70b0c26ed75c1076fadeaa877af0a769c0dddb8502afd69f19456dedabdec",
-      "seal": "3fb7d13163a6fbd4c59749fcf8eba5ce6ce95d7a057e7e9175ee3f174a04f78d",
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "paths_sha256": "2ae2670a036072060db15bf17309a5dc08e2a1ddd954b0aeafebcd227a191cc6",
+      "seal": "30dd614f65da5998168a958576815e8218d24228b6570eeeae22dc8246748335",
       "source": "run",
       "status": "PASS"
     },
     "AC-13H-3": {
-      "changed_paths": 81,
-      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh weespas-postgres /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-3-011255.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-3-011255.junit.xml tests/postgres/test_shop_floor_row_security.py::test_h13_sf_the_right_is_bound_to_the_account_epoch_and_to_a_well_formed_assertion tests/postgres/test_shop_floor_row_security.py::test_h13_sf_an_assertion_with_rights_is_useless_outside_the_transaction_it_was_proven_for tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_a_member_sees_their_shop_by_verified_right_and_never_another_shop tests/postgres/test_document_principal_authenticity.py",
+      "changed_paths": 313,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-3-104255.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-3-104255.junit.xml tests/postgres/test_shop_floor_row_security.py::test_h13_sf_the_right_is_bound_to_the_account_epoch_and_to_a_well_formed_assertion tests/postgres/test_shop_floor_row_security.py::test_h13_sf_an_assertion_with_rights_is_useless_outside_the_transaction_it_was_proven_for tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_a_member_sees_their_shop_by_verified_right_and_never_another_shop tests/postgres/test_document_principal_authenticity.py",
       "counts": {
         "collected": 15,
         "failed": 0,
         "passed": 15,
         "skipped": 0
       },
-      "date": "2026-12-20T01:12:55+03:00",
-      "duration_s": 40.6,
+      "date": "2026-12-21T10:42:55+03:00",
+      "duration_s": 27.7,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-3-011255.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-3-011255.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-3-011255.meta"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-3-104255.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-3-104255.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-3-104255.meta"
       ],
       "exit_code": 0,
       "files": 20,
-      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
-      "paths_sha256": "f047740256bb33a46d16ae3015f643c49db41bb6b83319d15dea80a1f15fa33f",
-      "seal": "cd51ef290118c6ad5c0c7a7dc41a5ad7833cd5ecbebbb72659896ac918071d04",
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "paths_sha256": "3fc976beff8abc282e4634a338c20efc742d4c9f9ed1e7de0f118cf1c327985b",
+      "seal": "755b974f6cc8b0af389c3a86214d400108a4c524a471d205b890aeb357d4580e",
       "source": "run",
       "status": "PASS"
     },
-    "AC-13H-5": {
-      "changed_paths": 81,
-      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh weespas-postgres /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-5-011805.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-5-011805.junit.xml tests/postgres/test_shop_floor_row_security.py::test_h13_sf_a_permitted_update_never_changes_who_or_where tests/postgres/test_shop_floor_row_security.py::test_a_fresh_install_has_the_row_security_in_force_and_starts tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_a_customer_sees_only_their_own_rows",
+    "AC-13H-4": {
+      "changed_paths": 313,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-database.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-database.junit.xml tests/postgres/test_shop_floor_row_security.py::test_h13_sf_read_only_authority_performs_no_reply_prompt_call_management_attachment_or_control tests/postgres/test_shop_floor_row_security.py::test_the_migration_carries_exactly_the_model_sql_and_is_the_single_head tests/postgres/test_shop_floor_row_security.py::test_a_fresh_install_has_the_row_security_in_force_and_starts tests/postgres/test_shop_floor_row_security.py::test_an_upgraded_database_equals_a_fresh_one_and_keeps_its_users tests/postgres/test_shop_floor_row_security.py::test_the_whole_flow_works_through_the_api_on_the_runtime_role_with_row_security",
+          "counts": {
+            "collected": 5,
+            "failed": 0,
+            "passed": 5,
+            "skipped": 0
+          },
+          "duration_s": 88.2,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-database.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-database.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-database.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "database",
+          "note": "Presence (Redis) and the customer profile (the customer's own users row) have no shop-floor row: Commerce decides them and Weespas enforces them; PostgreSQL has nothing of theirs to enforce. Platform moderation is Weespas's platform staff role (sf_moderator), not a shop membership, so Commerce does not decide it. The database enforces the rights the API process signs after Commerce's answer; a holder of that signing key could assert any right (ops/db/assertions.py threat model). Which duty profile holds the three new keys stays OD-29 (every bundle empty: default deny).",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-weespas.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-weespas.junit.xml tests/test_shop_floor_calls.py::test_ac_13h_4_each_shop_floor_write_is_its_own_capability_asked_of_commerce tests/test_shop_floor_isolation.py::test_ac_c12_2_a_member_without_the_permission_sees_none_of_it",
+          "counts": {
+            "collected": 2,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          },
+          "duration_s": 9.8,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-weespas.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-weespas.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-weespas.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "weespas",
+          "note": "Presence (Redis) and the customer profile (the customer's own users row) have no shop-floor row: Commerce decides them and Weespas enforces them; PostgreSQL has nothing of theirs to enforce. Platform moderation is Weespas's platform staff role (sf_moderator), not a shop membership, so Commerce does not decide it. The database enforces the rights the API process signs after Commerce's answer; a holder of that signing key could assert any right (ops/db/assertions.py threat model). Which duty profile holds the three new keys stays OD-29 (every bundle empty: default deny).",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-commerce.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-commerce.junit.xml tests/test_shop_floor_authority.py",
+          "counts": {
+            "collected": 6,
+            "failed": 0,
+            "passed": 6,
+            "skipped": 0
+          },
+          "duration_s": 14.7,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-commerce.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-commerce.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-commerce.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "commerce",
+          "note": "Presence (Redis) and the customer profile (the customer's own users row) have no shop-floor row: Commerce decides them and Weespas enforces them; PostgreSQL has nothing of theirs to enforce. Platform moderation is Weespas's platform staff role (sf_moderator), not a shop membership, so Commerce does not decide it. The database enforces the rights the API process signs after Commerce's answer; a holder of that signing key could assert any right (ops/db/assertions.py threat model). Which duty profile holds the three new keys stays OD-29 (every bundle empty: default deny).",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "pytest"
+        }
+      ],
       "counts": {
-        "collected": 3,
+        "collected": 13,
         "failed": 0,
-        "passed": 3,
+        "passed": 13,
         "skipped": 0
       },
-      "date": "2026-12-20T01:18:05+03:00",
-      "duration_s": 51.1,
+      "date": "2026-12-21T10:43:22+03:00",
+      "duration_s": 112.7,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-5-011805.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-5-011805.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-5-011805.meta"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-database.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-database.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-database.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-weespas.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-weespas.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-weespas.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-commerce.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-commerce.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-4-104322-commerce.meta"
       ],
       "exit_code": 0,
-      "files": 19,
-      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
-      "paths_sha256": "38c96a879e1a6e29d5eecc45773344072d179fbc2d03cd3d9977afae13352c78",
-      "seal": "7e9d92976913fad1d76c30b126a27a233621300f01840b7543fceee8b3be9449",
+      "files": 23,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "limitations": "[database] PASS WITH LIMITATIONS: Presence (Redis) and the customer profile (the customer's own users row) have no shop-floor row: Commerce decides them and Weespas enforces them; PostgreSQL has nothing of theirs to enforce. Platform moderation is Weespas's platform staff role (sf_moderator), not a shop membership, so Commerce does not decide it. The database enforces the rights the API process signs after Commerce's answer; a holder of that signing key could assert any right (ops/db/assertions.py threat model). Which duty profile holds the three new keys stays OD-29 (every bundle empty: default deny).; [weespas] PASS WITH LIMITATIONS: Presence (Redis) and the customer profile (the customer's own users row) have no shop-floor row: Commerce decides them and Weespas enforces them; PostgreSQL has nothing of theirs to enforce. Platform moderation is Weespas's platform staff role (sf_moderator), not a shop membership, so Commerce does not decide it. The database enforces the rights the API process signs after Commerce's answer; a holder of that signing key could assert any right (ops/db/assertions.py threat model). Which duty profile holds the three new keys stays OD-29 (every bundle empty: default deny).; [commerce] PASS WITH LIMITATIONS: Presence (Redis) and the customer profile (the customer's own users row) have no shop-floor row: Commerce decides them and Weespas enforces them; PostgreSQL has nothing of theirs to enforce. Platform moderation is Weespas's platform staff role (sf_moderator), not a shop membership, so Commerce does not decide it. The database enforces the rights the API process signs after Commerce's answer; a holder of that signing key could assert any right (ops/db/assertions.py threat model). Which duty profile holds the three new keys stays OD-29 (every bundle empty: default deny).",
+      "paths_sha256": "096d59321c98f24f8246c165512240e17d2a1e71b8eb44ad0d31c47ddc51ef0a",
+      "seal": "1fcb687927394166697568781c4165abfb73915f8c79eb360fe0b84ee3293cf2",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
+    },
+    "AC-13H-5": {
+      "changed_paths": 313,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-5-104515.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-5-104515.junit.xml tests/postgres/test_shop_floor_row_security.py::test_h13_sf_a_permitted_update_never_changes_who_or_where tests/postgres/test_shop_floor_row_security.py::test_a_fresh_install_has_the_row_security_in_force_and_starts tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_a_customer_sees_only_their_own_rows tests/postgres/test_shop_floor_row_security.py::test_h13_sf_5_the_uploader_never_records_a_scan_verdict_and_the_scanner_only_that",
+      "counts": {
+        "collected": 4,
+        "failed": 0,
+        "passed": 4,
+        "skipped": 0
+      },
+      "date": "2026-12-21T10:45:15+03:00",
+      "duration_s": 70.6,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-5-104515.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-5-104515.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-5-104515.meta"
+      ],
+      "exit_code": 0,
+      "files": 20,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "paths_sha256": "06ec3ba77241036e9df7bcfebbe4b97d02c117038a1756c3cef4d6ce7be48928",
+      "seal": "ffa5a7b570b52953091e75ade9daa6611873f370b88026b83338163a66a69639",
       "source": "run",
       "status": "PASS"
     },
     "AC-13H-6": {
-      "changed_paths": 81,
-      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh weespas-postgres /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-6-011856.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-6-011856.junit.xml tests/postgres/test_shop_floor_row_security.py::test_h13_sf_the_right_is_bound_to_the_account_epoch_and_to_a_well_formed_assertion tests/postgres/test_shop_floor_row_security.py::test_the_whole_flow_works_through_the_api_on_the_runtime_role_with_row_security tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_a_member_sees_their_shop_by_verified_right_and_never_another_shop",
+      "changed_paths": 313,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-6-104626.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-6-104626.junit.xml tests/postgres/test_shop_floor_row_security.py::test_h13_sf_the_right_is_bound_to_the_account_epoch_and_to_a_well_formed_assertion tests/postgres/test_shop_floor_row_security.py::test_the_whole_flow_works_through_the_api_on_the_runtime_role_with_row_security tests/postgres/test_shop_floor_row_security.py::test_ac_c12_2_a_member_sees_their_shop_by_verified_right_and_never_another_shop",
       "counts": {
         "collected": 3,
         "failed": 0,
         "passed": 3,
         "skipped": 0
       },
-      "date": "2026-12-20T01:18:56+03:00",
-      "duration_s": 22.5,
+      "date": "2026-12-21T10:46:26+03:00",
+      "duration_s": 22.9,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-6-011856.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-6-011856.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-13H-6-011856.meta"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-6-104626.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-6-104626.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-6-104626.meta"
       ],
       "exit_code": 0,
       "files": 19,
-      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
-      "paths_sha256": "ce4171f898571136d0194eb571654dade87f662cd16a75cc0d41758eb3b75ced",
-      "seal": "65cdf99766d96628c151a600de565b95fe0206836e323eb21d6d8071e889ac1a",
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "paths_sha256": "aaa6fbbbdcb545d13019a50c07465808fc2c25da17f6a8f55a6d6c2be1b39a98",
+      "seal": "37b1d524f62c0147dd48148630a9b745e3ef89600b67ccaa2cd47f11f99e8c87",
       "source": "run",
       "status": "PASS"
     },
@@ -234,21 +538,21 @@
       "status": "PASS"
     },
     "AC-C13-1": {
-      "changed_paths": 33,
+      "changed_paths": 277,
       "checks": [
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-backend.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-backend.junit.xml tests/test_reviews.py",
+          "command": "bash /home/valencen/src/PE/.claude/worktrees/agent-ab0b24c61deb7f62c/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-backend.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-backend.junit.xml tests/test_reviews.py",
           "counts": {
             "collected": 16,
             "failed": 0,
             "passed": 16,
             "skipped": 0
           },
-          "duration_s": 47.0,
+          "duration_s": 14.9,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-backend.log",
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-backend.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-backend.meta"
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-backend.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-backend.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-backend.meta"
           ],
           "evidence_class": "backend test (disposable database / services; fixtures)",
           "exit_code": 0,
@@ -257,18 +561,18 @@
           "type": "pytest"
         },
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-public-fields.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-public-fields.junit.xml tests/test_public_discovery_fields.py",
+          "command": "bash /home/valencen/src/PE/.claude/worktrees/agent-ab0b24c61deb7f62c/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-public-fields.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-public-fields.junit.xml tests/test_public_discovery_fields.py",
           "counts": {
             "collected": 5,
             "failed": 0,
             "passed": 5,
             "skipped": 0
           },
-          "duration_s": 95.0,
+          "duration_s": 31.2,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-public-fields.log",
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-public-fields.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-public-fields.meta"
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-public-fields.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-public-fields.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-public-fields.meta"
           ],
           "evidence_class": "backend test (disposable database / services; fixtures)",
           "exit_code": 0,
@@ -277,18 +581,18 @@
           "type": "pytest"
         },
         {
-          "command": "npx --no-install vitest run src/components/trade/Storefront.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-screen.junit.xml",
+          "command": "npx --no-install vitest run src/components/trade/Storefront.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-screen.junit.xml",
           "counts": {
-            "collected": 39,
+            "collected": 51,
             "failed": 0,
-            "passed": 39,
+            "passed": 51,
             "skipped": 0
           },
-          "duration_s": 15.4,
+          "duration_s": 12.1,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-screen.log",
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-screen.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-screen.meta"
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-screen.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-screen.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-screen.meta"
           ],
           "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
           "exit_code": 0,
@@ -298,31 +602,413 @@
         }
       ],
       "counts": {
-        "collected": 60,
+        "collected": 72,
         "failed": 0,
-        "passed": 60,
+        "passed": 72,
         "skipped": 0
       },
-      "date": "2026-12-20T17:42:37+03:00",
-      "duration_s": 157.4,
+      "date": "2026-12-21T09:19:40+03:00",
+      "duration_s": 58.2,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-backend.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-backend.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-backend.meta",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-public-fields.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-public-fields.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-public-fields.meta",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-screen.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-screen.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M13/AC-C13-1-174237-screen.meta"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-backend.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-backend.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-backend.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-public-fields.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-public-fields.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-public-fields.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-screen.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-screen.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-1-091940-screen.meta"
       ],
       "exit_code": 0,
       "files": 8,
-      "head": "3bdee2c64e9bdabca8402078fd402cc323c3d3d1",
-      "paths_sha256": "98f4aa6a4563e4d90092827f824f13859089b2a14ea183dc7d40571f735e63bc",
-      "seal": "ced514bf176e34e025f772a0ba0b0c8571159a6b5a37286b7bdd8697c087c3fe",
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "paths_sha256": "c200e7d0b716d66dcef633b59dee9284f0710b9a640aaf520f3b607b796a4e33",
+      "seal": "5d554bff1c2f53177f92e9259dc6b4fb19c259358aebe839e074d0b916062450",
       "source": "run",
       "status": "PASS"
+    },
+    "AC-C13-2": {
+      "changed_paths": 313,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-sqlite.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-sqlite.junit.xml tests/test_moderation.py tests/test_disputes.py tests/test_review_moderation_migration.py",
+          "counts": {
+            "collected": 15,
+            "failed": 0,
+            "passed": 15,
+            "skipped": 0
+          },
+          "duration_s": 62.6,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-sqlite.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-sqlite.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-sqlite.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "backend-sqlite",
+          "note": "OD-38 (M13 part) and Q-06 are OPEN Owner decisions: the workflow is their engineering safe default (a report hides nothing; platform staff decide with a required reason; one dispute, another moderator records the outcome; the 30-day first response is shown as provisional, never enforced). No screen writes a review yet (capability register O-2): the browser journey writes the reviewed purchase's review through the API as its buyer. Shop disputes are the seller account's only (no Manager / Staff permission: OD-29). The moderator in the audit row is the verified token subject on the commerce_staff role (no per-person database assertion, as for the existing staff moderation).",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-postgres.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-postgres.junit.xml tests/test_moderation.py tests/test_disputes.py tests/test_review_moderation_postgres.py",
+          "counts": {
+            "collected": 25,
+            "failed": 0,
+            "passed": 25,
+            "skipped": 0
+          },
+          "duration_s": 41.5,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-postgres.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-postgres.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-postgres.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "backend-postgres",
+          "note": "OD-38 (M13 part) and Q-06 are OPEN Owner decisions: the workflow is their engineering safe default (a report hides nothing; platform staff decide with a required reason; one dispute, another moderator records the outcome; the 30-day first response is shown as provisional, never enforced). No screen writes a review yet (capability register O-2): the browser journey writes the reviewed purchase's review through the API as its buyer. Shop disputes are the seller account's only (no Manager / Staff permission: OD-29). The moderator in the audit row is the verified token subject on the commerce_staff role (no per-person database assertion, as for the existing staff moderation).",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "pytest"
+        },
+        {
+          "command": "npx --no-install vitest run src/components/moderation/ReviewReportDialog.test.tsx src/components/moderation/ReviewModerationQueue.test.tsx src/pages/ReviewModerationPage.test.tsx src/components/trade/Storefront.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-component.junit.xml",
+          "counts": {
+            "collected": 64,
+            "failed": 0,
+            "passed": 64,
+            "skipped": 0
+          },
+          "duration_s": 14.8,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-component.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-component.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-component.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "component",
+          "note": "OD-38 (M13 part) and Q-06 are OPEN Owner decisions: the workflow is their engineering safe default (a report hides nothing; platform staff decide with a required reason; one dispute, another moderator records the outcome; the 30-day first response is shown as provisional, never enforced). No screen writes a review yet (capability register O-2): the browser journey writes the reviewed purchase's review through the API as its buyer. Shop disputes are the seller account's only (no Manager / Staff permission: OD-29). The moderator in the audit row is the verified token subject on the commerce_staff role (no per-person database assertion, as for the existing staff moderation).",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "vitest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-browser.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-browser.playwright.json pr review-moderation.e2e.cjs",
+          "counts": {
+            "collected": 4,
+            "failed": 0,
+            "passed": 4,
+            "skipped": 0
+          },
+          "duration_s": 209.6,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-browser.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-browser.meta"
+          ],
+          "evidence_class": "BROWSER — real browser against real services on a disposable stack",
+          "exit_code": 0,
+          "id": "browser",
+          "note": "OD-38 (M13 part) and Q-06 are OPEN Owner decisions: the workflow is their engineering safe default (a report hides nothing; platform staff decide with a required reason; one dispute, another moderator records the outcome; the 30-day first response is shown as provisional, never enforced). No screen writes a review yet (capability register O-2): the browser journey writes the reviewed purchase's review through the API as its buyer. Shop disputes are the seller account's only (no Manager / Staff permission: OD-29). The moderator in the audit row is the verified token subject on the commerce_staff role (no per-person database assertion, as for the existing staff moderation).",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "browser"
+        }
+      ],
+      "counts": {
+        "collected": 108,
+        "failed": 0,
+        "passed": 108,
+        "skipped": 0
+      },
+      "date": "2026-12-21T10:31:19+03:00",
+      "duration_s": 328.5,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-sqlite.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-sqlite.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-sqlite.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-postgres.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-postgres.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-backend-postgres.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-component.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-component.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-component.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-browser.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-2-103119-browser.meta"
+      ],
+      "exit_code": 0,
+      "files": 32,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "limitations": "[backend-sqlite] PASS WITH LIMITATIONS: OD-38 (M13 part) and Q-06 are OPEN Owner decisions: the workflow is their engineering safe default (a report hides nothing; platform staff decide with a required reason; one dispute, another moderator records the outcome; the 30-day first response is shown as provisional, never enforced). No screen writes a review yet (capability register O-2): the browser journey writes the reviewed purchase's review through the API as its buyer. Shop disputes are the seller account's only (no Manager / Staff permission: OD-29). The moderator in the audit row is the verified token subject on the commerce_staff role (no per-person database assertion, as for the existing staff moderation).; [backend-postgres] PASS WITH LIMITATIONS: OD-38 (M13 part) and Q-06 are OPEN Owner decisions: the workflow is their engineering safe default (a report hides nothing; platform staff decide with a required reason; one dispute, another moderator records the outcome; the 30-day first response is shown as provisional, never enforced). No screen writes a review yet (capability register O-2): the browser journey writes the reviewed purchase's review through the API as its buyer. Shop disputes are the seller account's only (no Manager / Staff permission: OD-29). The moderator in the audit row is the verified token subject on the commerce_staff role (no per-person database assertion, as for the existing staff moderation).; [component] PASS WITH LIMITATIONS: OD-38 (M13 part) and Q-06 are OPEN Owner decisions: the workflow is their engineering safe default (a report hides nothing; platform staff decide with a required reason; one dispute, another moderator records the outcome; the 30-day first response is shown as provisional, never enforced). No screen writes a review yet (capability register O-2): the browser journey writes the reviewed purchase's review through the API as its buyer. Shop disputes are the seller account's only (no Manager / Staff permission: OD-29). The moderator in the audit row is the verified token subject on the commerce_staff role (no per-person database assertion, as for the existing staff moderation).; [browser] PASS WITH LIMITATIONS: OD-38 (M13 part) and Q-06 are OPEN Owner decisions: the workflow is their engineering safe default (a report hides nothing; platform staff decide with a required reason; one dispute, another moderator records the outcome; the 30-day first response is shown as provisional, never enforced). No screen writes a review yet (capability register O-2): the browser journey writes the reviewed purchase's review through the API as its buyer. Shop disputes are the seller account's only (no Manager / Staff permission: OD-29). The moderator in the audit row is the verified token subject on the commerce_staff role (no per-person database assertion, as for the existing staff moderation).",
+      "paths_sha256": "e7152a8c4c1d0e9ddaa0cfc26a72a3650ca59ac62e317a2b4815fc923f0820b5",
+      "seal": "98d334f85c97624282727d71bc6f24cc0c9f2d88d632c40ed99bf8665964b454",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
+    },
+    "AC-C13-3": {
+      "changed_paths": 313,
+      "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-3-103647.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-3-103647.playwright.json pr cross-platform.e2e.cjs",
+      "counts": {
+        "collected": 9,
+        "failed": 0,
+        "passed": 9,
+        "skipped": 0
+      },
+      "date": "2026-12-21T10:36:47+03:00",
+      "duration_s": 212.4,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-3-103647.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-3-103647.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-3-103647.meta"
+      ],
+      "exit_code": 0,
+      "files": 23,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "limitations": "the shop-order payment is a CASH record under a TEST-ONLY synthetic financial authority in the throwaway database (finance_test_authority.py; withdrawn afterwards) — no money moves and no real rail exists; the receipt dispatcher runs as its own --once pass inside the journey, not as a resident process of the stack; WeeStock reads only legacy receipts under contract pe-commerce-financial-record/1 (OD-32 open), so the shop-order sale of the journey is not part of the WeeStock figures — the journey checks consent, listing and that no customer / order / receipt identifier reaches WeeStock; the commerce/e2e/* legacy scripts (gap G7) are not brought into CI by this criterion",
+      "paths_sha256": "62e03be4769122850006acca62020c852d058b55a110f85011455d4bebeea0ef",
+      "seal": "25651eb548e401ba8f59318f03dadb53af40fb811f45bd742cdec0ada7b89c87",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
+    },
+    "AC-C13-4": {
+      "changed_paths": 313,
+      "command": "dev/audit/pe-audit features",
+      "date": "2026-12-21T10:40:19+03:00",
+      "duration_s": 0.4,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-4-104019.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-4-104019.meta"
+      ],
+      "exit_code": 1,
+      "files": 16,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "limitations": "exit 1",
+      "paths_sha256": "c0454c630d7e97913b03eb86fe8debdd45c3cf37b4746c3fa0599fa736e19ee2",
+      "seal": "62e3c86f2b394b62ac7b6459afb8b9f89dabc062acbeb049ca56570640f99161",
+      "source": "run",
+      "status": "FAIL"
+    },
+    "AC-C13-5": {
+      "changed_paths": 313,
+      "checks": [
+        {
+          "command": "doc check of docs/commerce/security-review-m13.md (must_contain / must_not_contain of the milestone file)",
+          "duration_s": 0.0,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-review.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-review.meta"
+          ],
+          "evidence_class": "document inspection",
+          "exit_code": 0,
+          "id": "review",
+          "status": "PASS",
+          "type": "doc"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-sqlite.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-sqlite.junit.xml tests/test_security_review_m13.py",
+          "counts": {
+            "collected": 4,
+            "failed": 0,
+            "passed": 4,
+            "skipped": 0
+          },
+          "duration_s": 11.1,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-sqlite.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-sqlite.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-sqlite.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "high-fixes-sqlite",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-postgres.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-postgres.junit.xml tests/test_security_review_m13.py",
+          "counts": {
+            "collected": 4,
+            "failed": 0,
+            "passed": 4,
+            "skipped": 0
+          },
+          "duration_s": 18.1,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-postgres.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-postgres.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-postgres.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "high-fixes-postgres",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh plain /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-privacy.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-privacy.junit.xml dev/audit/gates/tests/test_commerce_privacy_gate.py",
+          "counts": {
+            "collected": 2,
+            "failed": 1,
+            "passed": 1,
+            "skipped": 0
+          },
+          "duration_s": 0.5,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-privacy.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-privacy.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-privacy.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 1,
+          "id": "privacy",
+          "note": "exit 1; 1 failed",
+          "status": "FAIL",
+          "type": "pytest"
+        }
+      ],
+      "counts": {
+        "collected": 10,
+        "failed": 1,
+        "passed": 9,
+        "skipped": 0
+      },
+      "date": "2026-12-21T10:40:20+03:00",
+      "duration_s": 29.7,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-review.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-review.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-sqlite.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-sqlite.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-sqlite.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-postgres.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-postgres.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-high-fixes-postgres.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-privacy.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-privacy.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-C13-5-104020-privacy.meta"
+      ],
+      "exit_code": 1,
+      "files": 9,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "limitations": "[privacy] FAIL: exit 1; 1 failed",
+      "paths_sha256": "ef82e7c262c2e568969cad40b404f16e19090ea6004555c845602a6c291af49d",
+      "seal": "9122a491e533ee249fc9cbe5afe211ef1af2cfd43f0d607b241eceacbb7bfea6",
+      "source": "run",
+      "status": "FAIL"
+    },
+    "M13-CORE-1": {
+      "changed_paths": 313,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-database-and-api.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-database-and-api.junit.xml tests/test_m13_evidence_quality.py tests/test_m13_migration_0029.py tests/test_m13_api.py::test_the_inspection_journey_and_the_four_quality_rules_at_the_api tests/test_m13_api.py::test_integrity_declared_hash_media_type_and_tampering tests/test_m13_api.py::test_professional_verification_needs_a_verified_credential_at_the_api",
+          "counts": {
+            "collected": 32,
+            "failed": 0,
+            "passed": 32,
+            "skipped": 0
+          },
+          "duration_s": 60.2,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-database-and-api.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-database-and-api.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-database-and-api.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "database-and-api",
+          "note": "Development pathway only (synthetic professionals, credentials, buildings and files; development building identities). Credential verification is a designated reviewer's recorded action — no professional register is queried (external, R-04 / DS-PRO-005); no reviewer is designated in any real database (Owner). Photo positions are read from JPEG EXIF only (a PNG has no position: no_gps). No malware scanner is called (06 §4; M16).",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh twin-e2e /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-browser.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-browser.playwright.json - inspection.e2e.cjs",
+          "counts": {
+            "collected": 1,
+            "failed": 1,
+            "passed": 0,
+            "skipped": 0
+          },
+          "duration_s": 119.1,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-browser.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-browser.meta"
+          ],
+          "evidence_class": "BROWSER — real browser against real services on a disposable stack",
+          "exit_code": 1,
+          "id": "browser",
+          "note": "exit 1; 1 failed",
+          "status": "FAIL",
+          "type": "browser"
+        },
+        {
+          "command": "doc check of docs/insar-city-digital-twin/m13/core-evidence-inventory.md (must_contain / must_not_contain of the milestone file)",
+          "duration_s": 0.0,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-record.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-record.meta"
+          ],
+          "evidence_class": "document inspection",
+          "exit_code": 0,
+          "id": "record",
+          "note": "Development pathway only (synthetic professionals, credentials, buildings and files; development building identities). Credential verification is a designated reviewer's recorded action — no professional register is queried (external, R-04 / DS-PRO-005); no reviewer is designated in any real database (Owner). Photo positions are read from JPEG EXIF only (a PNG has no position: no_gps). No malware scanner is called (06 §4; M16).",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "doc"
+        }
+      ],
+      "counts": {
+        "collected": 33,
+        "failed": 1,
+        "passed": 32,
+        "skipped": 0
+      },
+      "date": "2026-12-21T10:27:40+03:00",
+      "duration_s": 179.3,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-database-and-api.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-database-and-api.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-database-and-api.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-browser.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-browser.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-record.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-1-102740-record.meta"
+      ],
+      "exit_code": 1,
+      "files": 16,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "limitations": "[database-and-api] PASS WITH LIMITATIONS: Development pathway only (synthetic professionals, credentials, buildings and files; development building identities). Credential verification is a designated reviewer's recorded action — no professional register is queried (external, R-04 / DS-PRO-005); no reviewer is designated in any real database (Owner). Photo positions are read from JPEG EXIF only (a PNG has no position: no_gps). No malware scanner is called (06 §4; M16).; [browser] FAIL: exit 1; 1 failed; [record] PASS WITH LIMITATIONS: Development pathway only (synthetic professionals, credentials, buildings and files; development building identities). Credential verification is a designated reviewer's recorded action — no professional register is queried (external, R-04 / DS-PRO-005); no reviewer is designated in any real database (Owner). Photo positions are read from JPEG EXIF only (a PNG has no position: no_gps). No malware scanner is called (06 §4; M16).",
+      "paths_sha256": "f9993246589a7e30f8df231f752bf0acd7fa95f09a2116947badc2c1d7467e99",
+      "seal": "f66493e2766290d374505678e2534bda35e887913b7f2450f1449b35c1a29919",
+      "source": "run",
+      "status": "FAIL"
+    },
+    "M13-CORE-2": {
+      "changed_paths": 313,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-2-103040.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-2-103040.junit.xml tests/test_m13_access_control.py tests/test_m13_api.py::test_per_category_access_at_the_api",
+      "counts": {
+        "collected": 143,
+        "failed": 0,
+        "passed": 143,
+        "skipped": 0
+      },
+      "date": "2026-12-21T10:30:40+03:00",
+      "duration_s": 38.8,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-2-103040.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-2-103040.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M13/M13-CORE-2-103040.meta"
+      ],
+      "exit_code": 0,
+      "files": 11,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "limitations": "Development pathway only (synthetic accounts and files). The role model tested is the twin's: owner = M12 ownership link (a Weespas ownership attestation, verified by the twin API), assigned professional = assignment + verified credential, reviewer = staff / admin + Owner designation credential_review (a TEST FIXTURE designation; none exists in a real database). Institutional (organisation-agreement) access is not built.",
+      "paths_sha256": "5159a4011f111e7f999fedbd625241dbdb1212604d989a5be2cdd88e29809989",
+      "seal": "0808b4ad22a5ef6bef9511800347812a8d7b34e29c31b40e1ad3d8fc9af8ad2f",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
     }
   },
   "milestone": "M13",

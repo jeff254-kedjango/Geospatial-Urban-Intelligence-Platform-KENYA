@@ -108,6 +108,12 @@ Today the `professional` role is admin-granted with no credential evidence
 - periodic re-verification;
 - automatic suspension of `professionally_verified` issuance when a credential lapses.
 
+*Note 2026-12-21 (M13).* The twin now holds credential records with these fields, verification by a designated reviewer
+(an audited, human action with its method — never automatic; no register is queried), a re-verification date, and
+automatic suspension of issuance on lapse; inspector assignments and per-category access (C2 / C3 / C5) follow §2 – §3.
+Record: [m13/core-evidence-inventory.md](m13/core-evidence-inventory.md) (twin migration 0029). Who may verify
+credentials is an Owner designation (none exists in a real database).
+
 ### 6.2 Evidence states
 
 ```

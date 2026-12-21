@@ -32,7 +32,8 @@ from PE.weespas.services.auth_service import get_current_user
 from PE.weespas.shopfloor import authority, config as cfg, references, scanner, store
 
 API = "/api/v1/shopfloor"
-ALL = ("presence", "profile", "conversations", "reply", "prompt", "call")
+# M13 / H13-SF (AC-13H-4): the three capabilities that made the nine distinct
+ALL = ("presence", "profile", "conversations", "reply", "prompt", "call", "call-manage", "attachment", "control")
 PERMISSION = {c: authority.CAPABILITIES[c][1] for c in ALL}
 
 

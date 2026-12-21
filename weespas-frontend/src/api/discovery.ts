@@ -6,6 +6,11 @@
 // false / null = unknown). It is kept as received (an absent or malformed indicator is UNKNOWN, never genuine) and
 // every surface of /trade/discover labels it (provenanceLabel).
 //
+// RECORD ORIGIN (M13 AC-13H-17): the same fact as `real` / `synthetic` / `unknown` (`provenance.origin`, derived from the
+// flag; a stated origin that contradicts the flag makes the record UNKNOWN — nothing turns synthetic into real). A card
+// is placed in a building only when its origin is the building identity's own (buildingVerdictFor): a development shop
+// never in a real building, a genuine shop never in a development one, a shop of unknown origin in none.
+//
 // BUILDINGS: this client talks to Commerce directly, and Commerce only says which shops the twin LINKED to a `wsp_id`.
 // Whether that identity may carry shops NOW is asked of Weespas (verifyBuildingIdentities → GET
 // /trade/discovery/identities: the server-side check at the Twin registry, the two taps). A card says "in a building
@@ -18,8 +23,12 @@ export const DISCOVERY_FORMAT = 'pe-commerce-discovery/1';
 
 // `available: false` (no average, no count): Commerce could not read the provenance that excludes development-generated
 // reviews — ratings are unavailable, never "none".
-export interface Provenance { development_data: boolean | null }
+export type RecordOrigin = 'real' | 'synthetic' | 'unknown';
+export interface Provenance { development_data: boolean | null; origin?: RecordOrigin }
 export const DEVELOPMENT_LABEL = 'Development data';
+export const originOfFlag = (flag: boolean | null | undefined): RecordOrigin => (flag === true ? 'synthetic' : flag === false ? 'real' : 'unknown');
+/** The record origin of a card / product (from its normalised development flag). */
+export const originOf = (p: Provenance | null | undefined): RecordOrigin => originOfFlag(p?.development_data);
 export const PROVENANCE_UNKNOWN_LABEL = 'Provenance unavailable';
 /** The label of a record that is not positively genuine; null for one positively not development data. */
 export function provenanceLabel(p: Provenance | null | undefined): string | null {
@@ -27,8 +36,11 @@ export function provenanceLabel(p: Provenance | null | undefined): string | null
   return p?.development_data === true ? DEVELOPMENT_LABEL : PROVENANCE_UNKNOWN_LABEL;
 }
 const provenanceOf = (raw: unknown): Provenance => {
-  const flag = (raw as { development_data?: unknown } | null | undefined)?.development_data;
-  return { development_data: flag === true ? true : flag === false ? false : null };
+  const r = raw as { development_data?: unknown; origin?: unknown } | null | undefined;
+  const flag = r?.development_data === true ? true : r?.development_data === false ? false : null;
+  // a stated origin that contradicts the flag: UNKNOWN — never genuine, and never silently "repaired"
+  const development = r?.origin !== undefined && r?.origin !== originOfFlag(flag) ? null : flag;
+  return { development_data: development, origin: originOfFlag(development) };
 };
 
 export interface DiscoveryRating { average: number | null; count: number | null; available: boolean; basis: 'verified_purchase'; scope: 'seller' }
@@ -45,6 +57,8 @@ export interface DiscoveryCard {
   neighbourhood: { slug: string; name: string } | null;
   rating: DiscoveryRating;
   provenance: Provenance;
+  /** M14: what Commerce claims — never a verified building link (`verified_building_link` is always false). */
+  claims?: { point: 'shop_published_point' | 'none'; building: 'twin_link_unconfirmed' | 'none'; verified_building_link: false };
 }
 export interface DiscoveryProduct {
   id: string; shop_id: string; business_id: string; title: string; description: string | null; media_urls: string[];
@@ -86,7 +100,7 @@ const withCard = <T extends DiscoveryCard>(c: T): T => ({ ...c, provenance: prov
 const withProduct = (p: DiscoveryProduct): DiscoveryProduct => {
   const shop = withCard(p.shop);
   // a product is development data when it says so, or when its shop is; unknown stays unknown
-  return { ...p, shop, provenance: shop.provenance.development_data === true ? { development_data: true } : provenanceOf(p.provenance) };
+  return { ...p, shop, provenance: shop.provenance.development_data === true ? { development_data: true, origin: 'synthetic' } : provenanceOf(p.provenance) };
 };
 const paged = (cursor?: string): [string, string][] => [['limit', String(PAGE)], ...(cursor ? [['cursor', cursor] as [string, string]] : [])];
 export const PAGE = 20;
@@ -153,10 +167,13 @@ export async function verifyBuildingIdentities(weespasToken: string | null, wspI
         for (const w of batch) out.set(w, { state: 'unverified', development: false, reason: res.ok ? 'malformed' : `http-${res.status}` });
         continue;
       }
-      for (const raw of body.identities as { wsp_id?: unknown; state?: unknown; reason?: unknown; development_data?: unknown }[]) {
+      for (const raw of body.identities as { wsp_id?: unknown; state?: unknown; reason?: unknown; development_data?: unknown; origin?: unknown }[]) {
         if (typeof raw?.wsp_id !== 'string' || !batch.includes(raw.wsp_id)) continue;          // only what was asked
         const reason = typeof raw.reason === 'string' ? raw.reason : 'unknown';
-        if (raw.state === 'eligible' && typeof raw.development_data === 'boolean') out.set(raw.wsp_id, { state: 'eligible', development: raw.development_data, reason });
+        // M13 AC-13H-17: a stated identity origin must be the one the development flag implies
+        const inconsistent = typeof raw.development_data === 'boolean' && raw.origin !== undefined && raw.origin !== originOfFlag(raw.development_data);
+        if (raw.state === 'eligible' && typeof raw.development_data === 'boolean' && !inconsistent) out.set(raw.wsp_id, { state: 'eligible', development: raw.development_data, reason });
+        else if (inconsistent) out.set(raw.wsp_id, { state: 'ineligible', development: false, reason: 'eligibility-inconsistent' });
         else out.set(raw.wsp_id, { state: raw.state === 'ineligible' ? 'ineligible' : 'unverified', development: false, reason });
       }
     } catch {
@@ -164,6 +181,30 @@ export async function verifyBuildingIdentities(weespasToken: string | null, wspI
     }
   }
   return out;
+}
+
+export const ORIGIN_MISMATCH = 'origin-mismatch';
+/** The verdict that applies to THIS card's building (M13 AC-13H-17): an eligible identity whose record origin is not the
+ *  card's own is `ineligible` / `origin-mismatch` for this card — the card is never placed in that building. */
+export function buildingVerdictFor(card: Pick<DiscoveryCard, 'building' | 'provenance'>, verdicts: ReadonlyMap<string, BuildingVerdict>): BuildingVerdict | undefined {
+  if (!card.building) return undefined;
+  const v = verdicts.get(card.building.wsp_id);
+  if (!v || v.state !== 'eligible') return v;
+  return originOf(card.provenance) === originOfFlag(v.development) ? v : { state: 'ineligible', development: false, reason: ORIGIN_MISMATCH };
+}
+
+/** M14 (H14.3, 2026-12-20) — what a card CLAIMS about a building, kept apart from where its point is:
+ *  `verified`    Weespas confirmed a GENUINE identity at the Twin registry — a verified building link;
+ *  `development` the identity is a DEVELOPMENT identity — "Development data", a development link, never verified;
+ *  `ineligible` / `unverified` / `checking` — no building is said (an origin mismatch, M13 AC-13H-17, is `ineligible`);
+ *  `none` — the card names no building (its own point, if any, is a placement only). */
+export type BuildingClaim = 'verified' | 'development' | 'ineligible' | 'unverified' | 'checking' | 'none';
+export function buildingClaim(c: DiscoveryCard, verdicts: ReadonlyMap<string, BuildingVerdict>): BuildingClaim {
+  if (!c.building) return 'none';
+  const v = buildingVerdictFor(c, verdicts);
+  if (!v) return 'checking';
+  if (v.state === 'eligible') return v.development ? 'development' : 'verified';
+  return v.state;
 }
 
 export function ratingText(r: DiscoveryRating): string {

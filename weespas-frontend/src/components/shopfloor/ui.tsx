@@ -1,49 +1,28 @@
 // Small shared pieces of the shop-floor UI: the focus-trapped dialog used for every consent and
-// confirmation, the microphone indicator, avatars and time formatting.
+// confirmation, the microphone indicator, avatars and the development-data badge.
+// (Formatting and timings live in ./format so this file exports components only.)
 import React, { useEffect, useId, useRef, useState } from 'react';
 import TrustedImage from '../ui/TrustedImage';
+import { formatElapsed, useNow } from './format';
 import { useMicState } from './mic';
 
 const FOCUSABLE =
   'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-/** m:ss */
-export function formatElapsed(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
-}
-
-export function formatTime(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-
-/** Re-renders every `everyMs` while `active`; returns Date.now(). */
-export function useNow(active: boolean, everyMs = 1000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), everyMs);
-    return () => clearInterval(id);
-  }, [active, everyMs]);
-  return now;
-}
 
 interface DialogProps {
   testId: string;
   title: string;
   onCancel: () => void;
   children: React.ReactNode;
+  /** A short icon / illustration above the title (decorative). */
+  badge?: React.ReactNode;
 }
 
 /**
  * A modal dialog: role="dialog", aria-modal, labelled by its title; focus moves in, Tab cycles
  * inside, Escape cancels, and focus returns to whatever had it before.
  */
-export const SfDialog: React.FC<DialogProps> = ({ testId, title, onCancel, children }) => {
+export const SfDialog: React.FC<DialogProps> = ({ testId, title, onCancel, children, badge }) => {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const cancelRef = useRef(onCancel);
@@ -96,6 +75,7 @@ export const SfDialog: React.FC<DialogProps> = ({ testId, title, onCancel, child
         tabIndex={-1}
         onKeyDown={onKeyDown}
       >
+        {badge && <span className="sf-dialog__badge" aria-hidden="true">{badge}</span>}
         <h2 id={titleId} className="sf-dialog__title">{title}</h2>
         {children}
       </div>
@@ -141,16 +121,28 @@ export const MicIndicator: React.FC<{ className?: string }> = ({ className }) =>
   );
 };
 
-/** A round avatar: the image when there is one the app may load, otherwise the initial. Decorative (the name is beside it). */
-export const SfAvatar: React.FC<{ src?: string | null; name?: string | null; size?: number }> = ({ src, name, size = 28 }) => {
-  const style = { width: size, height: size };
+/**
+ * A round avatar: the image when there is one the app may load, otherwise the initial on a tinted
+ * disc. Decorative (the name is beside it). `present` adds the green "in the shop now" dot — only
+ * where the server says so (a member's view of a customer); a shop has no online state to show.
+ */
+export const SfAvatar: React.FC<{ src?: string | null; name?: string | null; size?: number; present?: boolean }> = ({
+  src, name, size = 28, present = false,
+}) => {
+  const style = { width: size, height: size, fontSize: Math.max(11, Math.round(size * 0.4)) };
   const initial = (
     <span className="sf-avatar sf-avatar--initial" style={style} aria-hidden="true">
       {(name ?? '?').trim().charAt(0).toUpperCase() || '?'}
     </span>
   );
-  if (!src) return initial;
-  return <TrustedImage className="sf-avatar" src={src} alt="" style={style} fallback={initial} />;
+  const face = src ? <TrustedImage className="sf-avatar" src={src} alt="" style={style} fallback={initial} /> : initial;
+  if (!present) return face;
+  return (
+    <span className="sf-avatar-wrap" aria-hidden="true">
+      {face}
+      <span className="sf-avatar__dot" />
+    </span>
+  );
 };
 
 /** "Development data" / "Provenance unknown" — nothing for a real shop. */

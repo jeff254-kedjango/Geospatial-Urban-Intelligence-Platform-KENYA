@@ -218,7 +218,8 @@ test('(a) the Owner sets different hours and settings on two branches; a change 
   const pub = await ok(await customer.get(`shops/${S.A.id}/hours`));
   expect(pub.weekly).toEqual(a.hours.weekly);
   expect(pub.fulfilment).toEqual({ collection_offered: true, delivery_offered: true, preparation_minutes: 25 });
-  expect(Object.keys(pub).sort()).toEqual(['exceptions', 'fulfilment', 'shop_id', 'status', 'timezone', 'weekly']);
+  // + acceptance_window_seconds (2026-12-20, closed-shop acceptance: how long a closed shop has to accept an order)
+  expect(Object.keys(pub).sort()).toEqual(['acceptance_window_seconds', 'exceptions', 'fulfilment', 'shop_id', 'status', 'timezone', 'weekly']);
   await customer.dispose();
   await api.dispose();
 });
@@ -295,6 +296,10 @@ test('(b) a draft with three variants is invisible to a visitor and to another c
     await expect(shopper.getByTestId('shop-item').or(shopper.getByTestId('shop-items-empty'))
       .or(shopper.getByTestId('storefront-catalogue-empty')).first()).toBeVisible();
     const onStorefront = await shopper.getByTestId('shop-item').filter({ hasText: title }).count();
+    // The product feed is the desktop /trade lane: a phone's /trade timeline is posts only by design (2026-12-20,
+    // "posts are not products"), so the feed is looked at in a desktop-width window on every project.
+    const phoneSize = shopper.viewportSize();
+    if (phoneSize && phoneSize.width < 1101) await shopper.setViewportSize({ width: 1280, height: 800 });
     await shopper.goto('/trade');
     // The feed the browser asks for at ITS location (this run's point), once the location is known.
     const here = (c) => /\/api\/v1\/feed\?/.test(c.path) && c.path.includes(`lat=${S.point.lat}`) && c.status === 200;
@@ -303,6 +308,7 @@ test('(b) a draft with three variants is invisible to a visitor and to another c
     expect(shopperLog.filter(here).every((c) => c.body && Array.isArray(c.body.items))).toBe(true);
     const inFeedAnswer = shopperLog.filter(here).some((c) => c.body.items.some((i) => i.id === S.item));
     const onFeed = await shopper.getByTestId('product-card').filter({ hasText: title }).count();
+    if (phoneSize && phoneSize.width < 1101) await shopper.setViewportSize(phoneSize);
     return { onShopPage, onStorefront, inFeedAnswer, onFeed: onFeed > 0 };
   };
   expect(await looks()).toEqual({ onShopPage: 0, onStorefront: 0, inFeedAnswer: false, onFeed: false });

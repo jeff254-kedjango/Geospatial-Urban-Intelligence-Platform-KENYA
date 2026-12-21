@@ -13,6 +13,8 @@ import type { PermissionsMineOut } from '../../../../api/governance';
 import { CANCEL_REASON_MAX, CANCEL_REASON_MIN, FULFILMENT_NOTE_MAX, FULFILMENT_STATUSES, OPS_PERMISSION } from '../../../../api/shopOperations';
 import { formatWhen } from '../team/teamText';
 import OrderView from '../../ops/OrderView';
+import AwaitingOrders from './AwaitingOrders';
+import { acceptanceLabel } from '../../ops/acceptanceText';
 import OrderMoneyPanel from '../finance/OrderMoneyPanel';
 import { LoadMore, NotAllowed, OpsRefusal } from '../../ops/OpsRefusal';
 import { formatMoney, fulfilmentLabel, methodLabel, permits, transitionAction } from '../../ops/opsText';
@@ -50,7 +52,7 @@ const OrderDetail: React.FC<ShopOrdersPanelProps & { orderId: string; onClose: (
         <h3>Order</h3>
         <button type="button" className="seller-btn seller-btn--tertiary team__btn" onClick={onClose}>Close</button>
       </div>
-      <OrderView order={order} me={me} />
+      <OrderView order={order} me={me} acceptanceViewer="shop" onAcceptanceElapsed={() => { void query.refetch(); }} />
       <OrderMoneyPanel session={session} shopId={shopId} order={order} mine={mine} me={me} />
 
       {order.allowed_transitions.length === 0 ? (
@@ -64,7 +66,7 @@ const OrderDetail: React.FC<ShopOrdersPanelProps & { orderId: string; onClose: (
                 <button key={to} type="button" className={`seller-btn ${i === 0 ? 'seller-btn--primary' : 'seller-btn--ghost'}`} disabled={busy} data-testid="order-move" data-to={to}
                         onClick={() => action.mutate({ kind: 'move', to, note: note.trim() || undefined },
                           { onSuccess: () => { toast.success(`Order is now “${fulfilmentLabel(to)}”.`); setNote(''); } })}>
-                  {transitionAction(to)}
+                  {to === 'accepted' && order.acceptance?.state === 'awaiting' ? 'Accept the order (shop closed)' : transitionAction(to)}
                 </button>
               ))}
             </div>
@@ -151,6 +153,8 @@ const ShopOrdersPanel: React.FC<ShopOrdersPanelProps> = ({ session, shopId, mine
         recorded for an order is shown on the order itself, under “Money”.
       </p>
 
+      <AwaitingOrders session={session} shopId={shopId} mine={mine} onOpen={setOpen} />
+
       {orders.isLoading && <p className="team__state" role="status"><RadarLoader size="sm" decorative inline />Loading the orders…</p>}
       {orders.isError && <OpsRefusal error={orders.error} lead="Couldn’t load the orders." />}
       {orders.data && rows.length === 0 && (
@@ -175,7 +179,7 @@ const ShopOrdersPanel: React.FC<ShopOrdersPanelProps> = ({ session, shopId, mine
                   <td>{formatWhen(o.created_at)}</td>
                   <td>{o.buyer_name || '—'}</td>
                   <td>{methodLabel(o.fulfilment_method)}</td>
-                  <td>{fulfilmentLabel(o.fulfilment_status)}</td>
+                  <td>{acceptanceLabel(o, 'shop') ?? fulfilmentLabel(o.fulfilment_status)}</td>
                   <td className="ops__num">{o.line_count}</td>
                   <td className="ops__num">{formatMoney(o.total_cents, o.currency)}</td>
                   <td>

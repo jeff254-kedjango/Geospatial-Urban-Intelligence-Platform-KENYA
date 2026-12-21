@@ -36,12 +36,14 @@ def _sha(p) -> str:
 
 def test_0026_is_unchanged_and_0027_touches_only_what_0026_created():
     assert _sha(M26) == SHA_0026 == next(m.sha256 for m in M.migrations() if m.version == 26)
-    # (extended for twin 0028, M12 building condition: 0027 is followed by exactly one later migration, 0028)
-    assert [m.version for m in M.migrations()][-3:] == [26, 27, 28] and M.latest_version() == 28
+    # (extended for twin 0028, M12 building condition, and twin 0029, M13 professional verification: 0027 is followed by
+    # exactly two later migrations)
+    assert [m.version for m in M.migrations()][-4:] == [26, 27, 28, 29] and M.latest_version() == 29
     # no applied migration (≤ 0025) is edited: git knows each file as committed
     changed = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--", "twin/migrations"], capture_output=True,
                              text=True, check=True).stdout.splitlines()
-    assert all(line.endswith(("0027_m10_infrastructure_reconciliation.sql", "0028_m12_building_condition.sql"))
+    assert all(line.endswith(("0027_m10_infrastructure_reconciliation.sql", "0028_m12_building_condition.sql",
+                              "0029_m13_professional_verification.sql"))
                for line in changed), changed
     sql = re.sub(r"--[^\n]*", "", M27.read_text(encoding="utf-8"))
     # what 0027 alters, drops or replaces is a 0026 object; nothing of 0001–0025
@@ -102,14 +104,14 @@ def test_upgrade_from_25_preserves_every_identity_and_ends_as_a_fresh_install(ne
     ledger = q(db, "SELECT wsp_id, asset_uid::text FROM wsp_identity_ledger ORDER BY 1")
     with db.superuser().connect() as c:
         assert schema_check.findings(c, db.model, expected_version=25) == []
-        assert any("this release expects 0..28" in f for f in schema_check.findings(c, db.model))   # this code refuses v25
+        assert any("this release expects 0..29" in f for f in schema_check.findings(c, db.model))   # this code refuses v25
     assert db.migrate(27) == [26, 27]                   # (the M10 pre-flight is read at version 27; 0028, M12, follows below)
     assert q(db, "SELECT wsp_id, asset_uid::text, kind, status FROM asset ORDER BY 1") == ident          # identities preserved
     assert q(db, "SELECT wsp_id, asset_uid::text FROM wsp_identity_ledger ORDER BY 1") == ledger
     after_pf = _preflight(db)
     assert "OK: 0027 applied" in after_pf and re.search(r"^twin_owner_decision\|0$", after_pf, re.M)
     assert re.search(r"^27\|m10_infrastructure_reconciliation\|" + _sha(M27), after_pf, re.M)
-    assert db.migrate() == [28]                                                        # twin 0028 (M12 building condition)
+    assert db.migrate() == [28, 29]                                                    # twin 0028 (M12), 0029 (M13)
     assert db.migrate() == []
     with db.superuser().connect() as c:
         assert schema_check.findings(c, db.model) == [] and P.audit(c, db.model) == []
@@ -125,7 +127,7 @@ def test_upgrade_from_25_preserves_every_identity_and_ends_as_a_fresh_install(ne
 def test_upgrade_from_26_and_the_stop_condition(new_twin):
     empty26 = new_twin(target=26)
     assert "OK: version 26, ready for 0027" in _preflight(empty26)
-    assert empty26.migrate() == [27, 28]
+    assert empty26.migrate() == [27, 28, 29]                                           # (+ 0028, M12; 0029, M13)
     held = new_twin(target=26)
     held.units = county_squares(held)
     # at version 26 a grant could rest on a TEXT approval: 0027 refuses to upgrade such a database

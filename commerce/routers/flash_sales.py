@@ -75,6 +75,7 @@ def get_flash_sales(
             expires_at=r.listing.flash_expires_at,
             distance_m=round(r.distance_m, 2) if r.distance_m is not None else None,
             pricing_mode=r.listing.pricing_mode,
+            has_variants=bool(r.listing.has_variants),
         )
         for r in rows
     ]

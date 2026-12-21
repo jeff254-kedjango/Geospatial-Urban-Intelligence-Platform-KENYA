@@ -206,6 +206,9 @@ OWNER_DECISION_GUARDS: tuple[tuple[str, str, str, int], ...] = (
     ("owner_decisions", "trg_owner_decisions_guard", "owner_decisions_guard", 1 | 2 | 4),
 )
 
+# The words of financial_records_guard's state-transition rule (2026-12-20): readiness refuses a guard without them.
+STATE_TRANSITION_RULE = "the state a record moves its order to is not its valid transition"
+
 ORDER_STATE_VIEW = "commerce_shop_order_financial_states"
 FINANCIAL_VIEWS: tuple[str, ...] = ("commerce_financial_delegations_in_force", AUTHORITY_VIEW, ORDER_STATE_VIEW)
 FINANCIAL_FUNCTIONS: tuple[str, ...] = ("financial_records_guard", "financial_delegations_guard",
@@ -444,6 +447,7 @@ DECLARE
     d    record;
     held record;
     net  bigint;
+    expected text;
     pay_permission text;
 BEGIN
     SELECT x.shop_id, x.business_id, x.currency, x.total_cents INTO o FROM shop_orders x WHERE x.id = NEW.shop_order_id;
@@ -462,6 +466,10 @@ BEGIN
         END IF;
         IF NEW.amount_cents <> o.total_cents THEN
             RAISE EXCEPTION 'financial_records: a payment is the total of its order' USING ERRCODE = '23514';
+        END IF;
+        IF NEW.state_after IS DISTINCT FROM 'paid' THEN
+            RAISE EXCEPTION 'financial_records: the state a record moves its order to is not its valid transition (a payment: paid)'
+                USING ERRCODE = '23514';
         END IF;
     ELSE
         IF NEW.seq <> last.seq + 1 OR NEW.prev_hash IS DISTINCT FROM last.row_hash
@@ -500,6 +508,26 @@ BEGIN
         SELECT COALESCE(sum(r.effect_cents), 0) INTO net FROM financial_records r WHERE r.shop_order_id = NEW.shop_order_id;
         IF net + NEW.effect_cents < 0 OR net + NEW.effect_cents > pay.amount_cents THEN
             RAISE EXCEPTION 'financial_records: the net of an order stays between zero and its payment' USING ERRCODE = '23514';
+        END IF;
+        -- 2026-12-20 (M13 H13.13): the state a record moves its order to is the ONE its kind, the previous state and
+        -- the new net say — the derivation of services/financial_records.py. After the payment only its settlement;
+        -- a settlement only after the payment; a reversed order is never moved again (a fact correction keeps it
+        -- reversed); a reversal takes the whole, untouched payment; otherwise the new net names the state.
+        expected := CASE
+            WHEN last.state_after = 'paid' THEN CASE WHEN NEW.record_type = 'settlement' THEN 'settled' END
+            WHEN NEW.record_type = 'settlement' THEN NULL
+            WHEN last.state_after = 'reversed' THEN
+                CASE WHEN NEW.record_type <> 'reversal' AND NEW.effect_cents = 0 THEN 'reversed' END
+            WHEN NEW.record_type = 'reversal' THEN
+                CASE WHEN net = pay.amount_cents AND NEW.effect_cents = -pay.amount_cents
+                          AND NEW.original_record_id = pay.id THEN 'reversed' END
+            WHEN NEW.effect_cents = 0 THEN last.state_after
+            WHEN net + NEW.effect_cents = pay.amount_cents THEN 'settled'
+            WHEN net + NEW.effect_cents = 0 THEN 'refunded'
+            ELSE 'partially_refunded' END;
+        IF expected IS NULL OR NEW.state_after IS DISTINCT FROM expected THEN
+            RAISE EXCEPTION 'financial_records: the state a record moves its order to is not its valid transition (from %, % to %)',
+                last.state_after, NEW.record_type, NEW.state_after USING ERRCODE = '23514';
         END IF;
     END IF;
     IF NEW.row_hash IS DISTINCT FROM encode(sha256(convert_to(
@@ -716,4 +744,11 @@ def findings(conn) -> list[str]:
         "SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
         "WHERE n.nspname = current_schema() AND p.proname = ANY(:f)"), {"f": list(FINANCIAL_FUNCTIONS)})}
     out += [f"financial guard function {f}() is missing" for f in FINANCIAL_FUNCTIONS if f not in have]
+    # 2026-12-20 (M13 H13.13): a guard of an earlier release admits any state a record names — refused by name
+    body = conn.execute(text(
+        "SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace "
+        "WHERE n.nspname = current_schema() AND p.proname = 'financial_records_guard'")).scalar()
+    if body is not None and STATE_TRANSITION_RULE not in body:
+        out.append("financial guard function financial_records_guard() is not this release's definition (it does not "
+                   "hold the state a record moves its order to)")
     return out

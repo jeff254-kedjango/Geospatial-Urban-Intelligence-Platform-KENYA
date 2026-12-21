@@ -7,6 +7,7 @@ import StaffDirectoryCard from '../components/staff/StaffDirectoryCard';
 import RiskTileCard from '../components/analytics/RiskTileCard';
 import FlagReviewQueueCard from '../components/staff/FlagReviewQueueCard';
 import SponsoredCapQueueCard from '../components/staff/SponsoredCapQueueCard';
+import ReviewModerationQueue from '../components/moderation/ReviewModerationQueue';
 import PageMeta from '../components/ui/PageMeta';
 import { useStaffDeletionRequests } from '../hooks/useStaffDeletionRequests';
 import { isStaffOrAdmin as checkStaffOrAdmin } from '../utils/roles';
@@ -78,6 +79,9 @@ const StaffDashboard: React.FC<{ user: StaffUser; token: string }> = ({ user, to
         <FlagReviewQueueCard />
 
         <SponsoredCapQueueCard />
+
+        {/* M13 / WP-C13 (AC-C13-2): reported reviews, decisions with their reason, dispute outcomes */}
+        <ReviewModerationQueue />
 
         <Suspense fallback={<div className="chart-card chart-card--loading"><RadarLoader size="sm" decorative inline />Loading engagement charts…</div>}>
           <EngagementCharts token={token} />

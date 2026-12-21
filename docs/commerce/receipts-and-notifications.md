@@ -249,3 +249,41 @@ Every positive path above runs under the TEST-ONLY synthetic Owner decision of `
 synthetic key registered in the disposable test database only. Nothing here is a real payment authority, a
 delegation ceiling or an Owner approval; in production no Project-Owner key is registered and every financial write is
 refused.
+
+## 9. Shop-order notices (closed-shop acceptance, 2026-12-20)
+
+The Owner's instruction of 2026-12-20 ("when an order is cancelled you must notify the buyer") adds a second Commerce →
+Weespas notice beside the receipt: `commerce.shop_order.notice`, delivered by the order-acceptance worker
+(`commerce/services/order_acceptance.py`) to `POST /internal/commerce/order-notice` (`weespas/routers/internal_commerce.py`,
+`weespas/services/order_notices.py`). Same trust boundary (Commerce's own service secret, `/internal/` not routed from the
+internet, a closed event), same exactly-once rule (the inbox row's id is derived from the event id), same disclosure
+rule (the shop's name and the deadline only — no amount, no item). **In-app only**: every external channel is answered
+`not_attempted` — OD-33 (channel precedence, consent) stays open and nothing here drives a push, SMS or WhatsApp
+message. The notices, who receives each and the rule they serve: docs/commerce/shop-operations.md §9.7.
+
+## 10. M13 H13.13 / AC-13H-15 — financial authority on disposable PostgreSQL → executed tests (2026-12-20)
+
+Node ids relative to `commerce/`. Every file below runs on the `commerce-postgres` profile (disposable PostgreSQL,
+the production role model, tests as `commerce_app`); "new" = `tests/test_c13_financial_hardening_postgres.py`.
+
+| Element of the criterion | Established by |
+|---|---|
+| default deny | `tests/test_financial_authority_postgres.py::test_00_…`, `::test_01_…`, `::test_02_…`; `tests/test_financial_records.py::test_production_policy_nobody_holds_a_financial_write`; `tests/test_financial_delegation.py::test_production_policy_no_delegation_can_be_granted`; `tests/test_financial_permissions.py::test_every_financial_route_declares_its_permission_and_is_enforced_by_the_financial_engine`, `::test_the_general_engine_can_never_be_the_gate_of_a_financial_write` |
+| role boundaries (Owner / Manager / Staff) | `tests/test_financial_authority_postgres.py::test_03_…`, `::test_10_the_owner_cannot_insert_financial_records`, `::test_positive_manager_and_staff_paths_…`, `::test_the_application_and_the_database_agree_on_every_decision`; `tests/test_financial_records.py::test_the_owner_reads_and_never_writes_and_a_manager_writes_and_does_not_read` |
+| delegation boundaries | `tests/test_financial_authority_postgres.py::test_04_…` – `::test_08_…`; every test of `tests/test_financial_delegation.py`; `tests/test_financial_records_append_only_postgres.py::test_ac_c10_3_the_database_refuses_a_staff_record_without_a_delegation_in_force`, `::test_the_database_holds_grants_and_revocations_to_their_rules` |
+| tenant and shop isolation | `tests/test_financial_authority_postgres.py::test_09_…`, `::test_the_order_state_view_answers_only_…`; `tests/test_financial_records_append_only_postgres.py::test_each_principal_and_each_role_reaches_exactly_its_rows`; `tests/test_financial_permissions.py::test_no_cross_business_access_over_every_financial_route`; new `::test_another_business_reaches_and_changes_nothing_of_this_business_by_direct_sql` |
+| atomicity | `tests/test_financial_records.py::test_a_cash_payment_completes_the_sale_in_one_transaction`, `::test_the_rail_is_the_inert_stub_and_a_rail_failure_writes_nothing`; `tests/test_c10_hardening_postgres.py::test_6_a_failure_after_the_consumption_rolls_back_…`; `tests/test_c10_regression_postgres.py::test_1a_a_conflicting_reuse_refused_on_the_unique_violation_rolls_the_whole_sale_back` |
+| concurrent approval and submission | new `::test_a_concurrent_approve_and_reject_of_one_request_is_decided_once`, `::test_concurrent_payments_by_two_writers_under_different_keys_make_one_sale`; `tests/test_c10_hardening_postgres.py::test_6_a_concurrent_double_submission_of_an_approved_request_performs_once`; `tests/test_c10_defects_postgres.py::test_1a_concurrent_identical_requests_make_one_payment_and_replay` |
+| duplicate protection | `tests/test_c10_defects_postgres.py::test_1a_a_reused_key_replays_only_the_identical_payment`, `::…_correction`, `::test_1a_a_key_is_scoped_to_its_actor_and_shop`, `::test_1a_concurrent_mismatched_reuse_is_refused`; `tests/test_c10_hardening_postgres.py::test_3_…`; `tests/test_financial_records.py::test_a_payment_is_idempotent_and_an_order_is_paid_once`; new `::test_concurrent_refunds_never_take_the_net_below_zero`, `::test_a_concurrent_reversal_and_refund_make_exactly_one_valid_transition`, `::test_a_concurrent_double_revocation_revokes_once` |
+| attributable audit | `tests/test_financial_authority_postgres.py::test_11_financial_action_attribution_cannot_be_forged`; `tests/test_c10_defects_postgres.py::test_1c_…`; new `::test_every_financial_write_and_refusal_is_attributed_with_its_correlation` |
+| valid state transitions | `tests/test_financial_records.py::test_fulfilment_and_payment_are_two_state_machines`, `::test_a_payment_is_the_order_total_of_this_shop_and_not_of_a_cancelled_order`; `tests/test_financial_authority_postgres.py::test_13_…`; new `::test_the_database_holds_every_record_to_its_valid_state_transition`, `::test_the_application_writes_only_transitions_the_database_admits` |
+| direct-SQL boundary | `tests/test_financial_authority_postgres.py::test_01_…` – `::test_13_…`, `::test_an_owner_decision_needs_…`, `::test_revoking_the_owner_key_…`; `tests/test_financial_records_append_only_postgres.py::test_ac_c10_1_…`, `::test_the_database_refuses_a_forged_chain_link_hash_total_or_writer`, `::test_start_up_refuses_a_database_that_misses_a_financial_protection`; `tests/test_c10_hardening_postgres.py::test_7_8_…`, `::test_12_…`; `tests/test_c10_defects_postgres.py::test_1a_the_database_binds_a_financial_key_to_its_request` |
+
+**Defect found and fixed (2026-12-20).** `financial_records_guard` held the chain (`seq`, `prev_hash`,
+`state_before`) and the net, but not the state a record moves its order to: by direct SQL, a Manager holding an
+authority could write a payment whose `state_after` said `refunded`, a second settlement of a settled order, a refund
+before the settlement, a refund naming `settled`, or a correction that moved a **reversed** order back to `settled`
+(the application never writes any of these). The guard now derives the one valid `state_after` from the record's kind,
+the previous state and the new net — exactly the derivation of `services/financial_records.py` — and refuses anything
+else ("the state a record moves its order to is not its valid transition"); readiness refuses a database whose guard
+lacks that rule. Additive (`CREATE OR REPLACE` through the migration path); rows already written are untouched.

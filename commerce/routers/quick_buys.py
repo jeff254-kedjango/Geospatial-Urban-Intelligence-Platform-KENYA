@@ -87,6 +87,7 @@ def get_quick_buys(
             thumbnail_url=quick_buys.thumbnail_of(r.listing),
             distance_m=round(r.distance_m, 2),
             pricing_mode=r.listing.pricing_mode,
+            has_variants=bool(r.listing.has_variants),
             bucket=r.bucket,
         )
         for r in rows

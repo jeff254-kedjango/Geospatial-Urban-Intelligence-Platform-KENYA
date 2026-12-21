@@ -35,10 +35,12 @@ const TILE_COUNT = GRID_COLS * GRID_ROWS;
 
 interface MarketsSectionProps {
   session: CommerceSession | null;
+  /** Data is asked for only after the trade page's posts have loaded (2026-12-21); the skeleton holds the space. */
+  deferred?: boolean;
 }
 
-const MarketsSection: React.FC<MarketsSectionProps> = ({ session }) => {
-  const { data, isLoading, isError, error } = useMarkets(session);
+const MarketsSection: React.FC<MarketsSectionProps> = ({ session, deferred = false }) => {
+  const { data, isLoading, isError, error } = useMarkets(deferred ? null : session);
   const tiles = (data?.entries ?? []).slice(0, TILE_COUNT);
 
   return (
@@ -56,7 +58,7 @@ const MarketsSection: React.FC<MarketsSectionProps> = ({ session }) => {
         <p className="markets-section__state markets-section__state--error" role="alert">
           Couldn’t load the market. {error?.message ?? ''}
         </p>
-      ) : isLoading && !data ? (
+      ) : deferred || (isLoading && !data) ? (
         // Shimmering skeleton tiles matching the real 2×3 footprint so the rail keeps its
         // height before data lands (same pattern as QuickBuys). aria-hidden: purely visual.
         <div className="markets-section__grid" aria-hidden="true" data-testid="markets-section-skeleton">

@@ -62,12 +62,31 @@ class StubRail:
 _STUB = StubRail()
 
 
+def _production() -> bool:
+    """The production tap (COMMERCE_ENV=production…) — read at every call, never cached."""
+    return settings.is_production()
+
+
+class RailUnavailable(RuntimeError):
+    """No rail that moves money exists for this process (production with only the inert stub)."""
+
+
 def get_rail() -> PaymentRail:
     """Return the configured rail. Only "stub" exists this increment. A request for the real
     "daraja" rail RAISES (it isn't implemented yet) rather than silently degrading — money code
-    must fail loud, never no-op."""
+    must fail loud, never no-op.
+
+    PRODUCTION TAP (security review M13, SR-C13-01; two-tap rule): the stub answers ``ok`` without moving money, so in
+    production a stub "settlement" would be a simulated sale presented as a payment — a receipt, verified revenue in
+    the WeeStock credit profile and the ranking, and a "verified purchase" review. With ``COMMERCE_ENV=production``
+    the stub is therefore REFUSED (``RailUnavailable``) and every caller refuses the rail step before it records
+    anything. The development tap keeps the stub (synthetic data, labelled as such)."""
     name = (settings.payment_rail or "stub").strip().lower()
     if name == "stub":
+        if _production():
+            raise RailUnavailable(
+                "the only payment rail is the inert stub, which moves no money: refused with COMMERCE_ENV=production "
+                "(a stub settlement would present a simulated sale as a payment)")
         return _STUB
     raise RuntimeError(
         f"payment rail '{name}' is not implemented yet. Only the inert 'stub' rail exists; the "

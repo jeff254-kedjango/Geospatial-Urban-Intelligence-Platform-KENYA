@@ -9,7 +9,7 @@
 // Errors are silent: presence lapses by itself, and a shop page must never break over it.
 import { useEffect } from 'react';
 import { presenceHeartbeat, presenceLeave } from '../api/shopfloor';
-import { useShopFloorOptional } from '../components/shopfloor/ShopFloorContext';
+import { useShopFloorOptional } from '../components/shopfloor/store';
 
 const DEFAULT_EVERY_S = 20;
 

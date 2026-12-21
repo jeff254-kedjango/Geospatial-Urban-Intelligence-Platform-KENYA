@@ -55,24 +55,7 @@
   padding: var(--space-4) 0;
 }
 
-.product-feed__cta {
-  appearance: none;
-  border: 1px solid var(--action-bg);
-  background: var(--action-bg);
-  color: var(--action-fg);
-  border-radius: var(--radius-pill, 999px);
-  padding: var(--space-3) var(--space-6);
-  font-size: 0.9rem;
-  font-weight: var(--weight-semibold);
-  cursor: pointer;
-  transition: opacity var(--duration-fast) var(--ease-out),
-    scale var(--press-duration) var(--ease-out);
-}
-
-.product-feed__cta:hover:not(:disabled) {
-  opacity: 0.9;
-}
-
+/* The feed's buttons are the storefront's pill buttons (.st-btn — storefront.css, 2026-12-20). */
 .product-feed__cta:disabled {
   opacity: 0.6;
   cursor: default;

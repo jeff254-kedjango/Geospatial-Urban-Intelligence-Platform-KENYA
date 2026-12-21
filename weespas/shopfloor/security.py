@@ -51,7 +51,7 @@ from PE.weespas.shopfloor import models as m
 O = "(SELECT weespas_doc_is_table_owner())"
 U = "(SELECT weespas_doc_user())"
 
-FUNCTIONS = ("sf_member", "sf_moderator", "sf_keep_columns")
+FUNCTIONS = ("sf_member", "sf_moderator", "sf_keep_columns", "sf_scanner", "sf_right_columns")
 
 # table → ((policy, command letter of pg_policy.polcmd, SQL command, USING, WITH CHECK) …)
 _SEES_CONVERSATION = "EXISTS (SELECT 1 FROM sf_conversations c WHERE c.id = conversation_id)"
@@ -70,7 +70,10 @@ _SFG = (
     ("sfg_change", "w", "UPDATE", O, O),
     ("sfg_remove", "d", "DELETE", O, ""),
 )
-_POLICIES: dict[str, tuple[tuple[str, str, str, str, str], ...]] = {
+# The policies as revisions e3f4a5b6c7d8 + a5b6c7d8e9f0 left them (frozen: both revisions are released; the generator
+# renders e3f4a5b6c7d8 from them). The CURRENT policies (``_POLICIES``, below) are these with revision b6c7d8e9f0a1's
+# changes applied over them.
+_POLICIES_A5B6C7D8E9F0: dict[str, tuple[tuple[str, str, str, str, str], ...]] = {
     "sf_member_grants": _SFG,
     "sf_conversations": (
         ("sfc_read", "r", "SELECT", f"{O} OR customer_user_id = {U} OR sf_member(shop_id, 'read')", ""),
@@ -146,7 +149,87 @@ _POLICIES: dict[str, tuple[tuple[str, str, str, str, str], ...]] = {
     ),
 }
 
-_POLICIES_E3F4A5B6C7D8 = {**_POLICIES, "sf_member_grants": _SFG_E3F4A5B6C7D8}
+_POLICIES_E3F4A5B6C7D8 = {**_POLICIES_A5B6C7D8E9F0, "sf_member_grants": _SFG_E3F4A5B6C7D8}
+
+# Revision b6c7d8e9f0a1 (M13 / H13-SF, AC-13H-4 and gap register SF-4 / SF-5): the nine capabilities are distinct in
+# the database too — read-only authority performs no write. Until then a member holding only ``read`` could change a
+# call's state (sfk_change admitted 'read'), write call system lines (sfm_create), and end a conversation; replying
+# opened attachments and blocking; and an UPLOADER could rewrite its own attachment's scan verdict (sfa_change admitted
+# uploader_user_id = U — the scanner ran with the uploader's authority, SF-5). Now:
+#   * a call changes only for its customer, a member holding ``answer`` (accept / decline), THE member who accepted it
+#     holding ``manage`` (connected, end), or a member holding ``control`` (a block / an end closes the live call);
+#   * a member's call / control system line needs ``answer``, ``manage`` or ``control`` — never ``read``;
+#   * an attachment is created only QUARANTINED and unscanned, by the conversation's customer or a member holding
+#     ``attach``; its scan verdict is written only under the SCANNER principal (purpose ``attachment_scan``, bound to
+#     that one attachment id — ``sf_scanner``), never by the uploader, and only from quarantined / scan_failed;
+#   * a shop-side block is created / removed only with ``control`` (it was ``reply``); ``control`` may also close the
+#     shop's pending prompts of the customer it blocks;
+#   * on sf_conversations the trigger ``sf_right_columns`` (below) requires ``control`` to end / reopen a conversation
+#     and a write right to move its sequence, for everyone but the table owner and the conversation's own customer.
+_SEES_CONVERSATION_TO_UPLOAD = f"""EXISTS (SELECT 1 FROM sf_conversations c WHERE c.id = conversation_id
+            AND c.shop_id = sf_attachments.shop_id
+            AND (c.customer_user_id = {U} OR sf_member(c.shop_id, 'attach')))"""
+_CAPABILITY_POLICIES: dict[str, tuple[tuple[str, str, str, str, str], ...]] = {
+    "sf_prompts": (
+        ("sfp_read", "r", "SELECT",
+         f"{O} OR customer_user_id = {U} OR sf_member(shop_id, 'prompt') OR sf_member(shop_id, 'read')", ""),
+        ("sfp_create", "a", "INSERT", "", f"{O} OR (sender_user_id = {U} AND sf_member(shop_id, 'prompt'))"),
+        ("sfp_change", "w", "UPDATE",
+         f"{O} OR customer_user_id = {U} OR sender_user_id = {U} OR sf_member(shop_id, 'prompt') "
+         f"OR sf_member(shop_id, 'control')",
+         f"{O} OR customer_user_id = {U} OR sender_user_id = {U} OR sf_member(shop_id, 'prompt') "
+         f"OR sf_member(shop_id, 'control')"),
+        ("sfp_remove", "d", "DELETE", O, ""),
+    ),
+    "sf_messages": (
+        ("sfm_read", "r", "SELECT", f"{O} OR {_SEES_CONVERSATION}", ""),
+        ("sfm_create", "a", "INSERT", "", f"""{O} OR (
+        EXISTS (SELECT 1 FROM sf_conversations c WHERE c.id = conversation_id AND c.shop_id = sf_messages.shop_id)
+        AND (
+            (sender_kind IN ('customer', 'system') AND sender_user_id = {U}
+             AND EXISTS (SELECT 1 FROM sf_conversations c WHERE c.id = conversation_id AND c.customer_user_id = {U}))
+            OR (sender_kind IN ('shop', 'system') AND sender_user_id = {U} AND sf_member(shop_id, 'reply'))
+            OR (sender_kind = 'system' AND sender_user_id = {U}
+                AND (sf_member(shop_id, 'answer') OR sf_member(shop_id, 'manage') OR sf_member(shop_id, 'control')))
+            OR (sender_kind = 'shop' AND from_prompt_id IS NOT NULL
+                AND EXISTS (SELECT 1 FROM sf_prompts p WHERE p.id = from_prompt_id AND p.customer_user_id = {U}
+                               AND p.sender_user_id = sf_messages.sender_user_id
+                               AND p.shop_id = sf_messages.shop_id))
+        ))"""),
+        ("sfm_change", "w", "UPDATE", O, O),
+        ("sfm_remove", "d", "DELETE", O, ""),
+    ),
+    "sf_attachments": (
+        ("sfa_read", "r", "SELECT", f"{O} OR {_SEES_CONVERSATION} OR sf_scanner(id)", ""),
+        ("sfa_create", "a", "INSERT", "", f"""{O} OR (uploader_user_id = {U} AND state = 'quarantined'
+            AND scanner IS NULL AND scan_detail IS NULL AND scanned_at IS NULL
+            AND {_SEES_CONVERSATION_TO_UPLOAD})"""),
+        ("sfa_change", "w", "UPDATE", f"{O} OR (sf_scanner(id) AND state IN ('quarantined', 'scan_failed'))",
+         f"{O} OR sf_scanner(id)"),
+        ("sfa_remove", "d", "DELETE", O, ""),
+    ),
+    "sf_calls": (
+        ("sfk_read", "r", "SELECT",
+         f"{O} OR customer_user_id = {U} OR sf_member(shop_id, 'read') OR sf_member(shop_id, 'answer') "
+         f"OR sf_member(shop_id, 'manage')", ""),
+        ("sfk_create", "a", "INSERT", "", f"{O} OR customer_user_id = {U}"),
+        ("sfk_change", "w", "UPDATE",
+         f"{O} OR customer_user_id = {U} OR sf_member(shop_id, 'answer') "
+         f"OR (sf_member(shop_id, 'manage') AND accepted_by_user_id = {U}) OR sf_member(shop_id, 'control')",
+         f"{O} OR customer_user_id = {U} OR sf_member(shop_id, 'answer') "
+         f"OR (sf_member(shop_id, 'manage') AND accepted_by_user_id = {U}) OR sf_member(shop_id, 'control')"),
+        ("sfk_remove", "d", "DELETE", O, ""),
+    ),
+    "sf_blocks": (
+        ("sfb_read", "r", "SELECT", f"{O} OR customer_user_id = {U} OR sf_member(shop_id, 'any')", ""),
+        ("sfb_create", "a", "INSERT", "", f"""{O} OR (actor_user_id = {U} AND (
+        (blocked_by = 'customer' AND customer_user_id = {U}) OR (blocked_by = 'shop' AND sf_member(shop_id, 'control'))))"""),
+        ("sfb_change", "w", "UPDATE", O, O),
+        ("sfb_remove", "d", "DELETE", f"""{O} OR (blocked_by = 'customer' AND customer_user_id = {U})
+        OR (blocked_by = 'shop' AND sf_member(shop_id, 'control'))""", ""),
+    ),
+}
+_POLICIES: dict[str, tuple[tuple[str, str, str, str, str], ...]] = {**_POLICIES_A5B6C7D8E9F0, **_CAPABILITY_POLICIES}
 
 ROW_SECURITY_TABLES = tuple(_POLICIES)
 POLICY_SPEC = {table: tuple((name, letter) for name, letter, *_ in rows) for table, rows in _POLICIES.items()}
@@ -193,7 +276,7 @@ $$;
 # well formed, at most 16 shops, known rights only, AND the assertion's account epoch still the account's. A plain
 # plpgsql function with the caller's rights (not SECURITY DEFINER): it reads pe_auth.claims (the caller's own verified
 # claims, nothing else) and the caller's own users row.
-_SF_MEMBER = r"""
+_SF_MEMBER_A5B6C7D8E9F0 = r"""
 CREATE OR REPLACE FUNCTION sf_member(p_shop text, p_right text) RETURNS boolean
     LANGUAGE plpgsql STABLE
     AS $$
@@ -226,6 +309,38 @@ BEGIN
         RETURN jsonb_array_length(rights) > 0;
     END IF;
     RETURN rights ? p_right;
+END;
+$$;
+"""
+# b6c7d8e9f0a1 (M13 / H13-SF, AC-13H-4): the same function with the seven rights of the nine distinct capabilities —
+# read, reply, prompt, answer (accept / decline a call), manage (the call the member answered), attach (send an
+# attachment), control (block, end a conversation) — at most once each (a repeated right refuses the whole claim).
+# Everything else is unchanged.
+_SF_MEMBER = (_SF_MEMBER_A5B6C7D8E9F0
+              .replace("jsonb_array_length(rights) > 4",
+                       "jsonb_array_length(rights) > 7\n"
+                       "       OR (SELECT count(DISTINCT r) FROM jsonb_array_elements(rights) r) <> jsonb_array_length(rights)")
+              .replace("NOT IN ('read', 'reply', 'prompt', 'answer')",
+                       "NOT IN ('read', 'reply', 'prompt', 'answer', 'manage', 'attach', 'control')"))
+assert _SF_MEMBER != _SF_MEMBER_A5B6C7D8E9F0
+# b6c7d8e9f0a1 (SF-5): the SCANNER principal — an assertion of purpose ``attachment_scan`` signed by the API for ONE
+# attachment (claim ``att``), presented by the API credential, with no subject: no user, no shop right. The
+# attachment pipeline binds it only for the statement that records the verdict (shopfloor/attachments.py); the
+# uploader's own transaction can no longer write a verdict. Plain invoker plpgsql (it reads the caller's own verified
+# claims only); not SECURITY DEFINER.
+_SF_SCANNER = r"""
+CREATE OR REPLACE FUNCTION sf_scanner(p_attachment text) RETURNS boolean
+    LANGUAGE plpgsql STABLE
+    AS $$
+DECLARE
+    c jsonb := pe_auth.claims('pe-db:weespas');
+BEGIN
+    IF c IS NULL OR p_attachment IS NULL THEN
+        RETURN false;
+    END IF;
+    RETURN coalesce(c ->> 'pur', '') = 'attachment_scan' AND NOT c ? 'sub'
+       AND current_user::text = weespas_doc_runtime_role('app')
+       AND coalesce(c ->> 'att', '') ~ '^[A-Za-z0-9_-]{1,64}$' AND (c ->> 'att') = p_attachment;
 END;
 $$;
 """
@@ -322,21 +437,97 @@ def _keep_sql() -> tuple[str, ...]:
 
 
 # Revision a5b6c7d8e9f0 (H13-SF): the verified authority, sf_member_grants owner-only, its stale rows gone, and the
-# identity / ownership columns of the shop-floor rows immutable through a permitted UPDATE.
+# identity / ownership columns of the shop-floor rows immutable through a permitted UPDATE. (Frozen: released.)
 VERIFIED_AUTHORITY_SQL: tuple[str, ...] = (
-    _SF_MEMBER,
+    _SF_MEMBER_A5B6C7D8E9F0,
     *_policy_sql({"sf_member_grants": _SFG}),
     "DELETE FROM sf_member_grants",
     *_keep_sql(),
 )
 
-# THE current definition (a fresh install): what e3f4a5b6c7d8 + a5b6c7d8e9f0 leave a migrated database with.
+# b6c7d8e9f0a1 (AC-13H-4): row security says which ROWS a member may update, not which COLUMNS — a member holding only
+# ``read`` (it marks messages read) could otherwise end the conversation. ``sf_right_columns`` (BEFORE UPDATE, invoker
+# rights, owner exempt, the conversation's own customer exempt) takes groups "col,col:right,right;…": a change of a
+# group's columns needs one of its rights in the row's shop (an empty right list: nobody but the owner / the customer).
+RIGHT_COLUMNS: dict[str, str] = {
+    "sf_conversations": ("state,ended_by,ended_at:control;"
+                         "last_seq,last_message_at:reply,answer,manage,control;"
+                         "customer_read_seq,customer_delivered_seq:"),
+}
+RIGHT_FUNCTION = "sf_right_columns"
+RIGHT_TRIGGERS = {table: f"trg_{table}_right_columns" for table in RIGHT_COLUMNS}
+RIGHT_TGTYPE = 1 | 2 | 16                   # ROW, BEFORE, UPDATE
+_SF_RIGHT_COLUMNS = r"""
+CREATE OR REPLACE FUNCTION sf_right_columns() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+DECLARE
+    o jsonb := to_jsonb(OLD);
+    n jsonb := to_jsonb(NEW);
+    grp text;
+    col text;
+    r text;
+    ok boolean;
+BEGIN
+    IF (SELECT weespas_doc_is_table_owner()) THEN
+        RETURN NEW;
+    END IF;
+    IF (o ->> 'customer_user_id') IS NOT DISTINCT FROM weespas_doc_user() THEN
+        RETURN NEW;
+    END IF;
+    FOREACH grp IN ARRAY string_to_array(TG_ARGV[0], ';') LOOP
+        FOREACH col IN ARRAY string_to_array(split_part(grp, ':', 1), ',') LOOP
+            IF (o -> col) IS DISTINCT FROM (n -> col) THEN
+                ok := false;
+                FOREACH r IN ARRAY string_to_array(split_part(grp, ':', 2), ',') LOOP
+                    IF sf_member(o ->> 'shop_id', r) THEN
+                        ok := true;
+                        EXIT;
+                    END IF;
+                END LOOP;
+                IF NOT ok THEN
+                    RAISE EXCEPTION 'shop floor: changing %.% needs a shop-floor right this transaction does not hold',
+                        TG_TABLE_NAME, col USING ERRCODE = '42501';
+                END IF;
+            END IF;
+        END LOOP;
+    END LOOP;
+    RETURN NEW;
+END;
+$$;
+"""
+
+
+def _right_sql() -> tuple[str, ...]:
+    out = [_SF_RIGHT_COLUMNS]
+    for table, groups in RIGHT_COLUMNS.items():
+        trigger = RIGHT_TRIGGERS[table]
+        out.append(f"DROP TRIGGER IF EXISTS {trigger} ON {table}")
+        out.append(f"CREATE TRIGGER {trigger} BEFORE UPDATE ON {table} FOR EACH ROW "
+                   f"EXECUTE FUNCTION sf_right_columns('{groups}')")
+    out.append("REVOKE ALL ON FUNCTION sf_right_columns() FROM PUBLIC")
+    return tuple(out)
+
+
+# Revision b6c7d8e9f0a1 (M13 / H13-SF, AC-13H-4, SF-4, SF-5): seven rights, the scanner principal, the per-capability
+# policies and the column-right trigger. The migration carries these statements verbatim.
+CAPABILITY_RIGHTS_SQL: tuple[str, ...] = (
+    _SF_MEMBER,
+    _SF_SCANNER,
+    *_policy_sql(_CAPABILITY_POLICIES),
+    *_right_sql(),
+)
+
+# THE current definition (a fresh install): what e3f4a5b6c7d8 + a5b6c7d8e9f0 + b6c7d8e9f0a1 leave a migrated database
+# with.
 ROW_SECURITY_SQL: tuple[str, ...] = (
     _SF_MEMBER,
     _SF_MODERATOR,
+    _SF_SCANNER,
     *_policy_sql(),
     *_erasure_sql(),
     *_keep_sql(),
+    *_right_sql(),
 )
 
 _PENDING = "pe_shop_floor_row_security_pending"
@@ -390,6 +581,9 @@ def authority_findings(conn) -> list[str]:
         if "sf_member_grants" in body or "pe_auth.claims" not in body or "auth_epoch" not in body:
             out.append("sf_member() does not read the verified assertion (sfa + account epoch) only — the released "
                        "grant-row authority is still installed (apply revision a5b6c7d8e9f0)")
+        elif "'control'" not in body:
+            out.append("sf_member() knows only the four rights of revision a5b6c7d8e9f0 — the distinct shop-floor "
+                       "capabilities are not installed (apply revision b6c7d8e9f0a1)")
     rows = conn.execute(text("SELECT polname, coalesce(pg_get_expr(polqual, polrelid), ''), "
                              "coalesce(pg_get_expr(polwithcheck, polrelid), '') FROM pg_policy "
                              "WHERE polrelid = to_regclass('sf_member_grants')")).all()
@@ -397,6 +591,26 @@ def authority_findings(conn) -> list[str]:
         if "user_id" in using or "user_id" in check or "weespas_doc_user" in using + check:
             out.append(f"sf_member_grants policy {name} admits a user's own transaction (it must be owner-only: "
                        "apply revision a5b6c7d8e9f0)")
+    # b6c7d8e9f0a1 (SF-4 / SF-5): the two policies whose released bodies let the wrong principal write — refused by
+    # expression (the names stayed the same)
+    for table, policy, must, must_not, problem in (
+            ("sf_attachments", "sfa_change", "sf_scanner", "uploader_user_id",
+             "lets the uploader record its own scan verdict"),
+            ("sf_calls", "sfk_change", "'control'", "'read'", "lets read-only authority change a call")):
+        row = conn.execute(text("SELECT coalesce(pg_get_expr(polqual, polrelid), '') || ' ' || "
+                                "coalesce(pg_get_expr(polwithcheck, polrelid), '') FROM pg_policy "
+                                "WHERE polrelid = to_regclass(:t) AND polname = :p"), {"t": table, "p": policy}).first()
+        if row is not None and (must not in row[0] or must_not in row[0]):
+            out.append(f"{table} policy {policy} {problem} (apply revision b6c7d8e9f0a1)")
+    for table, trigger in RIGHT_TRIGGERS.items():
+        row = conn.execute(text("SELECT t.tgenabled, t.tgtype, p.proname, encode(t.tgargs, 'escape') FROM pg_trigger t "
+                                "JOIN pg_proc p ON p.oid = t.tgfoid WHERE t.tgrelid = to_regclass(:t) "
+                                "AND t.tgname = :n AND NOT t.tgisinternal"), {"t": table, "n": trigger}).first()
+        if row is None:
+            out.append(f"trigger {trigger} on {table} is MISSING (a read-only member could end a conversation)")
+        elif row[0] != "O" or row[1] != RIGHT_TGTYPE or row[2] != RIGHT_FUNCTION or row[3] != RIGHT_COLUMNS[table] + "\\000":
+            out.append(f"trigger {trigger} on {table} is not the declared one (enabled, BEFORE UPDATE FOR EACH ROW, "
+                       f"{RIGHT_FUNCTION} with the declared column rights)")
     for table, trigger in KEEP_TRIGGERS.items():
         row = conn.execute(text("SELECT t.tgenabled, t.tgtype, p.proname, encode(t.tgargs, 'escape') FROM pg_trigger t "
                                 "JOIN pg_proc p ON p.oid = t.tgfoid WHERE t.tgrelid = to_regclass(:t) "

@@ -56,7 +56,7 @@ describe('Discover', () => {
     const [a, b] = screen.getAllByTestId('discover-shop');
     expect(within(a).getByTestId('discover-rating')).toHaveTextContent('4.5 ★ · 2 verified purchases');
     expect(within(b).getByTestId('discover-rating')).toHaveTextContent('No verified ratings yet');
-    await waitFor(() => expect(a).toHaveTextContent('In a building of the 3D city'));     // once Weespas confirmed the identity
+    await waitFor(() => expect(a).toHaveTextContent('Verified building link — in a building of the 3D city'));     // once Weespas confirmed a genuine identity (M14 wording)
     expect(b).toHaveTextContent('Not linked to a building');
     expect(within(a).getByTestId('discover-open')).toHaveAttribute('href', '/trade/shops/a');
     await userEvent.click(within(a).getByTestId('discover-compare-toggle'));
@@ -135,19 +135,58 @@ describe('synthetic provenance is shown on every surface', () => {
 
 describe('a shop is said to be in a building only when Weespas confirmed the identity at the Twin registry', () => {
   it.each([
-    ['eligible', false, 'In a building of the 3D city · floor G', 'confirmed'],
-    ['eligible', true, 'In a building of the 3D city (development identity)', 'confirmed'],
+    // M14 (H14.3, 2026-12-20): a genuine confirmed identity is a VERIFIED link; a development identity is "Development
+    // data", a development link, never verified (the claim is the card's data-building)
+    ['eligible', false, 'Verified building link — in a building of the 3D city · floor G', 'verified'],
+    ['eligible', true, 'Development data — development building link (not a verified building)', 'development'],
     ['ineligible', false, 'Building link withheld (not confirmed by the 3D city)', 'ineligible'],
     ['unverified', false, 'Building link could not be checked — withheld', 'unverified'],
   ] as const)('verdict %s (development %s) → "%s"', async (state, development, text, attr) => {
     const verify = verdicts(state, development);
-    renderIt(journeyApi(), verify);
+    // M13 AC-13H-17 (a deliberate change of this test): the card's record origin is the identity's own — a development
+    // card for a development identity, a genuine card otherwise (a mismatch is withheld: the test below)
+    renderIt(development ? journeyApi() : journeyApi({ shops: vi.fn(async () => ({ shops: [card('a', 'x', true)], next_cursor: null })) }), verify);
     const [a] = await screen.findAllByTestId('discover-shop');
     await waitFor(() => expect(within(a).getByTestId('discover-where')).toHaveTextContent(text));
     expect(a).toHaveAttribute('data-building', attr);
     expect(verify).toHaveBeenCalledWith([W]);
     // "Shops in this building" exists only for a confirmed identity
     expect(within(a).queryByTestId('discover-building-open') !== null).toBe(state === 'eligible');
+  });
+
+  it('M13 AC-13H-17: a card is never placed in a building of another record origin', async () => {
+    // a DEVELOPMENT card under a REAL identity (eligible, development false): withheld, no "Shops in this building"
+    renderIt(journeyApi(), verdicts('eligible', false));
+    const [a] = await screen.findAllByTestId('discover-shop');
+    await waitFor(() => expect(within(a).getByTestId('discover-where')).toHaveTextContent('its data origin differs from the building identity'));
+    expect(a).toHaveAttribute('data-building', 'ineligible');
+    expect(within(a).queryByTestId('discover-building-open')).toBeNull();
+    expect(a).not.toHaveTextContent('In a building of the 3D city');
+  });
+
+  it('M13 AC-13H-17: the origin is carried, a contradiction is unknown, buildingVerdictFor matches origins', async () => {
+    const { discoveryApi: real, buildingVerdictFor, originOf } = await import('../api/discovery');
+    const body = { format: 'pe-commerce-discovery/1', next_cursor: null, shops: [
+      { ...card('s', 'x', true), provenance: { development_data: true, origin: 'synthetic', basis: 'synthetic_provenance' } },
+      { ...card('r', 'y', true), provenance: { development_data: false, origin: 'real', basis: 'synthetic_provenance' } },
+      { ...card('c', 'z', true), provenance: { development_data: false, origin: 'synthetic' } },                 // contradiction
+      { ...card('o', 'z', true), provenance: { development_data: false } }] };                                   // an older Commerce
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    try {
+      const shops = (await real.shops(session, {})).shops;
+      expect(shops.map((s) => [s.provenance.development_data, s.provenance.origin])).toEqual([[true, 'synthetic'], [false, 'real'], [null, 'unknown'], [false, 'real']]);
+      expect(shops.map((s) => originOf(s.provenance))).toEqual(['synthetic', 'real', 'unknown', 'real']);
+      const dev = new Map([[W, { state: 'eligible' as const, development: true, reason: 'confirmed' }]]);
+      const genuine = new Map([[W, { state: 'eligible' as const, development: false, reason: 'confirmed' }]]);
+      expect(shops.map((s) => buildingVerdictFor(s, dev)?.state)).toEqual(['eligible', 'ineligible', 'ineligible', 'ineligible']);
+      expect(shops.map((s) => buildingVerdictFor(s, genuine)?.reason)).toEqual(['origin-mismatch', 'confirmed', 'origin-mismatch', 'confirmed']);
+      expect(buildingVerdictFor({ ...shops[0], building: null }, dev)).toBeUndefined();
+    } finally { vi.unstubAllGlobals(); }
+    // the identity question: a stated origin that contradicts the development flag is never a yes
+    const { verifyBuildingIdentities } = await import('../api/discovery');
+    const answer = vi.fn(async () => new Response(JSON.stringify({ format: 'pe-twin-identity-verdicts/1', identities: [
+      { wsp_id: W, state: 'eligible', reason: 'confirmed', development_data: true, origin: 'real' }] }), { status: 200 }));
+    expect((await verifyBuildingIdentities('t', [W], answer as never)).get(W)).toEqual({ state: 'ineligible', development: false, reason: 'eligibility-inconsistent' });
   });
 
   it('without a way to ask, and when the question fails, nothing is shown as a building (fail closed)', async () => {
@@ -158,7 +197,7 @@ describe('a shop is said to be in a building only when Weespas confirmed the ide
     renderIt(journeyApi(), vi.fn(async () => { throw new Error('down'); }));
     const [again] = await screen.findAllByTestId('discover-shop');
     await waitFor(() => expect(within(again).getByTestId('discover-where')).toHaveTextContent('could not be checked'));
-    expect(again).not.toHaveTextContent('In a building of the 3D city');
+    expect(again).not.toHaveTextContent('in a building of the 3D city');
   });
 
   it('verifyBuildingIdentities: only an exact positive answer is eligible; every failure is unverified; a candidate id is never asked', async () => {

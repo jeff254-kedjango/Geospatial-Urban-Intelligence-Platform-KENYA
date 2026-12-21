@@ -46,6 +46,7 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from PE.ops import data_origin as O
 from PE.weespas.core.config import settings
 from PE.weespas.services import auth_service
 
@@ -76,6 +77,14 @@ def production() -> bool:
 
 def environment() -> str:
     return "production" if production() else "development"
+
+
+def identity_origin(v: dict) -> str:
+    """The record origin of a verdict's identity (M13 AC-13H-17): only an ELIGIBLE verdict with a boolean development
+    flag has a known one — ``synthetic`` for a development identity, ``real`` otherwise; everything else ``unknown``."""
+    if isinstance(v, dict) and v.get("state") == ELIGIBLE and isinstance(v.get("development_data"), bool):
+        return O.SYNTHETIC if v["development_data"] else O.REAL
+    return O.UNKNOWN
 
 
 def is_canonical_building(value) -> bool:
@@ -168,6 +177,11 @@ def verify_asset(body: Any, wsp_id: str, *, production_tap: Optional[bool] = Non
         return no("eligibility-malformed")
     development = dev or origin in DEVELOPMENT_ORIGINS
     kw = {"development_data": development, "origin_class": origin}
+    # M13 AC-13H-17: a twin that states the identity's record origin must state the one its own flags imply
+    stated = elig.get("origin")
+    implied = O.SYNTHETIC if development else (O.REAL if origin in REAL_ORIGINS else O.UNKNOWN)
+    if stated is not None and stated != implied:
+        return no("eligibility-inconsistent", **kw)
     if elig["eligible"] is not True:
         return no("twin-refused", **kw)
     if elig.get("current_identities") != 1 or elig.get("permanent") is not True or elig.get("valid_now") is not True:

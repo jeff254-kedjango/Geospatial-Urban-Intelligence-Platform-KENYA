@@ -50,6 +50,14 @@ none ──payment──▶ paid ──settlement──▶ settled ──refund 
                                        reversed
 ```
 
+**The database holds the transitions (2026-12-20, M13 H13.13).** `financial_records_guard` derives the one valid
+`state_after` of every record from its kind, the previous state and the new net — the derivation of
+`services/financial_records.py` — and refuses any other: a payment only to `paid`; after it only its settlement (to
+`settled`); refunds, chargebacks, adjustments and corrections to the state the new net names (`settled` /
+`partially_refunded` / `refunded`; a correction that moves nothing keeps the state); a reversal of the whole,
+untouched payment to `reversed`; a reversed order is never moved again. Readiness refuses a guard without this rule.
+Tests: `commerce/tests/test_c13_financial_hardening_postgres.py` (receipts-and-notifications.md §10).
+
 The M9 order payload (`ShopOrderOut.financial_state`) still says `"none"` — it is a constant of
 `services/shop_orders.py`, which this package does not own. **The financial state is read from the routes of §5.**
 Replacing the constant by `financial_records.state_of(...)` is a one-line follow-up for the owner of that file.

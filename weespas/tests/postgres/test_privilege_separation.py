@@ -196,7 +196,7 @@ def test_an_installed_database_complies_with_the_model(separated):
         assert len(owners) >= 30 and set(owners.values()) == {separated.model.owner}
         assert c.execute(text("SELECT rolcanlogin FROM pg_roles WHERE rolname = :r"),
                          {"r": separated.model.owner}).scalar() is False
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "a5b6c7d8e9f0"
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "b6c7d8e9f0a1"
         fn_owners = {r[0] for r in c.execute(text("""SELECT pg_get_userbyid(p.proowner) FROM pg_trigger t
                      JOIN pg_proc p ON p.oid = t.tgfoid JOIN pg_class k ON k.oid = t.tgrelid
                      WHERE NOT t.tgisinternal AND k.relnamespace = 'public'::regnamespace"""))}
@@ -494,9 +494,9 @@ def test_production_start_up_refuses_an_unmigrated_or_unguarded_database(fresh_s
     with eng.begin() as c:
         c.execute(text("UPDATE alembic_version SET version_num = 'd7e8f9a0b1c2'"))
     r = _boot(sep)
-    assert r.returncode == 3 and "requires a5b6c7d8e9f0" in r.stdout, r.stdout[-2000:]
+    assert r.returncode == 3 and "requires b6c7d8e9f0a1" in r.stdout, r.stdout[-2000:]
     with eng.begin() as c:
-        c.execute(text("UPDATE alembic_version SET version_num = 'a5b6c7d8e9f0'"))
+        c.execute(text("UPDATE alembic_version SET version_num = 'b6c7d8e9f0a1'"))
         c.execute(text("ALTER TABLE payment_ledger DISABLE TRIGGER trg_payment_ledger_no_update"))
     r = _boot(sep)
     assert r.returncode == 3 and "trg_payment_ledger_no_update on payment_ledger is DISABLED" in r.stdout

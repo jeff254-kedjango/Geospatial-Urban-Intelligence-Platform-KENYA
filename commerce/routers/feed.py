@@ -1,7 +1,8 @@
 """Proximity feed endpoint — the vertical slice that proves the moat.
 
-GET /api/v1/feed?lat&lng&radius_m&cursor&limit → listings near the caller, ranked by
-proximity × freshness × intent. Requires a valid commerce_trade token (fails closed).
+GET /api/v1/feed?lat&lng&radius_m&cursor&limit&kind&post_kind → listings near the caller, ordered by the
+distance band of each item's own shop, then proximity × freshness × intent inside a band, then diversified by
+business (services/feed_order.py). Requires a valid commerce_trade token (fails closed).
 ``radius_m`` and ``limit`` are server-capped (anti-O(n) — S8).
 """
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -15,6 +16,7 @@ from PE.commerce.services import (
     catalog, engagement, feed as feed_service, proximity, reviews,
 )
 from PE.commerce.core.permissions import DISCOVERY, declare
+from PE.commerce.models.listing import POST_KINDS
 
 router = APIRouter(prefix="/feed", tags=["feed"])
 
@@ -28,6 +30,7 @@ def get_feed(
     cursor: str | None = Query(default=None),
     limit: int | None = Query(default=None, gt=0),
     kind: str | None = Query(default=None),
+    post_kind: str | None = Query(default=None),
     db: Session = Depends(scoped_db),
     principal: CommercePrincipal = Depends(get_current_principal),
 ) -> FeedResponse:
@@ -39,9 +42,12 @@ def get_feed(
     # returning the unfiltered feed, which would mislead the client about what it's showing).
     if kind is not None and kind not in proximity.FEED_KINDS:
         raise HTTPException(status_code=422, detail="invalid kind")
+    # Timeline kind (2026-12-20, "posts are not products"): 'post' | 'product'; same 422 discipline.
+    if post_kind is not None and post_kind not in POST_KINDS:
+        raise HTTPException(status_code=422, detail="invalid post_kind")
 
     result = feed_service.build_feed(
-        db, lat, lng, radius, cursor=cursor, limit=page_size, kind=kind
+        db, lat, lng, radius, cursor=cursor, limit=page_size, kind=kind, post_kind=post_kind,
     )
     # Display-only social proof, all as single batch GROUP BYs over the whole page (no N+1):
     # save counts + comment counts (per listing) and the seller's proof-of-purchase rating (per

@@ -16,8 +16,10 @@ export interface PropertyDocument {
   title: string | null;
   mime_type: string;
   file_size: number;
-  /** Why this caller may open it. */
-  access: 'public' | 'interested';
+  /** Why this caller may open it (absent in the listing OWNER's view, which carries `visibility` instead). */
+  access?: 'public' | 'interested';
+  /** The owner's view also names deleted documents, flagged — they have no file (the download is a 404). */
+  deleted?: boolean;
 }
 
 /** The image types the service stores (it checks the file's signature on upload); a PDF is offered as a file. */

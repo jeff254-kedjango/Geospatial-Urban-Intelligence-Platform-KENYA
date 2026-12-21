@@ -22,16 +22,18 @@ INSAR_RULE = ("InSAR measures line-of-sight ground or structure motion with stat
 PROFESSIONAL_VERIFICATION = {
     "available": False,
     "reason": "Professional verification needs a verified professional credential and an active assignment to the "
-              "building (M13, 06 §6.1). Neither is installed: no record here is professionally verified, and the "
-              "database refuses to store one as such.",
-    "integration_boundary": "twin_professional_verification_available() (twin 0028) — replaced by M13",
+              "building (M13, 06 §6.1). Since twin 0029 it is recorded on INSPECTION records by an assigned, "
+              "credential-verified professional — never on a condition assertion: no record here is professionally "
+              "verified, and the database refuses to store one as such.",
+    "integration_boundary": "twin_professional_verification_available() (twin 0028) stays false; M13 inspections: "
+                            "/v1/assets/{wsp_id}/inspections (twin 0029)",
 }
 UNKNOWN_CONFIDENCE = "unknown"
 
 # 04 §5 — the documented precedence, as implemented by v_attribute_current (twin 0009). Within a tier the most
 # recently RECORDED live assertion is the current value.
 PRECEDENCE = (
-    {"tier": 1, "name": "professionally verified", "rule": "evidence_state = professionally_verified (M13 — not installed)"},
+    {"tier": 1, "name": "professionally verified", "rule": "evidence_state = professionally_verified (never on a condition assertion: M13 verification is an inspection record)"},
     {"tier": 2, "name": "surveyed or authoritative source", "rule": "origin field_observation or external_reference"},
     {"tier": 3, "name": "measured remote sensing", "rule": "origin satellite_derived"},
     {"tier": 4, "name": "model-derived", "rule": "origin derived"},

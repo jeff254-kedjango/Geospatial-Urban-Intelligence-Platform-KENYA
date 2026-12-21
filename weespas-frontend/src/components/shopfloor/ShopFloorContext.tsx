@@ -13,74 +13,23 @@
 // for a poll. It is also removed as soon as a sync no longer lists it. The body lives in ONE
 // place (the `prompts` state + its mirror ref) and is dropped with the card: sync documents are
 // never stored whole, never cached, never logged.
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+//
+// The context object, its value type and the hooks that read it live in ./store.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import {
   dismissPrompt, fetchCustomerSync, openPrompt, reportPrompt, sfMessageOf, startConversation, updateSettings,
   ShopFloorError, SF_LIVE_CALL_STATES,
-  type SfCall, type SfConversation, type SfReportReason, type SfSender, type SfSettings, type SfShop,
+  type SfCall, type SfConversation, type SfReportReason, type SfSettings,
 } from '../../api/shopfloor';
-import { useShopFloorCall, type ShopFloorCall } from '../../hooks/useShopFloorCall';
+import { useShopFloorCall } from '../../hooks/useShopFloorCall';
+import { reconcileById, sameJson } from './format';
 import { resetMicConsent } from './mic';
+import {
+  FAST_POLL_MS, SLOW_POLL_MS, ShopFloorContext, type SfPromptCard, type SfWindowState, type ShopFloorValue,
+} from './store';
 
-export const FAST_POLL_MS = 1000;
-export const SLOW_POLL_MS = 15000;
 const STORAGE_KEY = 'weespas.shopfloor.window';
-
-export type SfWindowState = 'closed' | 'expanded' | 'minimised';
-
-/** A prompt on screen. `hideAt` is on the performance.now() clock. */
-export interface SfPromptCard {
-  id: string;
-  shop: SfShop | null;
-  sender: SfSender | null;
-  body: string;
-  hideAt: number;
-}
-
-export interface ShopFloorValue {
-  token: string | null;
-  conversations: SfConversation[];
-  calls: SfCall[];
-  settings: SfSettings | null;
-  prompts: SfPromptCard[];
-  promptNotice: string | null;
-  windowState: SfWindowState;
-  activeConversationId: string | null;
-  unreadTotal: number;
-  /** Text for the polite live region (never a message or prompt body). */
-  liveText: string;
-  call: ShopFloorCall;
-  registerShopPage: () => () => void;
-  /** Open (or reopen) the chat with a shop the customer is in, and show it. Throws ShopFloorError. */
-  startChatWithShop: (shopId: string, launcher?: HTMLElement | null) => Promise<void>;
-  openConversation: (conversationId: string) => void;
-  showList: () => void;
-  expand: () => void;
-  minimise: () => void;
-  close: () => void;
-  /** A conversation document returned by an action: reflected at once. */
-  patchConversation: (conversation: SfConversation) => void;
-  saveSettings: (patch: Partial<Pick<SfSettings, 'presence_visibility' | 'share_phone_with_shops'>>) => Promise<void>;
-  openPromptCard: (id: string) => Promise<void>;
-  dismissPromptCard: (id: string) => void;
-  reportPromptCard: (id: string, reason: SfReportReason) => Promise<void>;
-  clearPromptNotice: () => void;
-  announce: (text: string) => void;
-}
-
-const ShopFloorContext = createContext<ShopFloorValue | null>(null);
-
-/** The shop floor, or null where the provider is not mounted (isolated component tests). */
-export function useShopFloorOptional(): ShopFloorValue | null {
-  return useContext(ShopFloorContext);
-}
-
-export function useShopFloor(): ShopFloorValue {
-  const value = useContext(ShopFloorContext);
-  if (!value) throw new Error('useShopFloor must be used inside <ShopFloorProvider>');
-  return value;
-}
 
 function readStored(): { state: SfWindowState; cid: string | null } {
   try {
@@ -188,6 +137,8 @@ export const ShopFloorProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setConversations((list) => {
       const at = list.findIndex((c) => c.id === conversation.id);
       if (at === -1) return [conversation, ...list];
+      // the thread reports its conversation on every poll: an unchanged document changes nothing
+      if (sameJson(list[at], conversation)) return list;
       const next = list.slice();
       next[at] = conversation;
       return next;
@@ -196,9 +147,11 @@ export const ShopFloorProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // ---- sync ----
   const applySync = useCallback((sync: Awaited<ReturnType<typeof fetchCustomerSync>>, sentAt: number, epoch: number) => {
-    setConversations(sync.conversations ?? []);
-    setCalls(sync.calls ?? []);
-    if (sync.settings && epoch === settingsEpoch.current) setSettings(sync.settings);
+    // identity is kept for what did not change, so a poll that brought nothing re-renders nothing
+    setConversations((list) => reconcileById(list, sync.conversations ?? []));
+    setCalls((list) => reconcileById(list, sync.calls ?? []));
+    const synced = sync.settings;
+    if (synced && epoch === settingsEpoch.current) setSettings((s) => (sameJson(s, synced) ? s : synced));
 
     // unread: announce an increase (after the first sync), never the text
     const unread = new Map((sync.conversations ?? []).map((c) => [c.id, c.unread] as const));
@@ -295,7 +248,6 @@ export const ShopFloorProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [token, dropAllPrompts]);
 
   useEffect(() => () => {
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     promptTimers.current.forEach((timer) => clearTimeout(timer));
   }, []);
 

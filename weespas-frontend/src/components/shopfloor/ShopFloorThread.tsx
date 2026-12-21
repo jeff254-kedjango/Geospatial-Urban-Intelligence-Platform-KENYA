@@ -1,5 +1,5 @@
-// ShopFloorThread — one conversation: its messages, composer and controls. The SAME component
-// serves the customer's floating window and the shop-floor console; only `side` and the
+// ShopFloorThread — one conversation: its header, messages, composer and controls. The SAME
+// component serves the customer's floating window and the shop-floor console; only `side` and the
 // conversation prefix (`base`) differ.
 //
 // Consent rules enforced here:
@@ -7,30 +7,32 @@
 //     an indicator is visible while the position is being acquired and sent;
 //   * microphone — a dialog once per window session (mic.ts); getUserMedia only after "Allow";
 //     the microphone indicator (ui.tsx) is on for as long as any track is live.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+//
+// 2026-12-20 redesign: a header with the other party (avatar, name, state) and round controls;
+// messages grouped by sender with day and "unread" separators; the list stays pinned to the
+// newest message while the reader is at the bottom and never moves while they read older ones
+// (a "new messages" button appears instead); a pill composer with a round send button.
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   blockConversation, endConversation, fetchMessages, markRead, muteConversation, newClientId, reportConversation,
   sendAttachment, sendLocationMessage, sendTextMessage, sfMessageOf, unblockConversation, unmuteConversation,
   SF_REPORT_REASONS,
   type SfConversation, type SfMessage, type SfReportReason, type SfSide,
 } from '../../api/shopfloor';
+import Icon from '../ui/Icon';
+import {
+  dayKey, formatDay, formatElapsed, GROUP_GAP_MS, MESSAGE_POLL_MS, sameJson, SF_EMOJI, STATUS_REFRESH_EVERY, useNow,
+  VOICE_NOTE_MAX_MS,
+} from './format';
 import { acquireMic, releaseMic } from './mic';
 import { useMicConsent } from './MicConsent';
 import { ShopFloorMessage } from './ShopFloorMessage';
-import { formatElapsed, SfDialog, useNow } from './ui';
+import { DevBadge, SfAvatar, SfDialog } from './ui';
 import './shopfloor.css';
 
-export const MESSAGE_POLL_MS = 1000;
-/** Every Nth poll re-reads the latest page, so the status of sent messages (delivered / read) moves. */
-const STATUS_REFRESH_EVERY = 3;
-export const VOICE_NOTE_MAX_MS = 120_000;
 const IMAGE_TYPES = 'image/jpeg,image/png,image/webp';
-
-export const SF_EMOJI: readonly string[] = [
-  '😀', '😂', '😊', '😍', '🥰', '😉', '😎', '🤔',
-  '😢', '😅', '🙏', '👍', '👎', '👏', '🙌', '👋',
-  '❤️', '🔥', '✨', '🎉', '✅', '❌', '🛒', '📦',
-];
+/** Within this many pixels of the end the reader counts as "at the newest message". */
+const BOTTOM_SLACK_PX = 48;
 
 interface Pending {
   clientId: string;
@@ -42,10 +44,18 @@ interface Pending {
   run: (clientId: string) => Promise<SfMessage>;
 }
 
+/** Merge a page into the list, keeping the identity of every message that did not change. */
 function merge(list: SfMessage[], incoming: SfMessage[]): SfMessage[] {
   if (incoming.length === 0) return list;
   const byId = new Map(list.map((m) => [m.id, m] as const));
-  for (const m of incoming) byId.set(m.id, m);
+  let changed = false;
+  for (const m of incoming) {
+    const old = byId.get(m.id);
+    if (old && sameJson(old, m)) continue;
+    byId.set(m.id, m);
+    changed = true;
+  }
+  if (!changed) return list;
   return Array.from(byId.values()).sort((a, b) => a.seq - b.seq);
 }
 
@@ -62,6 +72,50 @@ function extensionOf(type: string): string {
   return 'webm';
 }
 
+function senderKey(m: Pick<SfMessage, 'from' | 'mine' | 'sender'>): string {
+  return `${m.from}|${m.mine ? 1 : 0}|${m.sender?.name ?? ''}`;
+}
+
+type Row =
+  | { type: 'day'; key: string; label: string }
+  | { type: 'unread'; key: string }
+  | { type: 'message'; key: string; message: SfMessage; start: boolean; end: boolean };
+
+/** Day separators, the "unread" separator, and which message starts / ends a run of one sender. */
+function buildRows(messages: SfMessage[], unreadAfter: number | null): Row[] {
+  const rows: Row[] = [];
+  let prev: SfMessage | null = null;
+  let prevDay = '';
+  let unreadPlaced = false;
+  const now = new Date();
+  for (const m of messages) {
+    let start = !prev || m.from === 'system' || prev.from === 'system' || senderKey(prev) !== senderKey(m);
+    const day = dayKey(m.created_at);
+    if (day && day !== prevDay) {
+      rows.push({ type: 'day', key: `day-${day}`, label: formatDay(m.created_at, now) });
+      prevDay = day;
+      start = true;
+    }
+    if (unreadAfter !== null && !unreadPlaced && !m.mine && m.from !== 'system' && m.seq > unreadAfter) {
+      rows.push({ type: 'unread', key: 'unread' });
+      unreadPlaced = true;
+      start = true;
+    }
+    if (!start && prev?.created_at && m.created_at
+      && Date.parse(m.created_at) - Date.parse(prev.created_at) > GROUP_GAP_MS) start = true;
+    rows.push({ type: 'message', key: m.id, message: m, start, end: true });
+    prev = m;
+  }
+  // a message ends its run when the next row starts a new one (or is a separator)
+  for (let i = 0; i < rows.length; i += 1) {
+    const row = rows[i];
+    if (row.type !== 'message') continue;
+    const next = rows[i + 1];
+    row.end = !next || next.type !== 'message' || next.start;
+  }
+  return rows;
+}
+
 export interface ThreadProps {
   token: string;
   side: SfSide;
@@ -70,8 +124,16 @@ export interface ThreadProps {
   conversation: SfConversation;
   onConversation: (conversation: SfConversation) => void;
   announce?: (text: string) => void;
-  /** Shown at the start of the thread's toolbar (the call button, the customer card…). */
+  /** Round controls in the header, before the options menu (the call button, the details toggle…). */
   toolbar?: React.ReactNode;
+  /** At the start of the header (a back button). */
+  leading?: React.ReactNode;
+  /** At the end of the header, after the options menu (the window's minimise / close). */
+  trailing?: React.ReactNode;
+  /** The heading level of the other party's name. */
+  headingLevel?: 2 | 3;
+  /** The messages as they change (the console's shared-media panel). */
+  onMessages?: (messages: SfMessage[]) => void;
   /** The microphone is in use by a call: voice notes wait. */
   micBusy?: boolean;
   /** The member may read but not reply. */
@@ -80,14 +142,15 @@ export interface ThreadProps {
 }
 
 export const ShopFloorThread: React.FC<ThreadProps> = ({
-  token, side, base, conversation, onConversation, announce, toolbar, micBusy = false, readOnly = false,
-  testId = 'sf-thread',
+  token, side, base, conversation, onConversation, announce, toolbar, leading, trailing, headingLevel = 2, onMessages,
+  micBusy = false, readOnly = false, testId = 'sf-thread',
 }) => {
   const otherParty = side === 'customer' ? (conversation.shop?.name || 'this shop') : (conversation.customer?.label || 'this customer');
   const [messages, setMessages] = useState<SfMessage[]>([]);
   const [pending, setPending] = useState<Pending[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [unreadAfter, setUnreadAfter] = useState<number | null>(null);
   const [text, setText] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -100,18 +163,23 @@ export const ShopFloorThread: React.FC<ThreadProps> = ({
   const [reportAlsoBlock, setReportAlsoBlock] = useState(false);
   const [recording, setRecording] = useState<{ startedAt: number } | null>(null);
   const [review, setReview] = useState<{ blob: Blob; durationMs: number; type: string } | null>(null);
+  const [newCount, setNewCount] = useState(0);
 
   const messagesRef = useRef<SfMessage[]>([]);
   const readPosted = useRef(0);
   const onConversationRef = useRef(onConversation);
   onConversationRef.current = onConversation;
+  const onMessagesRef = useRef(onMessages);
+  onMessagesRef.current = onMessages;
   const announceRef = useRef(announce);
   announceRef.current = announce;
   const otherRef = useRef(otherParty);
   otherRef.current = otherParty;
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const endRef = useRef<HTMLLIElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
+  const atBottom = useRef(true);
+  const shownCount = useRef({ messages: 0, pending: 0 });
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const recorderRef = useRef<{ recorder: MediaRecorder; stream: MediaStream; chunks: Blob[]; startedAt: number; timer: ReturnType<typeof setTimeout>; discard: boolean } | null>(null);
   const mounted = useRef(true);
@@ -120,10 +188,16 @@ export const ShopFloorThread: React.FC<ThreadProps> = ({
 
   const applyMessages = useCallback((incoming: SfMessage[]) => {
     const next = merge(messagesRef.current, incoming);
-    messagesRef.current = next;
-    setMessages(next);
+    if (next !== messagesRef.current) {
+      messagesRef.current = next;
+      setMessages(next);
+    }
     const clientIds = new Set(incoming.map((m) => m.client_id).filter(Boolean) as string[]);
-    if (clientIds.size) setPending((list) => list.filter((p) => !(clientIds.has(p.clientId) && p.status === 'sending')));
+    if (clientIds.size) {
+      setPending((list) => (list.some((p) => clientIds.has(p.clientId) && p.status === 'sending')
+        ? list.filter((p) => !(clientIds.has(p.clientId) && p.status === 'sending'))
+        : list));
+    }
   }, []);
 
   // ---- polling ----
@@ -135,10 +209,14 @@ export const ShopFloorThread: React.FC<ThreadProps> = ({
     let first = true;
     messagesRef.current = [];
     readPosted.current = 0;
+    shownCount.current = { messages: 0, pending: 0 };
+    atBottom.current = true;
     setMessages([]);
     setPending([]);
     setLoaded(false);
     setLoadError(null);
+    setUnreadAfter(null);
+    setNewCount(0);
 
     const tick = async () => {
       timer = null;
@@ -151,6 +229,11 @@ export const ShopFloorThread: React.FC<ThreadProps> = ({
         const page = await fetchMessages(token, base, full ? 0 : last);
         if (stopped) return;
         const fresh = page.messages.filter((m) => !m.mine && m.seq > last);
+        if (first) {
+          // where the reader had read up to when they opened it: the "unread" separator goes after it
+          const readTo = page.conversation.read_seq ?? 0;
+          if (page.messages.some((m) => !m.mine && m.from !== 'system' && m.seq > readTo)) setUnreadAfter(readTo);
+        }
         applyMessages(page.messages);
         onConversationRef.current(page.conversation);
         setLoaded(true);
@@ -181,9 +264,43 @@ export const ShopFloorThread: React.FC<ThreadProps> = ({
   }, [token, base, applyMessages]);
 
   useEffect(() => {
-    const el = endRef.current;
-    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'end' });
-  }, [messages.length, pending.length]);
+    onMessagesRef.current?.(messages);
+  }, [messages]);
+
+  // ---- the scroll position: pinned to the newest while at the bottom, left alone otherwise ----
+  const toBottom = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    atBottom.current = true;
+    setNewCount(0);
+  }, []);
+
+  useLayoutEffect(() => {
+    const before = shownCount.current;
+    shownCount.current = { messages: messages.length, pending: pending.length };
+    const sentByMe = pending.length > before.pending;
+    const arrived = messages.slice(before.messages).filter((m) => !m.mine).length;
+    if (atBottom.current || sentByMe || before.messages === 0) toBottom();
+    else if (arrived > 0) setNewCount((n) => n + arrived);
+  }, [messages, pending.length, toBottom]);
+
+  // an image that finishes loading grows the list: keep the newest in view if the reader was there
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const onLoad = () => { if (atBottom.current) el.scrollTop = el.scrollHeight; };
+    el.addEventListener('load', onLoad, true);
+    return () => el.removeEventListener('load', onLoad, true);
+  }, []);
+
+  const onScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    const bottom = el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_SLACK_PX;
+    atBottom.current = bottom;
+    if (bottom && newCount) setNewCount(0);
+  };
 
   // ---- sending ----
   const attempt = useCallback((clientId: string, run: Pending['run']) => {
@@ -210,6 +327,14 @@ export const ShopFloorThread: React.FC<ThreadProps> = ({
     attempt(p.clientId, p.run);
   };
   const discard = (p: Pending) => setPending((list) => list.filter((x) => x.clientId !== p.clientId));
+
+  // the composer grows with its text (up to a few lines), then scrolls
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight || 0, 132)}px`;
+  }, [text]);
 
   const sendText = () => {
     const body = text.trim();
@@ -432,67 +557,90 @@ export const ShopFloorThread: React.FC<ThreadProps> = ({
         ? 'This conversation has ended. Only the customer can reopen it.'
         : null;
 
-  const rows = messages;
+  const rows = useMemo(() => buildRows(messages, unreadAfter), [messages, unreadAfter]);
+  const lastMessage = messages.length ? messages[messages.length - 1] : null;
+  const Heading = headingLevel === 3 ? 'h3' : 'h2';
+  const present = side === 'shop' && !!conversation.customer?.present;
+  const subline = side === 'customer'
+    ? (blocked ? 'Blocked' : ended ? 'Conversation ended' : conversation.muted ? 'Muted · no prompts' : 'Shop chat')
+    : (blocked ? 'Blocked' : ended ? 'Conversation ended' : present ? 'In the shop now' : 'Not in the shop');
 
   return (
     <section className="sf-thread" data-testid={testId} aria-label={`Conversation with ${otherParty}`}>
-      <div className="sf-thread__toolbar">
-        <div className="sf-thread__toolbar-start">{toolbar}</div>
-        <div className="sf-menu-wrap">
-          <button
-            ref={menuButtonRef}
-            type="button"
-            className="sf-btn sf-btn--small"
-            data-testid="sf-menu"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            aria-label="Conversation options"
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            Options
-          </button>
-          {menuOpen && (
-            <div
-              className="sf-menu"
-              role="menu"
-              aria-label="Conversation options"
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  closeMenu();
-                }
-              }}
-            >
-              {side === 'customer' && (conversation.muted ? (
-                <button type="button" role="menuitem" data-testid="sf-unmute" disabled={actionBusy}
-                  onClick={() => { closeMenu(); void act(() => unmuteConversation(token, base), 'Unmuted.'); }}>
-                  Unmute this shop
-                </button>
-              ) : (
-                <button type="button" role="menuitem" data-testid="sf-mute" disabled={actionBusy}
-                  onClick={() => { closeMenu(); void act(() => muteConversation(token, base), 'Muted: this shop can no longer send you prompts.'); }}>
-                  Mute this shop
-                </button>
-              ))}
-              {!blockedByMe && (
-                <button type="button" role="menuitem" data-testid="sf-block" disabled={actionBusy}
-                  onClick={() => { closeMenu(false); setDialog('block'); }}>
-                  Block {side === 'customer' ? 'this shop' : 'this customer'}
-                </button>
-              )}
-              <button type="button" role="menuitem" data-testid="sf-report" disabled={actionBusy}
-                onClick={() => { closeMenu(false); setDialog('report'); }}>
-                Report
-              </button>
-              <button type="button" role="menuitem" data-testid="sf-end" disabled={actionBusy || ended}
-                onClick={() => { closeMenu(); void act(() => endConversation(token, base), 'Conversation ended.'); }}>
-                End conversation
-              </button>
-            </div>
-          )}
+      <header className="sf-thread__head">
+        {leading}
+        <div className="sf-thread__who">
+          {side === 'customer'
+            ? <SfAvatar src={conversation.shop?.avatar_url} name={conversation.shop?.name} size={40} />
+            : <SfAvatar src={conversation.customer?.avatar} name={conversation.customer?.label} size={40} present={present} />}
+          <div className="sf-thread__who-text">
+            <Heading className="sf-thread__name" data-testid="sf-thread-title">{side === 'customer' ? (conversation.shop?.name || 'Shop') : (conversation.customer?.label || 'Customer')}</Heading>
+            <span className="sf-thread__sub">
+              <span className={`sf-thread__state-dot${present ? ' is-on' : ''}`} aria-hidden="true" />
+              {subline}
+              {side === 'customer' && <DevBadge development={conversation.shop?.development_data} />}
+            </span>
+          </div>
         </div>
-      </div>
+        <div className="sf-thread__tools">
+          {toolbar}
+          <div className="sf-menu-wrap">
+            <button
+              ref={menuButtonRef}
+              type="button"
+              className="sf-round-btn"
+              data-testid="sf-menu"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label="Conversation options"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <Icon name="more" size={20} />
+            </button>
+            {menuOpen && (
+              <div
+                className="sf-menu"
+                role="menu"
+                aria-label="Conversation options"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    closeMenu();
+                  }
+                }}
+              >
+                {side === 'customer' && (conversation.muted ? (
+                  <button type="button" role="menuitem" data-testid="sf-unmute" disabled={actionBusy}
+                    onClick={() => { closeMenu(); void act(() => unmuteConversation(token, base), 'Unmuted.'); }}>
+                    Unmute this shop
+                  </button>
+                ) : (
+                  <button type="button" role="menuitem" data-testid="sf-mute" disabled={actionBusy}
+                    onClick={() => { closeMenu(); void act(() => muteConversation(token, base), 'Muted: this shop can no longer send you prompts.'); }}>
+                    Mute this shop
+                  </button>
+                ))}
+                {!blockedByMe && (
+                  <button type="button" role="menuitem" data-testid="sf-block" disabled={actionBusy}
+                    onClick={() => { closeMenu(false); setDialog('block'); }}>
+                    Block {side === 'customer' ? 'this shop' : 'this customer'}
+                  </button>
+                )}
+                <button type="button" role="menuitem" data-testid="sf-report" disabled={actionBusy}
+                  onClick={() => { closeMenu(false); setDialog('report'); }}>
+                  Report
+                </button>
+                <button type="button" role="menuitem" className="sf-menu__danger" data-testid="sf-end" disabled={actionBusy || ended}
+                  onClick={() => { closeMenu(); void act(() => endConversation(token, base), 'Conversation ended.'); }}>
+                  End conversation
+                </button>
+              </div>
+            )}
+          </div>
+          {trailing}
+        </div>
+      </header>
 
       {conversation.muted && side === 'customer' && (
         <p className="sf-thread__state" data-testid="sf-muted-note">Muted — this shop cannot send you prompts.</p>
@@ -503,28 +651,48 @@ export const ShopFloorThread: React.FC<ThreadProps> = ({
         </p>
       )}
 
-      <ol className="sf-thread__messages" data-testid="sf-messages" aria-label="Messages">
-        {!loaded && !loadError && <li className="sf-thread__empty">Loading messages…</li>}
-        {loadError && <li className="sf-thread__empty" role="alert" data-testid="sf-thread-error">{loadError}</li>}
-        {loaded && rows.length === 0 && pending.length === 0 && <li className="sf-thread__empty">No messages yet.</li>}
-        {rows.map((m) => <ShopFloorMessage key={m.id} token={token} base={base} message={m} />)}
-        {pending.map((p) => (
-          <ShopFloorMessage
-            key={p.clientId}
-            token={token}
-            base={base}
-            message={{
-              id: '', seq: 0, kind: p.kind, from: side, mine: true, created_at: null, body: p.body, client_id: p.clientId,
-              location: p.location, status: null,
-            }}
-            status={p.status}
-            error={p.error}
-            onRetry={p.status === 'failed' ? () => retry(p) : undefined}
-            onDiscard={p.status === 'failed' ? () => discard(p) : undefined}
-          />
-        ))}
-        <li ref={endRef} aria-hidden="true" className="sf-thread__end" />
-      </ol>
+      <div className="sf-thread__body">
+        <ol className="sf-thread__messages" data-testid="sf-messages" aria-label="Messages" ref={listRef} onScroll={onScroll}>
+          {!loaded && !loadError && <li className="sf-thread__empty">Loading messages…</li>}
+          {loadError && <li className="sf-thread__empty" role="alert" data-testid="sf-thread-error">{loadError}</li>}
+          {loaded && messages.length === 0 && pending.length === 0 && (
+            <li className="sf-thread__empty sf-thread__empty--hello">
+              <SfAvatar src={side === 'customer' ? conversation.shop?.avatar_url : conversation.customer?.avatar} name={otherParty} size={56} />
+              <span>No messages yet. Say hello to {otherParty}.</span>
+            </li>
+          )}
+          {rows.map((row) => {
+            if (row.type === 'day') return <li key={row.key} className="sf-sep" data-testid="sf-day-separator"><span>{row.label}</span></li>;
+            if (row.type === 'unread') return <li key={row.key} className="sf-sep sf-sep--unread" data-testid="sf-unread-separator"><span>Unread messages</span></li>;
+            return (
+              <ShopFloorMessage key={row.key} token={token} base={base} message={row.message} groupStart={row.start} groupEnd={row.end} />
+            );
+          })}
+          {pending.map((p, i) => (
+            <ShopFloorMessage
+              key={p.clientId}
+              token={token}
+              base={base}
+              message={{
+                id: '', seq: 0, kind: p.kind, from: side, mine: true, created_at: null, body: p.body, client_id: p.clientId,
+                location: p.location, status: null,
+              }}
+              status={p.status}
+              error={p.error}
+              onRetry={p.status === 'failed' ? () => retry(p) : undefined}
+              onDiscard={p.status === 'failed' ? () => discard(p) : undefined}
+              groupStart={i === 0 && !(lastMessage?.mine && lastMessage.from === side)}
+              groupEnd={i === pending.length - 1}
+            />
+          ))}
+        </ol>
+        {newCount > 0 && (
+          <button type="button" className="sf-newpill" data-testid="sf-new-messages" onClick={toBottom}>
+            <Icon name="chevronDown" size={16} />
+            {newCount === 1 ? '1 new message' : `${newCount} new messages`}
+          </button>
+        )}
+      </div>
 
       {locating && (
         <p className="sf-indicator" data-testid="sf-location-indicator" role="status">
@@ -533,7 +701,7 @@ export const ShopFloorThread: React.FC<ThreadProps> = ({
       )}
       {notice && (
         <p className="sf-thread__notice" role="status" data-testid="sf-notice">
-          {notice}
+          <span>{notice}</span>
           <button type="button" className="sf-link" aria-label="Dismiss this notice" onClick={() => setNotice(null)}>Dismiss</button>
         </p>
       )}
@@ -551,8 +719,9 @@ export const ShopFloorThread: React.FC<ThreadProps> = ({
       ) : (
         <div className="sf-composer">
           {recording && (
-            <div className="sf-voice" data-testid="sf-voice-recording">
-              <span>Recording… {formatElapsed(nowMs - recording.startedAt)} (up to 2:00)</span>
+            <div className="sf-voice sf-voice--rec" data-testid="sf-voice-recording">
+              <span className="sf-voice__dot" aria-hidden="true" />
+              <span className="sf-voice__text">Recording… {formatElapsed(nowMs - recording.startedAt)} (up to 2:00)</span>
               <button type="button" className="sf-btn sf-btn--small" data-testid="sf-voice-stop" onClick={() => stopRecording(false)}>
                 Stop recording
               </button>
@@ -560,77 +729,82 @@ export const ShopFloorThread: React.FC<ThreadProps> = ({
           )}
           {review && (
             <div className="sf-voice" data-testid="sf-voice-review">
-              <span>Voice note · {formatElapsed(review.durationMs)}</span>
-              <button type="button" className="sf-btn sf-btn--small sf-btn--primary" data-testid="sf-voice-send" onClick={sendVoice}>
-                Send voice note
-              </button>
+              <span className="sf-voice__text"><Icon name="mic" size={16} /> Voice note · {formatElapsed(review.durationMs)}</span>
               <button type="button" className="sf-btn sf-btn--small" data-testid="sf-voice-cancel" onClick={() => setReview(null)}>
                 Discard
               </button>
+              <button type="button" className="sf-btn sf-btn--small sf-btn--primary" data-testid="sf-voice-send" onClick={sendVoice}>
+                Send voice note
+              </button>
             </div>
           )}
-          <label className="sf-visually-hidden" htmlFor={`sf-input-${conversation.id}`}>Message to {otherParty}</label>
-          <textarea
-            ref={inputRef}
-            id={`sf-input-${conversation.id}`}
-            className="sf-composer__input"
-            data-testid="sf-message-input"
-            rows={2}
-            maxLength={2000}
-            placeholder="Write a message"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={onKeyDown}
-          />
-          <div className="sf-composer__actions">
-            <div className="sf-emoji-wrap">
-              <button type="button" className="sf-icon-btn" data-testid="sf-emoji-toggle" aria-label="Insert an emoji"
-                aria-expanded={emojiOpen} onClick={() => setEmojiOpen((open) => !open)}>
-                <span aria-hidden="true">😊</span>
-              </button>
-              {emojiOpen && (
-                <div className="sf-emoji" role="group" aria-label="Emoji"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setEmojiOpen(false);
-                      inputRef.current?.focus();
-                    }
-                  }}>
-                  {SF_EMOJI.map((emoji) => (
-                    <button key={emoji} type="button" className="sf-emoji__item" data-testid="sf-emoji-option"
-                      aria-label={`Insert ${emoji}`} onClick={() => insertEmoji(emoji)}>
-                      {emoji}
-                    </button>
-                  ))}
-                </div>
-              )}
+          <div className="sf-composer__bar">
+            <div className="sf-composer__pill">
+              <div className="sf-emoji-wrap">
+                <button type="button" className="sf-icon-btn" data-testid="sf-emoji-toggle" aria-label="Insert an emoji"
+                  aria-expanded={emojiOpen} onClick={() => setEmojiOpen((open) => !open)}>
+                  <Icon name="smile" size={20} />
+                </button>
+                {emojiOpen && (
+                  <div className="sf-emoji" role="group" aria-label="Emoji"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setEmojiOpen(false);
+                        inputRef.current?.focus();
+                      }
+                    }}>
+                    {SF_EMOJI.map((emoji) => (
+                      <button key={emoji} type="button" className="sf-emoji__item" data-testid="sf-emoji-option"
+                        aria-label={`Insert ${emoji}`} onClick={() => insertEmoji(emoji)}>
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <label className="sf-visually-hidden" htmlFor={`sf-input-${conversation.id}`}>Message to {otherParty}</label>
+              <textarea
+                ref={inputRef}
+                id={`sf-input-${conversation.id}`}
+                className="sf-composer__input"
+                data-testid="sf-message-input"
+                rows={1}
+                maxLength={2000}
+                placeholder="Write a message"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={onKeyDown}
+              />
+              <div className="sf-composer__tools">
+                <button type="button" className="sf-icon-btn" data-testid="sf-attach-image" aria-label="Send an image"
+                  onClick={() => fileRef.current?.click()}>
+                  <Icon name="image" size={20} />
+                </button>
+                <input ref={fileRef} type="file" accept={IMAGE_TYPES} className="sf-visually-hidden" data-testid="sf-image-input"
+                  aria-label="Choose an image to send" tabIndex={-1} onChange={onPickImage} />
+                <button type="button" className="sf-icon-btn" data-testid="sf-share-location" aria-label="Share your location"
+                  disabled={locating} onClick={() => setDialog('location')}>
+                  <Icon name="mapPin" size={20} />
+                </button>
+                <button type="button" className="sf-icon-btn" data-testid="sf-voice-record" aria-label="Record a voice note"
+                  disabled={!!recording || !!review || micBusy} onClick={() => void startRecording()}>
+                  <Icon name="mic" size={20} />
+                </button>
+              </div>
             </div>
-            <button type="button" className="sf-icon-btn" data-testid="sf-attach-image" aria-label="Send an image"
-              onClick={() => fileRef.current?.click()}>
-              <span aria-hidden="true">🖼️</span>
-            </button>
-            <input ref={fileRef} type="file" accept={IMAGE_TYPES} className="sf-visually-hidden" data-testid="sf-image-input"
-              aria-label="Choose an image to send" tabIndex={-1} onChange={onPickImage} />
-            <button type="button" className="sf-icon-btn" data-testid="sf-share-location" aria-label="Share your location"
-              disabled={locating} onClick={() => setDialog('location')}>
-              <span aria-hidden="true">📍</span>
-            </button>
-            <button type="button" className="sf-icon-btn" data-testid="sf-voice-record" aria-label="Record a voice note"
-              disabled={!!recording || !!review || micBusy} onClick={() => void startRecording()}>
-              <span aria-hidden="true">🎤</span>
-            </button>
-            <button type="button" className="sf-btn sf-btn--primary sf-composer__send" data-testid="sf-send"
+            <button type="button" className="sf-send" data-testid="sf-send" aria-label="Send"
               disabled={!text.trim()} onClick={sendText}>
-              Send
+              <Icon name="send" size={20} />
             </button>
           </div>
         </div>
       )}
 
       {dialog === 'location' && (
-        <SfDialog testId="sf-location-consent" title="Share your location?" onCancel={() => setDialog(null)}>
+        <SfDialog testId="sf-location-consent" title="Share your location?" onCancel={() => setDialog(null)}
+          badge={<Icon name="mapPin" size={26} />}>
           <p className="sf-dialog__text">
             This shares your current location, once, to {otherParty}. It is sent as one message in this conversation;
             your location is not followed afterwards. You will be asked again every time.

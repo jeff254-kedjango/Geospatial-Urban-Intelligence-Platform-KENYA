@@ -155,6 +155,9 @@ class PublicHoursOut(BaseModel):
     exceptions: list[HoursExceptionOut]
     status: OpenStatusOut
     fulfilment: FulfilmentOut
+    # closed-shop acceptance (Owner instruction of 2026-12-20; §9.7): how long the shop has to accept an order placed
+    # while it is closed — what a storefront tells the customer before the order is placed
+    acceptance_window_seconds: int = 300
 
 
 class BranchProfileOut(BaseModel):
@@ -621,6 +624,9 @@ class BasketOut(BaseModel):
     fulfilment: FulfilmentOut
     updated_at: Optional[datetime] = None
     customer_name: Optional[str] = None
+    # The shop's public display name — filled on the caller's own list (GET /me/baskets) for the app-wide
+    # floating cart; None elsewhere. Additive (2026-12-20).
+    shop_name: Optional[str] = None
 
 
 class BasketsOut(BaseModel):
@@ -672,6 +678,23 @@ class ShopOrderCancellationOut(BaseModel):
     at: datetime
 
 
+class ShopOrderAcceptanceOut(BaseModel):
+    """Closed-shop acceptance (Owner instruction of 2026-12-20; shop-operations.md §9.7) — present only on an order
+    placed while the shop was closed. ``state`` is the SERVER's, at ``evaluated_at``: awaiting (the shop may still
+    accept until ``deadline``), accepted, declined (the shop cancelled it while it awaited), withdrawn (the customer
+    cancelled it while it awaited), expired (the deadline passed: the system cancels it — or has — with
+    ``reason_if_expired``). A client counts down from ``deadline`` against its own clock re-synced with
+    ``evaluated_at``; it never decides the state."""
+    state: Literal["awaiting", "accepted", "declined", "withdrawn", "expired"]
+    deadline: datetime
+    placed_at: datetime
+    window_seconds: int
+    seconds_left: int
+    evaluated_at: datetime
+    reason_if_expired: str
+    source: str
+
+
 class ShopOrderOut(BaseModel):
     """A shop order. ``financial_state`` is the state word of its WP-C10 financial chain ("none": no payment
     recorded); the order itself is still not money — payments, records and receipts are WP-C10's."""
@@ -694,6 +717,7 @@ class ShopOrderOut(BaseModel):
     history: Optional[list[ShopOrderHistoryOut]] = None
     # the state word of the order's WP-C10 financial chain — read-only here; the records live in WP-C10
     financial_state: Literal["none", "paid", "settled", "partially_refunded", "refunded", "reversed"] = "none"
+    acceptance: Optional[ShopOrderAcceptanceOut] = None     # closed-shop acceptance; None: none was needed
     created_at: datetime
     updated_at: datetime
     buyer_uuid: Optional[str] = None            # member view only

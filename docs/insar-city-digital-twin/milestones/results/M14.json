@@ -1,0 +1,511 @@
+{
+  "criteria": {
+    "AC-14H-1": {
+      "changed_paths": 313,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-sqlite.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-sqlite.junit.xml tests/test_m14_discovery_integrity.py tests/test_discovery_provenance.py",
+          "counts": {
+            "collected": 19,
+            "failed": 0,
+            "passed": 19,
+            "skipped": 0
+          },
+          "duration_s": 92.8,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-sqlite.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-sqlite.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-sqlite.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "commerce-sqlite",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-postgres.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-postgres.junit.xml tests/test_m14_discovery_integrity.py",
+          "counts": {
+            "collected": 10,
+            "failed": 0,
+            "passed": 10,
+            "skipped": 0
+          },
+          "duration_s": 98.8,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-postgres.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-postgres.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-postgres.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "commerce-postgres",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-weespas.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-weespas.junit.xml tests/test_m14_discovery_claims.py tests/test_discovery_identity_verification.py tests/test_shops_by_building.py tests/test_shops_by_buildings.py tests/test_shops_near_identity.py",
+          "counts": {
+            "collected": 186,
+            "failed": 0,
+            "passed": 186,
+            "skipped": 0
+          },
+          "duration_s": 25.6,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-weespas.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-weespas.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-weespas.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "weespas",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "npx --no-install vitest run src/pages/DiscoverPage.m14.test.tsx src/pages/DiscoverPage.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-web-component.junit.xml",
+          "counts": {
+            "collected": 23,
+            "failed": 0,
+            "passed": 23,
+            "skipped": 0
+          },
+          "duration_s": 7.2,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-web-component.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-web-component.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-web-component.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "web-component",
+          "status": "PASS",
+          "type": "vitest"
+        },
+        {
+          "command": "npx --no-install vitest run src/lib/workspace/commerceDiscoveryTaps.test.ts src/components/workspace/DiscoveryJourney.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-twin-client-component.junit.xml",
+          "counts": {
+            "collected": 54,
+            "failed": 0,
+            "passed": 54,
+            "skipped": 0
+          },
+          "duration_s": 6.4,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-twin-client-component.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-twin-client-component.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-twin-client-component.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "twin-client-component",
+          "status": "PASS",
+          "type": "vitest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-browser.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-browser.playwright.json pr m14-discovery.e2e.cjs",
+          "counts": {
+            "collected": 1,
+            "failed": 0,
+            "passed": 1,
+            "skipped": 0
+          },
+          "duration_s": 238.1,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-browser.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-browser.meta"
+          ],
+          "evidence_class": "BROWSER — real browser against real services on a disposable stack",
+          "exit_code": 0,
+          "id": "browser",
+          "status": "PASS",
+          "type": "browser"
+        }
+      ],
+      "counts": {
+        "collected": 293,
+        "failed": 0,
+        "passed": 293,
+        "skipped": 0
+      },
+      "date": "2026-12-21T10:03:44+03:00",
+      "duration_s": 468.9,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-sqlite.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-sqlite.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-sqlite.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-postgres.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-postgres.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-commerce-postgres.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-weespas.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-weespas.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-weespas.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-web-component.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-web-component.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-web-component.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-twin-client-component.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-twin-client-component.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-twin-client-component.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-browser.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-1-100344-browser.meta"
+      ],
+      "exit_code": 0,
+      "files": 30,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "paths_sha256": "a25d65b5db37a8591329a78dcd2cf6008e39aaf1a12844988d4ceb3e61200ce7",
+      "seal": "375ea17e4417762f8f174ff484173b03602d213bc87cd0e7168ee178b43766d0",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-14H-2": {
+      "changed_paths": 313,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-sqlite.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-sqlite.junit.xml tests/test_m14_discovery_integrity.py tests/test_discovery_contract.py tests/test_building_identity.py",
+          "counts": {
+            "collected": 133,
+            "failed": 0,
+            "passed": 133,
+            "skipped": 0
+          },
+          "duration_s": 175.7,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-sqlite.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-sqlite.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-sqlite.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "commerce-sqlite",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-postgres.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-postgres.junit.xml tests/test_m14_discovery_integrity.py",
+          "counts": {
+            "collected": 10,
+            "failed": 0,
+            "passed": 10,
+            "skipped": 0
+          },
+          "duration_s": 87.6,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-postgres.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-postgres.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-postgres.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "commerce-postgres",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-weespas.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-weespas.junit.xml tests/test_m14_discovery_claims.py tests/test_shops_by_building.py tests/test_shops_by_buildings.py",
+          "counts": {
+            "collected": 69,
+            "failed": 0,
+            "passed": 69,
+            "skipped": 0
+          },
+          "duration_s": 11.4,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-weespas.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-weespas.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-weespas.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "weespas",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "npx --no-install vitest run src/pages/DiscoverPage.m14.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-web-component.junit.xml",
+          "counts": {
+            "collected": 5,
+            "failed": 0,
+            "passed": 5,
+            "skipped": 0
+          },
+          "duration_s": 5.0,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-web-component.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-web-component.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-web-component.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "web-component",
+          "status": "PASS",
+          "type": "vitest"
+        },
+        {
+          "command": "npx --no-install vitest run src/components/workspace/DiscoveryJourney.test.tsx src/components/workspace/DiscoveryWorkbench.test.tsx src/components/workspace/DiscoveryPopup.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-twin-client-component.junit.xml",
+          "counts": {
+            "collected": 31,
+            "failed": 0,
+            "passed": 31,
+            "skipped": 0
+          },
+          "duration_s": 5.9,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-twin-client-component.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-twin-client-component.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-twin-client-component.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "twin-client-component",
+          "status": "PASS",
+          "type": "vitest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-browser.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-browser.playwright.json pr m14-discovery.e2e.cjs",
+          "counts": {
+            "collected": 1,
+            "failed": 0,
+            "passed": 1,
+            "skipped": 0
+          },
+          "duration_s": 233.9,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-browser.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-browser.meta"
+          ],
+          "evidence_class": "BROWSER — real browser against real services on a disposable stack",
+          "exit_code": 0,
+          "id": "browser",
+          "status": "PASS",
+          "type": "browser"
+        }
+      ],
+      "counts": {
+        "collected": 249,
+        "failed": 0,
+        "passed": 249,
+        "skipped": 0
+      },
+      "date": "2026-12-21T10:11:33+03:00",
+      "duration_s": 519.5,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-sqlite.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-sqlite.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-sqlite.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-postgres.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-postgres.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-commerce-postgres.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-weespas.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-weespas.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-weespas.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-web-component.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-web-component.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-web-component.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-twin-client-component.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-twin-client-component.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-twin-client-component.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-browser.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-2-101133-browser.meta"
+      ],
+      "exit_code": 0,
+      "files": 29,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "paths_sha256": "7dce77dcda9c045147ee9a449c35424a9e0ec5492533f53fe0f804f534a1984b",
+      "seal": "b0c1468fc7c7f82e8f1fe0b2e3ca6ffc0a3e4f27bf5cd969deea302536cefada",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-14H-3": {
+      "changed_paths": 313,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-sqlite.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-sqlite.junit.xml tests/test_m14_discovery_integrity.py tests/test_discovery_public_fields.py tests/test_public_discovery_fields.py",
+          "counts": {
+            "collected": 19,
+            "failed": 0,
+            "passed": 19,
+            "skipped": 0
+          },
+          "duration_s": 103.1,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-sqlite.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-sqlite.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-sqlite.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "commerce-sqlite",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-postgres.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-postgres.junit.xml tests/test_m14_discovery_integrity.py",
+          "counts": {
+            "collected": 10,
+            "failed": 0,
+            "passed": 10,
+            "skipped": 0
+          },
+          "duration_s": 82.9,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-postgres.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-postgres.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-postgres.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "commerce-postgres",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-weespas.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-weespas.junit.xml tests/test_m14_discovery_claims.py tests/test_insar_discovery.py",
+          "counts": {
+            "collected": 36,
+            "failed": 0,
+            "passed": 36,
+            "skipped": 0
+          },
+          "duration_s": 23.1,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-weespas.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-weespas.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-weespas.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "weespas",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "npx --no-install vitest run src/pages/DiscoverPage.m14.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-web-component.junit.xml",
+          "counts": {
+            "collected": 5,
+            "failed": 0,
+            "passed": 5,
+            "skipped": 0
+          },
+          "duration_s": 2.9,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-web-component.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-web-component.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-web-component.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "web-component",
+          "status": "PASS",
+          "type": "vitest"
+        },
+        {
+          "command": "npx --no-install vitest run src/lib/workspace/commerceDiscovery.test.ts --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-twin-client-component.junit.xml",
+          "counts": {
+            "collected": 48,
+            "failed": 0,
+            "passed": 48,
+            "skipped": 0
+          },
+          "duration_s": 7.2,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-twin-client-component.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-twin-client-component.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-twin-client-component.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "twin-client-component",
+          "status": "PASS",
+          "type": "vitest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-browser.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-browser.playwright.json pr m14-discovery.e2e.cjs",
+          "counts": {
+            "collected": 1,
+            "failed": 0,
+            "passed": 1,
+            "skipped": 0
+          },
+          "duration_s": 224.6,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-browser.log",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-browser.meta"
+          ],
+          "evidence_class": "BROWSER — real browser against real services on a disposable stack",
+          "exit_code": 0,
+          "id": "browser",
+          "status": "PASS",
+          "type": "browser"
+        }
+      ],
+      "counts": {
+        "collected": 119,
+        "failed": 0,
+        "passed": 119,
+        "skipped": 0
+      },
+      "date": "2026-12-21T10:20:13+03:00",
+      "duration_s": 443.8,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-sqlite.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-sqlite.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-sqlite.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-postgres.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-postgres.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-commerce-postgres.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-weespas.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-weespas.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-weespas.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-web-component.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-web-component.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-web-component.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-twin-client-component.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-twin-client-component.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-twin-client-component.meta",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-browser.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/AC-14H-3-102013-browser.meta"
+      ],
+      "exit_code": 0,
+      "files": 26,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "paths_sha256": "074090a8fa34fa5dd74b6cb497fd49f498ee3a2e04058b520678c6c2922412a3",
+      "seal": "67c60a85c4406b055c9cd7469d301e26f94d40bbf88ac3a108eb244da2163843",
+      "source": "run",
+      "status": "PASS"
+    },
+    "M14-REQ-1": {
+      "changed_paths": 42,
+      "command": "bash /home/valencen/src/PE/.claude/worktrees/agent-acca0f1b563aa9152/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/M14-REQ-1-014303.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M14/M14-REQ-1-014303.junit.xml tests/test_m14_places_licence_gate.py",
+      "counts": {
+        "collected": 5,
+        "failed": 0,
+        "passed": 5,
+        "skipped": 0
+      },
+      "date": "2026-12-21T01:43:03+03:00",
+      "duration_s": 31.2,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/M14-REQ-1-014303.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/M14-REQ-1-014303.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M14/M14-REQ-1-014303.meta"
+      ],
+      "exit_code": 0,
+      "files": 3,
+      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "limitations": "The gate is verified on SYNTHETIC test features and SYNTHETIC test source records only. No licensed third-party places dataset is acquired: DS-COM-001 (Overture places) is NOT ACQUIRED and its per-feature licences are NOT VERIFIED, so REGISTERED_SOURCES is empty and nothing is published. The real-data part — 100 % of the features of an acquired dataset checked against verified licences — is NOT VERIFIED and BLOCKED on: verification of the DS-COM-001 licence terms (legal review), the Project Owner's authorisation to acquire, and registration of the dataset by a reviewed change (m14-implementation-record.md §5).",
+      "paths_sha256": "7f65eeb73bdeeb8a95afb903adef7d04a78a959631a88148f55a49b14b7f51b6",
+      "seal": "8ded3b831c48e6287b7101bd2056c5171dfb529e9c0caa3d52c09789bd41b2f1",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
+    }
+  },
+  "milestone": "M14",
+  "schema": "pe-audit-result/1"
+}

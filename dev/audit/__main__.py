@@ -202,6 +202,11 @@ def cmd_list(_args) -> int:
     return 0
 
 
+def cmd_features(args) -> int:
+    from . import features
+    return features.main(REPO, as_json=args.json)
+
+
 def cmd_selftest(_args) -> int:
     import os
     import unittest
@@ -210,7 +215,8 @@ def cmd_selftest(_args) -> int:
     # PE_TEST_LOCK at a file of its own; reaching for the host lock raises). Never wrap this command in flock.
     os.environ["PE_AUDIT_SELFTEST"] = "1"
 
-    suite = unittest.defaultTestLoader.loadTestsFromName(__package__ + ".tests.test_audit")
+    suite = unittest.defaultTestLoader.loadTestsFromNames(
+        [__package__ + ".tests.test_audit", __package__ + ".tests.test_features"])
     return 0 if unittest.TextTestRunner(verbosity=1).run(suite).wasSuccessful() else 1
 
 
@@ -239,6 +245,9 @@ def main(argv=None) -> int:
     p = sub.add_parser("import-history", help="transcribe [criteria.historical] blocks as historical-record results (never current)")
     p.add_argument("milestone", nargs="?"); p.add_argument("--all", action="store_true"); p.set_defaults(fn=cmd_import_history)
     p = sub.add_parser("list", help="the milestone files"); p.set_defaults(fn=cmd_list)
+    p = sub.add_parser("features", help="the Commerce feature register F-01 … F-55 (AC-C13-4): exit 0 when every feature "
+                       "is a current pass or carries an owner-recorded waiver (read-only)")
+    p.add_argument("--json", action="store_true"); p.set_defaults(fn=cmd_features)
     p = sub.add_parser("selftest", help="the tool's own tests (dev/audit/tests; throwaway directories only)"); p.set_defaults(fn=cmd_selftest)
     args = ap.parse_args(argv)
     return args.fn(args)

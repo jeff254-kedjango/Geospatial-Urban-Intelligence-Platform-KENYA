@@ -22,6 +22,13 @@ THE FULFILMENT MACHINE (the server's; the database guard of core/rls_operations.
                                          → dispatched → delivered    (delivery)
     placed | accepted | prepared | ready → cancelled   (reason and responsible person mandatory; the stock of every
                                                         line is returned with a compensating ledger row)
+
+CLOSED-SHOP ACCEPTANCE (Owner instruction of 2026-12-20; services/order_acceptance.py). An order placed while the shop
+is CLOSED (server evaluation at checkout) is ``placed`` with an ``acceptance_deadline`` (placed + 5 minutes): the shop
+accepts it (``placed → accepted``) only before the deadline, may decline it (the cancellation, with a reason), and
+once the deadline passes the SYSTEM cancels it — exactly once, its stock returned, the buyer told. Every read and
+write of orders first settles, lazily, the visible orders whose deadline has passed. Every cancellation the buyer did
+not make itself writes the buyer's notice in its own transaction.
 """
 from __future__ import annotations
 
@@ -39,7 +46,7 @@ from PE.commerce.models.operations import (
     REASON_ORDER_CANCELLED, REASON_SALE, REF_SHOP_ORDER, ShopOrder, ShopOrderEvent, ShopOrderLine,
 )
 from PE.commerce.models.seller import Shop
-from PE.commerce.services import baskets, branches, inventory, operations
+from PE.commerce.services import baskets, branches, inventory, operations, order_acceptance
 from PE.commerce.services.operations import OperationError
 
 ROLE_CUSTOMER, ROLE_SHOP = "customer", "shop"
@@ -106,7 +113,11 @@ def order_out(db: Session, order: ShopOrder, *, viewer: str, authority=None, ful
                             "actor_role": e.actor_role if (member or by_customer) else ROLE_SHOP,
                             "actor_user_uuid": e.actor_user_uuid if (member or by_customer) else None,
                             "note": e.note, "at": e.created_at})
+    at = order_acceptance.now()
+    acceptance = order_acceptance.acceptance_of(db, order, at)
     allowed = list(transitions_from(order.fulfilment_status, order.fulfilment_method))
+    if order_acceptance.is_expired_unsettled(order, at):
+        allowed = []                                     # the system's cancellation is due: nothing else may happen
     if member:
         permitted = []
         for state in allowed:
@@ -115,7 +126,7 @@ def order_out(db: Session, order: ShopOrder, *, viewer: str, authority=None, ful
                 permitted.append(state)
         allowed = permitted
     else:
-        allowed = [ORDER_CANCELLED] if order.fulfilment_status == ORDER_PLACED else []
+        allowed = [ORDER_CANCELLED] if ORDER_CANCELLED in allowed and order.fulfilment_status == ORDER_PLACED else []
     cancellation = None
     if order.fulfilment_status == ORDER_CANCELLED:
         by_customer = order.cancelled_role == ROLE_CUSTOMER
@@ -131,6 +142,7 @@ def order_out(db: Session, order: ShopOrder, *, viewer: str, authority=None, ful
             "total_cents": int(order.total_cents), "line_count": int(order.line_count),
             "customer_note": order.customer_note, "lines": lines, "allowed_transitions": allowed,
             "cancellation": cancellation, "history": history, "financial_state": financial_state_of(db, order.id),
+            "acceptance": acceptance,
             "created_at": order.created_at, "updated_at": order.updated_at,
             "buyer_uuid": order.buyer_uuid if member else None, "buyer_name": order.buyer_name if member else None}
 
@@ -164,7 +176,7 @@ def checkout(db: Session, user_uuid: str, user_name: str, shop_id: str, *, fulfi
     if not offered["collection_offered" if fulfilment_method == FULFILMENT_COLLECTION else "delivery_offered"]:
         raise OperationError(409, "fulfilment-method-not-offered")
     basket = baskets.active_basket(db, user_uuid, shop_id, for_update=True)
-    now = utcnow()
+    now = order_acceptance.now()
     priced = baskets.priced_lines(db, basket, now) if basket is not None else []
     if not priced:
         db.rollback()
@@ -181,6 +193,8 @@ def checkout(db: Session, user_uuid: str, user_name: str, shop_id: str, *, fulfi
     if len(currencies) != 1:
         db.rollback()
         raise OperationError(409, "basket-mixed-currency")
+    # closed-shop acceptance: the SERVER evaluates the shop's hours at this instant (never the device clock)
+    acceptance_deadline = order_acceptance.deadline_at_checkout(db, str(shop.id), now)
     subtotal = sum(p["price"].list_price_cents * int(p["line"].quantity) for p in priced)
     total = sum(p["price"].unit_price_cents * int(p["line"].quantity) for p in priced)
     order = ShopOrder(
@@ -188,7 +202,8 @@ def checkout(db: Session, user_uuid: str, user_name: str, shop_id: str, *, fulfi
         buyer_name=(user_name or "").strip()[:255] or basket.customer_name, basket_id=str(basket.id),
         fulfilment_method=fulfilment_method, fulfilment_status=ORDER_PLACED, currency=currencies.pop(),
         subtotal_cents=subtotal, discount_cents=subtotal - total, total_cents=total, line_count=len(priced),
-        customer_note=(customer_note or "").strip() or None, created_at=now, updated_at=now)
+        customer_note=(customer_note or "").strip() or None, created_at=now, updated_at=now,
+        acceptance_deadline=acceptance_deadline)
     db.add(order)
     db.flush()
     order_id = str(order.id)
@@ -217,6 +232,8 @@ def checkout(db: Session, user_uuid: str, user_name: str, shop_id: str, *, fulfi
     order = db.query(ShopOrder).filter(ShopOrder.id == order_id).one()
     _append_event(db, order, ORDER_PLACED, actor_user_uuid=user_uuid, actor_role=ROLE_CUSTOMER,
                   to_status=ORDER_PLACED)
+    if acceptance_deadline is not None:
+        order_acceptance.notify_shop_awaiting(db, order)
     db.execute(update(Basket).where(Basket.id == order.basket_id, Basket.status == BASKET_ACTIVE)
                .values(status=BASKET_CHECKED_OUT, shop_order_id=order_id, updated_at=now)
                .execution_options(synchronize_session=False))
@@ -243,6 +260,7 @@ def _mine(db: Session, user_uuid: str, order_id: str) -> dict:
 
 
 def mine(db: Session, user_uuid: str, order_id: str) -> dict:
+    order_acceptance.settle_due(db, lambda q: q.filter(ShopOrder.id == order_id, ShopOrder.buyer_uuid == user_uuid))
     return _mine(db, user_uuid, order_id)
 
 
@@ -256,6 +274,14 @@ def _page(q, limit: int, cursor: Optional[str]):
     return rows, (operations.encode_cursor(rows[-1].created_at.isoformat(), rows[-1].id) if more and rows else None)
 
 
+def _awaiting_filter(q, awaiting: bool):
+    """Only the orders awaiting the shop's acceptance right now (closed-shop acceptance)."""
+    if not awaiting:
+        return q
+    return q.filter(ShopOrder.fulfilment_status == ORDER_PLACED, ShopOrder.acceptance_deadline.isnot(None),
+                    ShopOrder.acceptance_deadline > order_acceptance.now())
+
+
 def _status_filter(q, status: Optional[str]):
     if status is None:
         return q
@@ -266,14 +292,17 @@ def _status_filter(q, status: Optional[str]):
 
 def my_orders(db: Session, user_uuid: str, *, status: Optional[str] = None, limit: int = 20,
               cursor: Optional[str] = None) -> tuple[list[dict], Optional[str]]:
+    order_acceptance.settle_due(db, lambda q: q.filter(ShopOrder.buyer_uuid == user_uuid))
     q = _status_filter(db.query(ShopOrder).filter(ShopOrder.buyer_uuid == user_uuid), status)
     rows, next_cursor = _page(q, limit, cursor)
     return [order_out(db, r, viewer="customer", full=False) for r in rows], next_cursor
 
 
 def shop_orders(db: Session, authority, *, status: Optional[str] = None, limit: int = 20,
-                cursor: Optional[str] = None) -> tuple[list[dict], Optional[str]]:
-    q = _status_filter(db.query(ShopOrder).filter(ShopOrder.shop_id == authority.shop_id), status)
+                cursor: Optional[str] = None, awaiting: bool = False) -> tuple[list[dict], Optional[str]]:
+    order_acceptance.settle_due(db, lambda q: q.filter(ShopOrder.shop_id == authority.shop_id))
+    q = _awaiting_filter(_status_filter(db.query(ShopOrder).filter(ShopOrder.shop_id == authority.shop_id), status),
+                         awaiting)
     rows, next_cursor = _page(q, limit, cursor)
     return [order_out(db, r, viewer="member", authority=authority, full=False) for r in rows], next_cursor
 
@@ -287,15 +316,28 @@ def _shop_order(db: Session, authority, order_id: str) -> ShopOrder:
 
 
 def shop_order(db: Session, authority, order_id: str) -> dict:
+    order_acceptance.settle_due(db, lambda q: q.filter(ShopOrder.id == order_id,
+                                                       ShopOrder.shop_id == authority.shop_id))
     return order_out(db, _shop_order(db, authority, order_id), viewer="member", authority=authority)
 
 
 # ----------------------------- transitions -----------------------------
 
-def _cas(db: Session, order: ShopOrder, changes: dict) -> None:
-    """Move the order under a version check: of two concurrent moves, one wins and the other is told to re-read."""
+def _window_closed(db: Session, order: ShopOrder, settle) -> None:
+    """The order awaited the shop's acceptance and its deadline has passed: nothing the request left pending is kept,
+    the system's cancellation is written (lazily, on the background-job credential) and the caller is told."""
+    deadline = order.acceptance_deadline
+    db.rollback()
+    order_acceptance.settle_due(db, settle)
+    raise OperationError(409, "acceptance-window-closed", deadline=deadline.isoformat() if deadline else None,
+                         reason=order_acceptance.EXPIRY_REASON)
+
+
+def _cas(db: Session, order: ShopOrder, changes: dict, *conditions) -> None:
+    """Move the order under a version check: of two concurrent moves, one wins and the other is told to re-read.
+    ``conditions``: more of the same statement's WHERE (the acceptance window)."""
     res = db.execute(update(ShopOrder).where(ShopOrder.id == order.id, ShopOrder.version == order.version,
-                                             ShopOrder.fulfilment_status == order.fulfilment_status)
+                                             ShopOrder.fulfilment_status == order.fulfilment_status, *conditions)
                      .values(version=ShopOrder.version + 1, updated_at=utcnow(), **changes)
                      .execution_options(synchronize_session=False))
     if res.rowcount != 1:
@@ -311,12 +353,20 @@ def advance(db: Session, authority, order_id: str, to: str, note: Optional[str] 
     if to == ORDER_CANCELLED:
         raise OperationError(409, "use-cancel-route")
     order = _shop_order(db, authority, order_id)
+    at = order_acceptance.now()
+    if order_acceptance.is_expired_unsettled(order, at):
+        _window_closed(db, order, lambda q: q.filter(ShopOrder.id == order_id, ShopOrder.shop_id == authority.shop_id))
     current, allowed = order.fulfilment_status, transitions_from(order.fulfilment_status, order.fulfilment_method)
     if to not in allowed:
         db.rollback()
         raise OperationError(409, "invalid-transition", **{"from": current, "to": to,
                                                            "allowed": [s for s in allowed if s != ORDER_CANCELLED]})
-    _cas(db, order, {"fulfilment_status": to})
+    # closed-shop acceptance: the acceptance holds only while the window is open — in the SAME conditional statement
+    # as the move, so an acceptance and the system's cancellation can never both happen (one waits for the other's
+    # row lock, re-reads, and changes nothing)
+    window = (ShopOrder.acceptance_deadline.is_(None) | (ShopOrder.acceptance_deadline > at),) \
+        if current == ORDER_PLACED else ()
+    _cas(db, order, {"fulfilment_status": to}, *window)
     _append_event(db, order, to, actor_user_uuid=authority.user_uuid, actor_role=authority.role,
                   from_status=current, to_status=to, note=" ".join((note or "").split()) or None)
     db.commit()
@@ -330,7 +380,8 @@ def _clean_reason(reason: Optional[str]) -> str:
     return reason[:300]
 
 
-def _cancel(db: Session, order: ShopOrder, *, user_uuid: str, role: str, actor_kind: str, reason: str) -> None:
+def _cancel(db: Session, order: ShopOrder, *, user_uuid: str, role: str, actor_kind: str, reason: str,
+            notify_buyer: bool = False) -> None:
     """Cancel in ONE transaction: return every line's quantity to the unit it was taken from (a compensating
     ``order_cancelled`` ledger row each), then move the order — recording the reason and the responsible person."""
     current = order.fulfilment_status
@@ -340,6 +391,13 @@ def _cancel(db: Session, order: ShopOrder, *, user_uuid: str, role: str, actor_k
                                     REASON_ORDER_CANCELLED, user_uuid, actor_kind, REF_SHOP_ORDER, order_id)
                  for ln in lines]
     version = order.version
+    # the ORDER row is locked first (as the system's cancellation and the payment take it first): a cancellation
+    # racing an acceptance window's end waits for the system's move, or the system for it — never a deadlock between
+    # the order row and the stock rows
+    if db.query(ShopOrder.id).filter(ShopOrder.id == order_id, ShopOrder.version == version,
+                                     ShopOrder.fulfilment_status == current).with_for_update().first() is None:
+        db.rollback()
+        raise OperationError(409, "order-changed")
     try:
         inventory.change_units(db, movements)             # (an increase is never refused by the balance …)
     except inventory.InsufficientStock:
@@ -356,21 +414,26 @@ def _cancel(db: Session, order: ShopOrder, *, user_uuid: str, role: str, actor_k
     if res.rowcount != 1:
         db.rollback()                                    # a concurrent move won: the stock return is undone with it
         raise OperationError(409, "order-changed")
-    order = db.query(ShopOrder).filter(ShopOrder.id == order_id).one()
+    order = db.query(ShopOrder).populate_existing().filter(ShopOrder.id == order_id).one()
     _append_event(db, order, ORDER_CANCELLED, actor_user_uuid=user_uuid, actor_role=role, from_status=current,
                   to_status=ORDER_CANCELLED, note=reason)
+    if notify_buyer:                                     # the Owner's rule: the buyer is told of every cancellation
+        order_acceptance.notify_buyer_cancelled_by_shop(            # it did not make itself, in this transaction
+            db, order, was_awaiting=current == ORDER_PLACED and order.acceptance_deadline is not None)
     db.commit()
 
 
 def cancel_by_shop(db: Session, authority, order_id: str, reason: Optional[str]) -> dict:
     reason = _clean_reason(reason)
     order = _shop_order(db, authority, order_id)
+    if order_acceptance.is_expired_unsettled(order):
+        _window_closed(db, order, lambda q: q.filter(ShopOrder.id == order_id, ShopOrder.shop_id == authority.shop_id))
     if order.fulfilment_status not in ORDER_CANCELLABLE:
         db.rollback()
         raise OperationError(409, "invalid-transition", **{"from": order.fulfilment_status, "to": ORDER_CANCELLED,
                                                            "allowed": []})
     _cancel(db, order, user_uuid=authority.user_uuid, role=authority.role,
-            actor_kind=operations.actor_kind(authority), reason=reason)
+            actor_kind=operations.actor_kind(authority), reason=reason, notify_buyer=True)
     return shop_order(db, authority, order_id)
 
 
@@ -379,6 +442,8 @@ def cancel_by_customer(db: Session, user_uuid: str, order_id: str, reason: Optio
     order = db.query(ShopOrder).filter(ShopOrder.id == order_id, ShopOrder.buyer_uuid == user_uuid).one_or_none()
     if order is None:
         raise OperationError(404, "order-not-found")
+    if order_acceptance.is_expired_unsettled(order):
+        _window_closed(db, order, lambda q: q.filter(ShopOrder.id == order_id, ShopOrder.buyer_uuid == user_uuid))
     if order.fulfilment_status != ORDER_PLACED:           # once accepted, the shop cancels
         db.rollback()
         raise OperationError(409, "invalid-transition", **{"from": order.fulfilment_status, "to": ORDER_CANCELLED,
@@ -393,6 +458,11 @@ def _note(db: Session, order: ShopOrder, *, user_uuid: str, role: str, note: Opt
     note = " ".join((note or "").split())
     if not note:
         raise OperationError(422, "note-required")
+    if order_acceptance.is_expired_unsettled(order):
+        oid = str(order.id)
+        db.rollback()
+        order_acceptance.settle_due(db, lambda q: q.filter(ShopOrder.id == oid))
+        raise OperationError(409, "order-closed")
     if order.fulfilment_status in ORDER_TERMINAL:
         db.rollback()
         raise OperationError(409, "order-closed")

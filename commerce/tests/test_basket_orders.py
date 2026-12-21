@@ -248,3 +248,29 @@ def test_a_member_assists_a_customers_basket(client, world):
     r = client.put(f"{API}/shops/{w['a']}/baskets/{basket['basket_id']}/items", headers=auth(w["manager_a"]),
                    json={"listing_id": w["rice"], "quantity": 3})
     assert r.status_code == 409 and detail_code(r) == "basket-not-active"
+
+
+def test_my_baskets_lists_only_my_open_baskets_with_shop_names(client, world):
+    """GET /me/baskets (SELF) — the app-wide floating cart's source (2026-12-20): every active basket of the caller
+    across shops, each named by its shop, nothing of another customer (on PostgreSQL under the runtime role's
+    row-level security), no stock figure, and a checked-out basket leaves the list."""
+    w = world
+    basket_put(client, w["customer"], w["a"], w["rice"], 2)
+    in_b = create_item(client, w["manager"], w["b"], "Beans B", price_cents=20000, stock_qty=6)["id"]
+    basket_put(client, w["customer"], w["b"], in_b, 3)
+    basket_put(client, w["customer2"], w["a"], w["oil"], 1)          # another customer's basket in shop A
+
+    mine = ok(client.get(f"{API}/me/baskets", headers=auth(w["customer"])))["baskets"]
+    assert {b["shop_id"]: b["shop_name"] for b in mine} == {w["a"]: "Branch A bo", w["b"]: "Branch B bo"}
+    assert sum(ln["quantity"] for b in mine for ln in b["lines"]) == 5
+    assert all(b["customer_name"] is None for b in mine)              # the self view carries no customer name
+    assert "stock_qty" not in str(mine)
+    theirs = ok(client.get(f"{API}/me/baskets", headers=auth(w["customer2"])))["baskets"]
+    assert [(b["shop_id"], [ln["listing_id"] for ln in b["lines"]]) for b in theirs] == [(w["a"], [w["oil"]])]
+    assert ok(client.get(f"{API}/me/baskets", headers=auth(w["outsider"])))["baskets"] == []
+
+    checkout(client, w["customer"], w["b"])
+    after = ok(client.get(f"{API}/me/baskets", headers=auth(w["customer"])))["baskets"]
+    assert [b["shop_id"] for b in after] == [w["a"]]
+    # the single-shop basket read is unchanged: no shop_name there
+    assert ok(client.get(f"{API}/shops/{w['a']}/basket", headers=auth(w["customer"])))["shop_name"] is None

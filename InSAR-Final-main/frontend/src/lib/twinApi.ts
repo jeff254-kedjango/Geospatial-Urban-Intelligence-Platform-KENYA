@@ -58,6 +58,9 @@ async function call<T>(method: "GET" | "POST", path: string, opts: { query?: Que
 
 const get = async <T,>(path: string, query?: Query, headers?: Record<string, string>) => (await call<T>("GET", path, { query, headers })).data;
 
+/** The same JSON call for the M13 professional client (lib/inspectionApi.ts): one session, one error type. */
+export const twinCall = call;
+
 /** A twin API path as a URL of this client (`/v1/3d/tiles/…` -> `/twin-api/v1/3d/tiles/…`). */
 export function twinUrl(path: string): string { return `${TWIN_API}${path}`; }
 

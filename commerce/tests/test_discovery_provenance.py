@@ -62,9 +62,9 @@ def _products(client, **params):
 def test_every_card_and_product_carries_the_provenance_indicator_false_when_nothing_is_recorded(client, market):
     s = market["shops"]
     for card in _shops(client).values():
-        assert card["provenance"] == {"development_data": False, "basis": "synthetic_provenance"}
+        assert card["provenance"] == {"development_data": False, "basis": "synthetic_provenance", "origin": "real"}
     for p in _products(client).values():
-        assert p["provenance"] == {"development_data": False, "basis": "synthetic_provenance"}
+        assert p["provenance"] == {"development_data": False, "basis": "synthetic_provenance", "origin": "real"}
         assert p["shop"]["provenance"]["development_data"] is False
     assert ok(get(client, f"/discovery/shops/{s['m1']}"))["shop"]["provenance"]["development_data"] is False
     body = ok(get(client, "/discovery/contract"))
@@ -104,7 +104,8 @@ def test_development_tap_serves_development_shops_and_products_flagged_on_every_
 def test_unreadable_provenance_is_unknown_in_development_never_genuine(request, client, market, db_session):
     drop_provenance(request, db_session)
     for card in _shops(client).values():
-        assert card["provenance"] == {"development_data": None, "basis": "synthetic_provenance"}
+        assert card["provenance"] == {"development_data": None, "basis": "synthetic_provenance",
+                                      "origin": "unknown"}  # M13 AC-13H-17: + origin (additive)
         assert card["rating"]["available"] is False
     assert all(p["provenance"]["development_data"] is None for p in _products(client).values())
     app.dependency_overrides.clear()
@@ -175,7 +176,7 @@ def test_product_comparison_by_ids_returns_exactly_the_discoverable_ones(client,
     assert {p["id"] for p in got} == {market["steak"], market["bread"]}          # never a draft, never sold out
     for p in got:
         assert p["shop"]["shop_id"] == p["shop_id"] and "stock_qty" not in p
-        assert set(p["provenance"]) == {"development_data", "basis"}
+        assert set(p["provenance"]) == {"development_data", "basis", "origin"}  # M13 AC-13H-17: + origin (additive)
     assert get(client, "/discovery/products", id=[f"x{i}" for i in range(51)]).status_code == 422
 
 

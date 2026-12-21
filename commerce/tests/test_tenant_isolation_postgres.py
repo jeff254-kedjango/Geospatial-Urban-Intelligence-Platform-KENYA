@@ -279,7 +279,12 @@ PRIVATE_ZERO = {t: 0 for t in ("businesses", "business_identity_events", "shop_b
                                "owner_decisions",
                                # 2026-12-16: the development-data contract — readable by commerce_app, NONE written
                                # outside a disposable seeded database (dev/seed/tests)
-                               "synthetic_provenance", "dev_shop_placements", "dev_simulated_sales")}
+                               "synthetic_provenance", "dev_shop_placements", "dev_simulated_sales",
+                               # M13 / WP-C13 (AC-C13-2): review moderation holds no row here (its own suite:
+                               # tests/test_review_moderation_postgres.py)
+                               "review_reports", "review_moderation_cases", "review_disputes",
+                               # 2026-12-20 (closed-shop acceptance): the order notices — none here
+                               "shop_order_notices", "shop_order_notice_attempts")}
 NO_CONTEXT = {**PUBLIC, **PRIVATE_ZERO, "boost_grants": 1, "shop_sponsored_cap_overrides": 1}
 EXPECTED = {
     None: NO_CONTEXT,

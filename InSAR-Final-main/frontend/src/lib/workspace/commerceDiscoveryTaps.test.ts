@@ -166,8 +166,22 @@ describe("a card says 'in a building' only when the registry confirmed it", () =
     const ok = card("a", W1);
     expect(ok.building?.wsp_id).toBe(W1);
     expect(ok.link).toEqual({ state: "eligible", development: true, reason: null });
-    expect(whereNote(ok)).toMatch(/development identity, confirmed by the twin/);
-    expect(whereNote(card("g", W1, { building_identity: { state: "eligible", development_data: false } }))).toBe("In a building (linked and confirmed by the twin)");
+    // M14 (H14.3, 2026-12-20): a development identity is "Development data", never a verified building link
+    expect(whereNote(ok)).toBe("Development data — development building link (not a verified building)");
+    // (M13 AC-13H-17: a GENUINE card in a genuine building — the card's origin is the identity's own)
+    expect(whereNote(card("g", W1, { building_identity: { state: "eligible", development_data: false },
+                                     provenance: { development_data: false } }))).toBe("Verified building link (confirmed by the twin)");
+    // a development card under a genuine identity, a genuine card under a development one, an unknown card under any,
+    // or a verdict whose stated origin contradicts its own flag: withheld — never shown as an association
+    for (const [prov, bi] of [[true, { development_data: false }], [false, { development_data: true }], [null, { development_data: false }],
+                              [true, { development_data: true, origin: "real" }]] as const) {
+      const mixed = card("m", W1, { building_identity: { state: "eligible", ...bi }, provenance: { development_data: prov } });
+      expect(mixed.building).toBeNull();
+      expect(mixed.link).toEqual({ state: "ineligible", development: false, reason: "origin-mismatch" });
+    }
+    // a stated card origin that contradicts its flag is unknown
+    expect(card("x", null, { provenance: { development_data: false, origin: "synthetic" } }).provenance).toEqual({ development_data: null });
+    expect(card("y", null, { provenance: { development_data: true, origin: "synthetic" } }).provenance).toEqual({ development_data: true });
     const held = card("b", null, { building_identity: { state: "ineligible", reason: "inactive" } });
     expect(held.building).toBeNull();
     expect(whereNote(held)).toMatch(/withheld — the twin did not confirm/);

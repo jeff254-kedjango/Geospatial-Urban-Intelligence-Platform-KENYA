@@ -1954,3 +1954,49 @@ changed by this update.** Plan: [implementation plan M13 – M23](../../product/
 | OD-60 | Development-identity review cases | Twin review queue | cases held / unlinked; investigation recorded |
 | OD-61 | BIM georeferencing tolerance; wider formats | a genuine owner file; OD-56 | residuals reported, no claim; narrow profile |
 | OD-62 | White-paper placement and first supported set | OD-46 | criteria proposed; nothing built ahead of M18 |
+
+---
+
+# Update — 2026-12-21: OD-38 / Q-06 safe default of review moderation and disputes (engineering, not a decision)
+
+**Nothing in this update is an Owner decision.** OD-38 (its M13 part: unverified content, moderation, ranking, disputes)
+and Q-06 (dispute SLA and adjudicator, 07 §3) **stay OPEN**. M13 / WP-C13 criterion AC-C13-2 ("a reported review enters
+moderation; a decision and its reason are in the audit log; a dispute follows the M13 workflow to a recorded outcome")
+needed a workflow to exist; engineering implemented the **safe default** below — conservative, reversible, no automatic
+sanction — and records it here for the Owner. What was built: [docs/commerce/review-moderation.md](../../commerce/review-moderation.md).
+
+1. **Agreed (unchanged).** Verified ratings are shown (M11 scope, decided 2026-12-16); verified and unverified content
+   are always distinguishable (AC-C13-1).
+2. **Still open.** Whether unverified content exists and from whom; the moderation policy (who moderates, against
+   which rules); how ratings rank shops; the dispute SLA and the adjudicator.
+3. **Safe default in force (engineering).**
+   - **Unverified content:** none is created (as before). Shop replies: not built (`reputation.review.reply` stays
+     planned).
+   - **Reports:** any signed-in person except the reviewer may report a review once. A report **hides nothing**: the
+     review stays shown and counted, marked "Under review", until a person decides. (The alternative "hidden pending
+     review" was rejected as the default because one report — a competitor, the shop itself — would suppress a
+     verified-purchase review with nobody deciding.)
+   - **Moderators:** Weespas platform staff / admin only (the existing `require_staff` gate and the `commerce_staff`
+     purpose role). No shop moderates reviews of itself.
+   - **Decisions:** `hide` or `keep`, a reason is required; `hide` soft-hides (never deletes) and removes the review from
+     every displayed list and rating; the decision and its reason are appended to the business's existing audit log
+     (`business_identity_events`). Never rewritten.
+   - **Disputes (Q-06 default):** the party a decision went against disputes it once; the outcome (`upheld` /
+     `overturned`, reason required) is recorded by a platform moderator **other than the one who decided**; overturned
+     reverses the visibility; the outcome is appended to the same audit log. The first response is shown as due within
+     30 days — the provisional figure of 06 §7 — and is **not enforced** (no escalation, no automatic outcome).
+   - **Identity exposure:** as the existing review attribution — no party sees the reviewer's, a reporter's or the
+     moderator's account id.
+   - **Ranking:** a hidden review counts in no displayed rating; no other ranking rule changed.
+4. **Options for the Owner (unchanged from OD-38 §4, plus):** (a) keep this default; (b) hide on report pending review
+   (faster removal, open to abuse); (c) allow shops a reply and / or unverified reviews (labelled), with their own
+   moderation; for Q-06: name the adjudicator and the SLA, and whether a missed SLA escalates.
+5. **Reversal.** Every element is a rule in `commerce/services/review_moderation.py` / `core/rls_moderation.py`; no
+   data is deleted, so any decided case can be re-read under a different policy.
+6. **Stays gated.** OD-38 (M13 part) and Q-06 remain NEEDS OWNER DECISION; AC-C13-2's engineering evidence does not
+   close them and is not Owner acceptance.
+
+| ID | Decision | Depends on | Safe default in force |
+|---|---|---|---|
+| OD-38 | Reviews: unverified content, moderation, ranking, disputes — **OPEN** (M13 part) | M13 Q-06 | verified reviews only; a report hides nothing; platform staff decide with a required reason in the business audit log; one dispute, another moderator records the outcome |
+| Q-06 | Dispute SLA and adjudicator — **OPEN** | — | adjudicator = a platform moderator other than the decider; 30-day first response shown as provisional, not enforced |

@@ -214,3 +214,61 @@ def test_the_turn_boundary_mints_time_limited_credentials_and_defaults_to_no_ext
     assert turn["credential"] == base64.b64encode(hmac.new(b"coturn-static-auth-secret", turn["username"].encode(),
                                                            hashlib.sha1).digest()).decode()
     assert "coturn-static-auth-secret" not in str(doc)                          # the secret never leaves the server
+
+
+def test_ac_13h_4_each_shop_floor_write_is_its_own_capability_asked_of_commerce(world):
+    """M13 / H13-SF (AC-13H-4, gap register SF-4): call management after an accept, attachments and the shop's
+    customer controls are capabilities of their own — conversation read and reply open none of them — and each is
+    asked of Commerce under its own permission at the moment it is used."""
+    from tests.shopfloor_support import WEBM
+    from PE.weespas.shopfloor import authority
+    shop, _member, customer, cid = _setup(world)
+    # a member holding read, reply and call answer — but not call management
+    answerer = world.user("Answerer")
+    world.commerce.member(shop, answerer, "presence", "conversations", "reply", "call")
+    k = _ring(world, customer, cid)["id"]
+    assert world.client.post(f"{API}/shops/{shop}/calls/{k}/accept", headers=world.h(answerer)).json()["state"] == "accepted"
+    world.commerce.calls.clear()
+    for method, path, body in (("POST", f"calls/{k}/connected", None), ("GET", f"calls/{k}/signal", None),
+                               ("POST", f"calls/{k}/signal", {"type": "answer", "payload": OFFER}),
+                               ("POST", f"calls/{k}/end", None)):
+        r = world.client.request(method, f"{API}/shops/{shop}/{path}", headers=world.h(answerer),
+                                 **({"json": body} if body else {}))
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "permission-denied", (path, r.text)
+    assert {c[2] for c in world.commerce.calls} >= {"call-manage"}
+    world.db.expire_all()
+    assert world.db.get(m.Call, k).state == "accepted"                       # nothing changed
+    assert authority.CAPABILITIES["call-manage"][1:] == ("customers.call.manage", "manage")
+    # … with call management, THE accepting member manages it
+    world.commerce.member(shop, answerer, "presence", "conversations", "reply", "call", "call-manage")
+    assert world.client.post(f"{API}/shops/{shop}/calls/{k}/end", headers=world.h(answerer)).json()["state"] == "ended"
+    # reply does not open attachments, blocks or ending the conversation
+    world.commerce.calls.clear()
+    r = world.upload(answerer, cid, WEBM, kind="audio", content_type="audio/webm", shop_id=shop, duration_ms=1000,
+                     mic_consent="true")
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "permission-denied", r.text
+    world.db.expire_all()
+    assert world.db.query(m.Attachment).count() == 0
+    for action in ("block", "end"):
+        r = world.client.post(f"{API}/shops/{shop}/conversations/{cid}/{action}", headers=world.h(answerer))
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "permission-denied", (action, r.text)
+    r = world.client.post(f"{API}/shops/{shop}/conversations/{cid}/report", json={"reason": "spam", "also_block": True},
+                          headers=world.h(answerer))
+    assert r.status_code == 403, r.text
+    world.db.expire_all()
+    assert world.db.query(m.Block).count() == 0 and world.db.get(m.Conversation, cid).state == "open"
+    assert world.db.query(m.Report).count() == 0                            # no half-done "report and block"
+    asked = [c[2] for c in world.commerce.calls]
+    assert "attachment" in asked and "control" in asked
+    # with attachment and control, each works — and each was asked under its own permission
+    world.commerce.member(shop, answerer, "presence", "conversations", "reply", "attachment", "control")
+    world.commerce.calls.clear()
+    r = world.upload(answerer, cid, WEBM, kind="audio", content_type="audio/webm", shop_id=shop, duration_ms=1000,
+                     mic_consent="true")
+    assert r.status_code == 201, r.text
+    assert world.client.post(f"{API}/shops/{shop}/conversations/{cid}/end", headers=world.h(answerer)).status_code == 200
+    world.db.expire_all()
+    assert world.db.get(m.Conversation, cid).state == "ended"
+    assert world.client.post(f"{API}/shops/{shop}/conversations/{cid}/block", headers=world.h(answerer)).status_code == 200
+    asked = [(c[1], c[2]) for c in world.commerce.calls]
+    assert ("POST", "attachment") in asked and ("POST", "control") in asked

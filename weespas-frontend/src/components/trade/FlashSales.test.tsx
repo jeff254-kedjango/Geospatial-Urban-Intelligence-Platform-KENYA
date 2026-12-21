@@ -3,11 +3,10 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 
 // Mock the data hook so we control the slate deterministically (no network / react-query).
 vi.mock('../../hooks/useFlashSales', () => ({ useFlashSales: vi.fn() }));
-// Mock openOrder so a buy-now in a card here is inert.
-vi.mock('../../api/commerce', async () => {
-  const actual = await vi.importActual<typeof import('../../api/commerce')>('../../api/commerce');
-  return { ...actual, openOrder: vi.fn() };
-});
+// The basket wiring of Buy is TradeProductCard / useTradeBuy's (tested there); here it is inert.
+vi.mock('./useTradeBuy', () => ({
+  useTradeBuy: () => ({ quantities: new Map(), pendingId: null, onBuy: vi.fn(), onSetQuantity: vi.fn() }),
+}));
 
 import { useFlashSales } from '../../hooks/useFlashSales';
 import type { CommerceSession, FlashSaleItem, FlashSalesResponse } from '../../api/commerce';
@@ -55,7 +54,7 @@ describe('FlashSales', () => {
     setSlate(mkItems(10)); // 2 pages of 6
     renderFS();
     const grid = screen.getByTestId('flash-sales-grid');
-    expect(within(grid).getAllByTestId('flash-sale-buy')).toHaveLength(6);
+    expect(within(grid).getAllByTestId('flash-sale-card')).toHaveLength(6);
   });
 
   // Chunk 1 (permanent columns): the section STAYS MOUNTED with a placeholder when there are no
@@ -87,7 +86,7 @@ describe('FlashSales', () => {
     fireEvent.click(next);
     expect(screen.getByText('2 / 2')).toBeInTheDocument();
     // On the last page the grid shows the remaining 4 cards and next is disabled.
-    expect(within(screen.getByTestId('flash-sales-grid')).getAllByTestId('flash-sale-buy')).toHaveLength(4);
+    expect(within(screen.getByTestId('flash-sales-grid')).getAllByTestId('flash-sale-card')).toHaveLength(4);
     expect(next).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Previous Flash Sales' })).toBeEnabled();
   });
@@ -96,5 +95,33 @@ describe('FlashSales', () => {
     setSlate(mkItems(6));
     renderFS();
     expect(screen.queryByRole('button', { name: 'Next Flash Sales' })).not.toBeInTheDocument();
+  });
+});
+
+describe('FlashSales — the phone / tablet placement (2026-12-20)', () => {
+  it('is not rendered at all when no flash sale is live (the timeline skips it)', () => {
+    setSlate([]);
+    const { container } = render(<FlashSales session={SESSION} lat={0} lng={0} onSelectSeller={vi.fn()} variant="feed" />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows six deals per page with arrows only when there are more than six', () => {
+    setSlate(mkItems(6));
+    const one = render(<FlashSales session={SESSION} lat={0} lng={0} onSelectSeller={vi.fn()} variant="feed" testId="fs" />);
+    expect(within(screen.getByTestId('fs-grid')).getAllByTestId('flash-sale-card')).toHaveLength(6);
+    expect(screen.queryByTestId('fs-next')).toBeNull();
+    one.unmount();
+    setSlate(mkItems(7));
+    render(<FlashSales session={SESSION} lat={0} lng={0} onSelectSeller={vi.fn()} variant="feed" testId="fs" />);
+    fireEvent.click(screen.getByTestId('fs-next'));
+    expect(within(screen.getByTestId('fs-grid')).getAllByTestId('flash-sale-card')).toHaveLength(1);
+  });
+
+  it('shows the flash price with the reference struck through and the discount badge', () => {
+    setSlate(mkItems(1));
+    render(<FlashSales session={SESSION} lat={0} lng={0} onSelectSeller={vi.fn()} variant="feed" testId="fs" />);
+    const card = screen.getByTestId('flash-sale-card');
+    expect(within(card).getByTestId('item-price').querySelector('s')).not.toBeNull();
+    expect(card).toHaveTextContent('−90%');
   });
 });

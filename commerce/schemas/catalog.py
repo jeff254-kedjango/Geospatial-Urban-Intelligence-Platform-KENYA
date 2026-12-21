@@ -610,6 +610,9 @@ class ShopByPropertyOut(BaseModel):
     # The shop's permanent building identity (M5.2 Workstream 2) — additive; None unless the twin
     # LINKED the shop (an unresolved / ambiguous / conflicting reference is never shown as a building).
     wsp_id: str | None = None
+    # M14 (H14.2): synthetic provenance — true = the shop or its business is recorded as development-generated
+    # (development tap only: production never serves one); null = unknown (never genuine).
+    development_data: bool | None = None
 
 
 class ShopsByPropertyResponse(BaseModel):
@@ -654,6 +657,8 @@ class ShopByBuildingOut(BaseModel):
     shop_number: str | None = None
     entrance: str | None = None
     wayfinding: str | None = None
+    # M14 (H14.2): synthetic provenance (true / false / null = unknown); production never serves a true one.
+    development_data: bool | None = None
     # Nothing private to the business rides here: no registration reference, no legal name, no owner.
     # No property_uuid here: a listing id next to a wsp_id would say which permanent building a
     # Weespas listing is in — private to the listing's owner (privacy PRIV-PROP-05).
@@ -679,6 +684,8 @@ class ShopBuildingOut(BaseModel):
     shop_id: str
     wsp_id: str | None = None
     status: BuildingIdentityStatus
+    # M14 (H14.2): synthetic provenance of the shop (true / false / null = unknown); production never serves a true one.
+    development_data: bool | None = None
 
 
 # ----------------------------- shop → owning-seller lookup (§8.1b — pair-radiate) -----------------

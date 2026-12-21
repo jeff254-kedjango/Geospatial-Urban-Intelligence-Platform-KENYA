@@ -18,20 +18,37 @@ container; it is stored as recorded.
 
 Serving: only state ``clean``, only to a party of the conversation, as an attachment body with nosniff and
 no-store. No public URL exists for an attachment.
+
+WHO RECORDS THE VERDICT (M13 / H13-SF, gap register SF-5, 2026-12-20): not the uploader. The uploader's transaction
+inserts the row QUARANTINED and unscanned (the database refuses any other state from it, sfa_create); the verdict is
+written under the SCANNER principal (core/db_context.py ``attachment_scan``: one attachment id, no user, no shop
+right), bound only around that one statement and then replaced by the request's own principal again. On PostgreSQL
+the policy ``sfa_change`` admits that principal alone (``sf_scanner``), and only from quarantined / scan_failed — an
+infected verdict is final. When the scanner principal cannot be established (no assertion key, or a key registered
+before the ``attachment_scan`` purpose existed) the attachment STAYS QUARANTINED — never delivered, nothing guessed —
+and the failure is logged; ``rescan`` can record it later. The limit, stated: the scanner principal is signed by the
+same API process (its key may assert any Weespas principal — ops/db/assertions.py threat model); what it removes is
+the uploader's own authority over its verdict, not trust in that process.
 """
 from __future__ import annotations
 
 import hashlib
 import io
+import logging
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
+from sqlalchemy import text
+
+from PE.weespas.core import db_context
 from PE.weespas.shopfloor import config as cfg
 from PE.weespas.shopfloor import models as m
 from PE.weespas.shopfloor import scanner
 
 _CHUNK = 256 * 1024
+logger = logging.getLogger(__name__)
 
 
 class Refused(Exception):
@@ -144,17 +161,48 @@ def store_and_scan(db, *, conversation, uploader_user_id: str, kind: str, declar
         fh.write(payload)
         fh.flush()
         os.fsync(fh.fileno())
-    result = scanner.scan(path)
-    row.scanner, row.scan_detail, row.scanned_at = result.engine[:64], (result.detail or None), m.utcnow()
-    if result.verdict == scanner.CLEAN:
-        os.replace(path, released / row.id)               # atomic: never half-released
-        row.state = m.ATT_CLEAN
-    elif result.verdict == scanner.INFECTED:
-        row.state = m.ATT_INFECTED                        # stays in quarantine/, never served
-    else:
-        row.state = m.ATT_SCAN_FAILED                     # stays in quarantine/, never served
-    db.flush()
+    _record(db, row, scanner.scan(path), path, released)
     return row
+
+
+@contextmanager
+def _as_scanner(db, row: m.Attachment):
+    """Bind the scanner principal of ``row`` for the statements of the block; yields False (nothing bound) when it
+    cannot be established — the caller then records nothing. The request's principal is restored afterwards."""
+    conn = db.connection()
+    if conn.dialect.name != "postgresql":
+        yield True                                         # SQLite: no row security to satisfy
+        return
+    restore = db_context.current(db)
+    try:
+        with db.begin_nested():                            # a refused establish must not abort the request
+            db_context.apply(db.connection(), db_context.attachment_scan(row.id), reapply=True)
+            if not db.execute(text("SELECT sf_scanner(:i)"), {"i": row.id}).scalar():
+                raise RuntimeError("the database does not recognise the scanner principal")
+    except Exception as exc:                               # noqa: BLE001 — fail closed, reported
+        logger.error("shopfloor.attachment_scanner_unavailable id=%s (%s): the attachment stays quarantined",
+                     row.id, str(getattr(exc, "orig", exc)).splitlines()[0][:200])
+        db_context.apply(db.connection(), restore, cache=db.info, reapply=True)
+        yield False
+        return
+    try:
+        yield True
+    finally:
+        db_context.apply(db.connection(), restore, cache=db.info, reapply=True)
+
+
+def _record(db, row: m.Attachment, result, path: Path, released: Path) -> None:
+    """Record ``result`` on ``row`` as the scanner (never as the uploader); release the file only after the clean
+    verdict is recorded."""
+    state = {scanner.CLEAN: m.ATT_CLEAN, scanner.INFECTED: m.ATT_INFECTED}.get(result.verdict, m.ATT_SCAN_FAILED)
+    with _as_scanner(db, row) as bound:
+        if not bound:
+            return                                         # stays quarantined (fail closed)
+        row.scanner, row.scan_detail, row.scanned_at = result.engine[:64], (result.detail or None), m.utcnow()
+        row.state = state                                  # infected / scan_failed: stays in quarantine/, never served
+        db.flush()
+    if state == m.ATT_CLEAN:
+        os.replace(path, released / row.id)                # atomic: never half-released
 
 
 def released_path(row: m.Attachment) -> Optional[Path]:
@@ -173,14 +221,5 @@ def rescan(db, row: m.Attachment) -> m.Attachment:
     path = quarantine / row.id
     if not path.is_file():
         return row
-    result = scanner.scan(path)
-    row.scanner, row.scan_detail, row.scanned_at = result.engine[:64], (result.detail or None), m.utcnow()
-    if result.verdict == scanner.CLEAN:
-        os.replace(path, released / row.id)
-        row.state = m.ATT_CLEAN
-    elif result.verdict == scanner.INFECTED:
-        row.state = m.ATT_INFECTED
-    else:
-        row.state = m.ATT_SCAN_FAILED
-    db.flush()
+    _record(db, row, scanner.scan(path), path, released)
     return row

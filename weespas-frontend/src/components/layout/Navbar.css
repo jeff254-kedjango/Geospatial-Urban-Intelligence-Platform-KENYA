@@ -72,7 +72,11 @@
   min-width: 0;
 }
 
-.navbar__search-slot { display: flex; }
+/* The search box is the one part of the bar that may give way: at its full 305 px whenever there is room, narrower
+   (never under 140 px) between the phone bar and a wide screen — at 820 px the bar's fixed parts plus a fixed 305 px
+   box pushed the account avatar to 864 px, past the viewport (round 5, 2026-12-20). */
+.navbar__search-slot { display: flex; flex: 0 1 auto; min-width: 140px; }
+.navbar__search-slot .navbar-search--inline { max-width: 100%; min-width: 0; }
 .navbar__theme-slot { display: inline-flex; }
 
 /* The dock: a soft tray holding the icon buttons. */
@@ -346,3 +350,11 @@
     width: auto;
   }
 }
+
+/* Placeholders that hold the signed-in bar shape while a returning visitor sign-in is restored (Navbar.tsx
+   `restoring`): the same boxes, invisible and inert, so the bar does not shift when the answer arrives. */
+.navbar__reserve { visibility: hidden; pointer-events: none; }
+
+/* The fixed bar is centred in the viewport: when a page grows past one screen and the (classic, desktop) scrollbar
+   appears, the viewport narrows and the whole bar would slide sideways. Reserve the gutter from the start (round 5). */
+html { scrollbar-gutter: stable; }

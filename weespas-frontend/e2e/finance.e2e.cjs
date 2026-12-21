@@ -17,6 +17,12 @@
 //      holds; a use of it (through the API: under the safe-minimum permission grid Staff cannot open the shop's
 //      orders, so the order view is not reachable for Staff in the browser) appears on both sides; the Manager
 //      revokes it and the Staff member's screen says so.
+//   7  (M13 H13.14 / AC-13H-16) every remaining financial write is driven through its screen, the order's Money
+//      panel, by the Manager: a rail payment (the INERT stub rail — no money moves, its reference says so), an
+//      adjustment, a correction naming the payment record, a chargeback, and on another order a cash payment and its
+//      reversal. Each answer is the service's; every settlement says commission not_assessed; the browser sent no
+//      approval, Owner-decision or activation request, and the authority in force is still the same TEST-ONLY
+//      decision (no screen created a decision).
 //   afterAll: the synthetic authority is withdrawn (default deny again).
 //
 // Every person signs up through Weespas; every Commerce token is the one Weespas minted for that session. No money
@@ -94,6 +100,8 @@ test.beforeAll(async () => {
   // Two orders of the customer: one the Manager is paid for, one the Staff member records under a delegation.
   S.order = await placeOrder(S.customer, S.shop.id, S.item, 2);       // KES 3,000
   S.order2 = await placeOrder(S.customer, S.shop.id, S.item, 1);      // KES 1,500
+  S.order3 = await placeOrder(S.customer, S.shop.id, S.item, 1);      // KES 1,500: rail, adjustment, correction, chargeback
+  S.order4 = await placeOrder(S.customer, S.shop.id, S.item, 1);      // KES 1,500: cash, then its reversal
 });
 
 test.afterAll(async ({}, testInfo) => {      // eslint-disable-line no-empty-pattern
@@ -334,4 +342,105 @@ test('6 the Manager lends cash to a Staff member; the Staff member sees it; a us
   await staffApi.dispose();
   await manager.context.close();
   await staff.context.close();
+});
+
+const WRITE_PATH = {
+  cash: /\/payments\/cash$/, rail: /\/payments\/rail$/, refund: /\/refunds$/, reversal: /\/reversals$/,
+  correction: /\/corrections$/, adjustment: /\/adjustments$/, chargeback: /\/chargebacks$/,
+};
+
+/** Open the action's form on the Money panel, fill it as a person would, submit it; the service's answer. */
+async function moneyWrite(page, money, action, { amount, reason, direction, original } = {}) {
+  await money.locator(`[data-testid="money-open"][data-action="${action}"]`).click();
+  const form = money.locator(`[data-testid="money-form"][data-action="${action}"]`);
+  await expect(form).toBeVisible();
+  await expect(form.getByTestId('money-help')).toBeVisible();
+  if (amount !== undefined) await form.getByTestId('money-amount').fill(amount);
+  if (direction) await form.getByTestId('money-direction').selectOption(direction);
+  if (original) {
+    const field = form.getByTestId('money-original');
+    if (await field.evaluate((el) => el.tagName) === 'SELECT') await field.selectOption(original);
+    else await field.fill(original);
+  }
+  if (reason) await form.getByTestId('money-reason').fill(reason);
+  const [response] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && WRITE_PATH[action].test(new URL(r.url()).pathname)),
+    form.getByTestId('money-submit').click(),
+  ]);
+  expect(response.status(), `${action}: ${await response.text()}`).toBe(201);
+  expect(response.request().headers()['idempotency-key']).toMatch(/^[0-9a-f-]{32,36}$/);
+  const written = await response.json();
+  expect(written.replayed).toBe(false);
+  await expect(form).toHaveCount(0);                                   // the form closes on the service's answer
+  return written;
+}
+
+test('7 every other financial write is usable through the Money panel: rail (inert stub), adjustment, correction, chargeback, reversal', async ({ browser }) => {
+  const policyOf = async () => {
+    const api = await commerceApi(S.manager);
+    const a = await ok(await api.get(`shops/${S.shop.id}/financial-authority`));
+    await api.dispose();
+    return a.policy;
+  };
+  const policyBefore = await policyOf();
+  expect(policyBefore).toMatch(/^approved financial authority \(owner decision #\d+ \(database-verified\)\)$/);
+  const { context, page } = await signedIn(browser, S.manager, 'manager-more');
+
+  // Order 3: a RAIL payment through the inert stub: the sale completes as a record; no money moves anywhere.
+  let money = await openOrder(page, S.shop.id, S.order3.id);
+  let written = await moneyWrite(page, money, 'rail');
+  expect([written.record.record_type, written.record.method, written.record.amount_cents, written.financial.financial_state])
+    .toEqual(['payment', 'rail', 150000, 'settled']);
+  expect(written.record.rail_ref).toMatch(/^stub-obl-/);              // the inert stub's reference: nothing was captured
+  expect([written.settlement.commission_status, written.settlement.commission_cents]).toEqual(['not_assessed', 0]);
+  await expect(money.getByTestId('finance-state')).toContainText('Paid and settled');
+  const paymentId = await money.locator('[data-testid="finance-record"][data-record-type="payment"]').getAttribute('data-record-id');
+  expect(paymentId).toBe(written.record.id);
+  await expect(money.getByTestId('shop-receipt').getByTestId('commission-status')).toHaveAttribute('data-status', 'not_assessed');
+
+  // An adjustment (decrease), a correction naming the payment that restores the net, then a chargeback.
+  written = await moneyWrite(page, money, 'adjustment', { amount: '100', direction: 'decrease', reason: 'e2e price agreed lower' });
+  expect([written.record.record_type, written.record.effect_cents, written.financial.financial_state]).toEqual(['adjustment', -10000, 'partially_refunded']);
+  await expect(money.getByTestId('finance-state')).toContainText('Partially refunded');
+  await expect(money.getByTestId('finance-net')).toContainText('KES 1,400');
+
+  written = await moneyWrite(page, money, 'correction', { amount: '100', direction: 'increase', original: paymentId, reason: 'e2e the adjustment was a mistake' });
+  expect([written.record.record_type, written.record.original_record_id, written.record.effect_cents, written.financial.financial_state])
+    .toEqual(['correction', paymentId, 10000, 'settled']);
+  await expect(money.getByTestId('finance-state')).toContainText('Paid and settled');
+  await expect(money.getByTestId('finance-net')).toContainText('KES 1,500');
+
+  written = await moneyWrite(page, money, 'chargeback', { amount: '200', reason: 'e2e synthetic chargeback of the rail payment' });
+  expect([written.record.record_type, written.record.effect_cents, written.financial.financial_state]).toEqual(['chargeback', -20000, 'partially_refunded']);
+  await expect(money.getByTestId('finance-net')).toContainText('KES 1,300');
+  await expect(money.getByTestId('finance-record')).toHaveAttribute('data-record-type', 'chargeback');
+
+  // Order 4: a cash payment, then its reversal; after it the order's net can no longer be moved.
+  money = await openOrder(page, S.shop.id, S.order4.id);
+  written = await moneyWrite(page, money, 'cash');
+  expect([written.record.method, written.settlement.commission_status]).toEqual(['cash', 'not_assessed']);
+  written = await moneyWrite(page, money, 'reversal', { reason: 'e2e sale entered on the wrong order' });
+  expect([written.record.record_type, written.record.effect_cents, written.financial.financial_state]).toEqual(['reversal', -150000, 'reversed']);
+  await expect(money.getByTestId('finance-state')).toContainText('Reversed');
+  await expect(money.getByTestId('finance-net')).toContainText('KES 0');
+  const reopened = await openOrder(page, S.shop.id, S.order4.id);
+  await expect(reopened.getByTestId('finance-state-word')).toHaveAttribute('data-financial-state', 'reversed');
+  await page.waitForLoadState('networkidle');
+
+  // What the browser sent: exactly these six financial writes, and nothing else that writes — no approval request,
+  // no Owner decision, no activation.
+  const sent = finWrites('manager-more').map((c) => c.path.split('?')[0].replace(/^.*\/shop-orders\/[^/]+\//, ''));
+  expect(sent).toEqual(['payments/rail', 'adjustments', 'corrections', 'chargebacks', 'payments/cash', 'reversals']);
+  expect(S.calls.filter((c) => c.who === 'manager-more' && !['GET', 'OPTIONS', 'HEAD'].includes(c.method) && !FIN_WRITE.test(c.path.split('?')[0]))).toEqual([]);
+  expect(S.calls.filter((c) => c.who === 'manager-more' && /approvals|owner-decision|activat/i.test(c.path))).toEqual([]);
+  await context.close();
+
+  // The authority in force is the SAME test-only decision (no screen created or changed one), and the Owner's read
+  // of the shop's settlements: every one says commission not_assessed, nothing deducted.
+  expect(await policyOf()).toBe(policyBefore);
+  const owner = await commerceApi(S.owner);
+  const settlements = (await ok(await owner.get(`shops/${S.shop.id}/financial-records`, { params: { record_type: 'settlement', limit: 50 } }))).items;
+  expect(settlements.length).toBeGreaterThanOrEqual(4);
+  expect(new Set(settlements.map((r) => `${r.commission_status}:${r.commission_cents}`))).toEqual(new Set(['not_assessed:0']));
+  await owner.dispose();
 });

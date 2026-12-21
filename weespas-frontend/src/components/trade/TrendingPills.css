@@ -1,0 +1,77 @@
+/* Trending near you — pills (phones + tablets, 2026-12-20). The storefront's chip language (.st-chip): full-radius,
+   hairline border, white surface; the category colour is a small leading disc. A horizontal scroller with prev / next
+   buttons in the header (a visible affordance); the page itself never scrolls sideways. */
+.tr-pills { display: grid; gap: var(--space-2); min-width: 0; }
+.tr-pills__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.tr-pills__title { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-heading); font-size: var(--text-lg); font-weight: 800; letter-spacing: -0.01em; color: var(--color-text); }
+.tr-pills__boosted { padding: 2px 8px; border-radius: var(--radius-full); background: var(--cta-bg); color: var(--cta-fg); font-family: var(--font-body); font-size: var(--text-2xs); font-weight: 800; letter-spacing: 0.04em; }
+.tr-pills__nav { display: inline-flex; gap: 6px; }
+.tr-pills__nav-btn {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-bg-white);
+  color: var(--color-text);
+  cursor: pointer;
+}
+.tr-pills__nav-btn:focus-visible, .tr-pill:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 2px; }
+
+.tr-pills__row {
+  list-style: none;
+  margin: 0;
+  padding: 2px 2px 4px;
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  min-width: 0;
+}
+.tr-pills__row::-webkit-scrollbar { display: none; }
+.tr-pills__item { flex: none; scroll-snap-align: start; }
+/* The same height as the pill row (44 + 6 px), so an empty locality does not collapse the section. */
+.tr-pills__quiet { margin: 0; min-height: 50px; display: flex; align-items: center; font-size: var(--text-sm); color: var(--color-text-secondary); }
+.tr-pills__head { min-height: 34px; }
+
+.tr-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  max-width: 260px;
+  padding: 0 14px 0 5px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-hairline-strong);
+  background: var(--color-bg-white);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: border-color var(--duration-fast), transform var(--duration-fast) var(--ease-out);
+}
+@media (hover: hover) { .tr-pill:hover { border-color: var(--color-primary-border); } }
+.tr-pill:active { transform: scale(0.97); }
+.tr-pill--skeleton { width: 148px; height: 44px; border-radius: var(--radius-full); flex: none; list-style: none; }
+.tr-pill__icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--cat-color, var(--color-surface-sunken));
+  color: #fff;
+}
+.tr-pill__icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tr-pill__title { min-width: 0; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.tr-pill__price { flex: none; font-family: var(--font-heading); font-weight: 800; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tr-pill { transition: none; }
+  .tr-pill:active { transform: none; }
+}

@@ -22,7 +22,16 @@
     "catalogue.variant.manage": {
       "staff:catalogue_assistant": "allowed"
     },
+    "customers.attachment.send": {
+      "staff:customer_assistant": "allowed"
+    },
     "customers.call.answer": {
+      "staff:customer_assistant": "allowed"
+    },
+    "customers.call.manage": {
+      "staff:customer_assistant": "allowed"
+    },
+    "customers.control.manage": {
       "staff:customer_assistant": "allowed"
     },
     "customers.conversation.read": {

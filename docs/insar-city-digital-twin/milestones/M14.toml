@@ -1,16 +1,21 @@
-# M14 — definition. Not started: criteria are the specification's own, every check is `unspecified` until the
-# milestone starts (classes and gates are then confirmed against the specification). Status: STATUS.md.
+# M14 — definition. Started 2026-12-20 at the Owner's instruction (in parallel with M13, which is not complete): criteria
+# are the specification's own (07 §2 M14 row; implementation plan §M14-H); checks wired as the implementation appeared.
+# Status is never written here: see STATUS.md / results/M14.json.
 id = "M14"
 title = "Neighbourhood and Commerce Intelligence"
 objective = "Business / service locations linked to buildings; licence-filtered places. M14 consumes the Commerce public discovery contract of WP-C11 (OD-39, decided: option A)."
-planning = "defined"
+planning = "active"
 depends_on = ["M5"]
 mentions = ["M14", "Milestone 14"]
 design_docs = [
   "docs/insar-city-digital-twin/07-milestone-dependencies-and-risk-register.md",
   "docs/product/implementation-plan-m13-m23.md",
+  "docs/commerce/public-discovery-contract.md",
+  "docs/insar-city-digital-twin/m14/discovery-inventory.md",
 ]
-implementation_records = []
+implementation_records = ["docs/insar-city-digital-twin/m14/m14-implementation-record.md"]
+test_globs = ["commerce/tests/test_m14_*.py", "weespas/tests/test_m14_*.py", "twin/tests/test_m14_*.py",
+              "weespas-frontend/src/pages/DiscoverPage.m14.test.tsx"]
 
 
 [[sources]]
@@ -34,9 +39,14 @@ source = "07 §2 M14 row"
 work_package = "Core"
 class = "engineering"
 gate = "blocking"
+paths = ["twin/places_contract.py", "twin/api/places.py"]
+limitations = "The gate is verified on SYNTHETIC test features and SYNTHETIC test source records only. No licensed third-party places dataset is acquired: DS-COM-001 (Overture places) is NOT ACQUIRED and its per-feature licences are NOT VERIFIED, so REGISTERED_SOURCES is empty and nothing is published. The real-data part — 100 % of the features of an acquired dataset checked against verified licences — is NOT VERIFIED and BLOCKED on: verification of the DS-COM-001 licence terms (legal review), the Project Owner's authorisation to acquire, and registration of the dataset by a reviewed change (m14-implementation-record.md §5)."
 [criteria.check]
-type = "unspecified"
-threshold = "licence check on 100 % of features (07 §2 M14 row); the check is not designed yet"
+type = "pytest"
+profile = "twin"
+targets = ["twin/tests/test_m14_places_licence_gate.py"]
+threshold = "licence check on 100 % of features (07 §2 M14 row): every feature checked (coverage = 1.0), only features whose every source entry carries a verified licence of a registered, acquired, licence-verified, authorised source are publishable; synthetic only on the development tap, labelled; GET /v1/places/status reports nothing publishable; all pass, 0 skipped"
+min_tests = 5
 
 # ── Added 2026-12-19 at the Owner's instruction: hardening assignment (source 07); plan: docs/product/implementation-plan-m13-m23.md#m14-h
 
@@ -66,9 +76,54 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+paths = ["commerce/services/discovery.py", "commerce/routers/sellers.py", "weespas/routers/insar_discovery.py", "weespas/routers/insar.py", "weespas-frontend/src/pages/DiscoverPage.tsx", "InSAR-Final-main/frontend/src/lib/workspace/commerceDiscovery.ts", "InSAR-Final-main/frontend/src/components/workspace/DiscoveryPopup.tsx"]
+[[criteria.checks]]
+id = "commerce-sqlite"
+type = "pytest"
+profile = "commerce-sqlite"
+targets = ["commerce/tests/test_m14_discovery_integrity.py", "commerce/tests/test_discovery_provenance.py"]
+paths = ["commerce/services/discovery.py", "commerce/routers/discovery.py", "commerce/schemas/discovery.py", "commerce/routers/sellers.py", "commerce/schemas/catalog.py"]
+threshold = "synthetic-origin shops and development links never in real-only (production-tap) discovery, eligibility or the older shop-location reads (fail closed on unreadable provenance); on the development tap flagged; a development identity never a verified building link; all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "commerce-postgres"
+type = "pytest"
+profile = "commerce-postgres"
+targets = ["commerce/tests/test_m14_discovery_integrity.py"]
+paths = ["commerce/services/discovery.py", "commerce/routers/discovery.py", "commerce/schemas/discovery.py", "commerce/routers/sellers.py", "commerce/schemas/catalog.py"]
+threshold = "the same on PostgreSQL as the restricted runtime role commerce_app; all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "weespas"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_m14_discovery_claims.py", "weespas/tests/test_discovery_identity_verification.py", "weespas/tests/test_shops_by_building.py", "weespas/tests/test_shops_by_buildings.py", "weespas/tests/test_shops_near_identity.py"]
+paths = ["weespas/routers/insar_discovery.py", "weespas/routers/insar.py", "weespas/services/commerce_discovery_client.py", "weespas/services/twin_identity_client.py"]
+threshold = "the Weespas doors decide the building claim from the Twin registry's verdict and apply the tap; all pass, 0 skipped (stand-in twin / Commerce: integration-with-stand-ins evidence)"
+
+[[criteria.checks]]
+id = "web-component"
+type = "vitest"
+app = "weespas-frontend"
+targets = ["weespas-frontend/src/pages/DiscoverPage.m14.test.tsx", "weespas-frontend/src/pages/DiscoverPage.test.tsx"]
+threshold = "all pass, 0 skipped (component evidence only — the browser check is the journey)"
+
+[[criteria.checks]]
+id = "twin-client-component"
+type = "vitest"
+app = "InSAR-Final-main/frontend"
+targets = ["InSAR-Final-main/frontend/src/lib/workspace/commerceDiscoveryTaps.test.ts", "InSAR-Final-main/frontend/src/components/workspace/DiscoveryJourney.test.tsx"]
+threshold = "all pass, 0 skipped (component evidence only)"
+
+[[criteria.checks]]
+id = "browser"
+type = "browser"
+profile = "weespas-e2e"
+tier = "pr"
+targets = ["weespas-frontend/e2e/m14-discovery.e2e.cjs"]
+paths = ["weespas-frontend/e2e/m14_discovery_fixture.py", "weespas-frontend/e2e/run-auth-e2e.sh", "weespas-frontend/e2e/shop-ops-helpers.cjs", "weespas-frontend/e2e/helpers.cjs", "weespas-frontend/src/pages/DiscoverPage.tsx", "weespas-frontend/src/api/discovery.ts", "twin/e2e/m12_twin_side.py", "commerce/services/discovery.py", "commerce/routers/discovery.py", "commerce/schemas/discovery.py", "commerce/routers/sellers.py", "commerce/schemas/catalog.py", "weespas/routers/insar_discovery.py", "weespas/routers/insar.py", "weespas/services/commerce_discovery_client.py", "weespas/services/twin_identity_client.py"]
+threshold = "the journey passes in a real browser across real Weespas, Commerce and twin processes on the disposable stack (development tap; a development identity for a genuine M4 candidate footprint; run-auth-e2e.sh turns the twin on when this spec is named), 0 skipped, 0 flaky"
+
 
 [[criteria]]
 id = "AC-14H-2"
@@ -79,9 +134,54 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+paths = ["commerce/services/discovery.py", "commerce/routers/sellers.py", "weespas/routers/insar_discovery.py", "weespas/routers/insar.py", "weespas-frontend/src/pages/DiscoverPage.tsx", "InSAR-Final-main/frontend/src/lib/workspace/commerceDiscovery.ts", "InSAR-Final-main/frontend/src/components/workspace/DiscoveryPopup.tsx"]
+[[criteria.checks]]
+id = "commerce-sqlite"
+type = "pytest"
+profile = "commerce-sqlite"
+targets = ["commerce/tests/test_m14_discovery_integrity.py", "commerce/tests/test_discovery_contract.py", "commerce/tests/test_building_identity.py"]
+paths = ["commerce/services/discovery.py", "commerce/routers/discovery.py", "commerce/schemas/discovery.py", "commerce/routers/sellers.py", "commerce/schemas/catalog.py"]
+threshold = "placement (shop point) and building link kept as distinct claims on every card; wsp_id, business_id and shop_id distinct; several businesses and shops in one building each their own card; all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "commerce-postgres"
+type = "pytest"
+profile = "commerce-postgres"
+targets = ["commerce/tests/test_m14_discovery_integrity.py"]
+paths = ["commerce/services/discovery.py", "commerce/routers/discovery.py", "commerce/schemas/discovery.py", "commerce/routers/sellers.py", "commerce/schemas/catalog.py"]
+threshold = "the same on PostgreSQL as the restricted runtime role commerce_app; all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "weespas"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_m14_discovery_claims.py", "weespas/tests/test_shops_by_building.py", "weespas/tests/test_shops_by_buildings.py"]
+paths = ["weespas/routers/insar_discovery.py", "weespas/routers/insar.py", "weespas/services/commerce_discovery_client.py", "weespas/services/twin_identity_client.py"]
+threshold = "the Weespas doors decide the building claim from the Twin registry's verdict and apply the tap; all pass, 0 skipped (stand-in twin / Commerce: integration-with-stand-ins evidence)"
+
+[[criteria.checks]]
+id = "web-component"
+type = "vitest"
+app = "weespas-frontend"
+targets = ["weespas-frontend/src/pages/DiscoverPage.m14.test.tsx"]
+threshold = "all pass, 0 skipped (component evidence only — the browser check is the journey)"
+
+[[criteria.checks]]
+id = "twin-client-component"
+type = "vitest"
+app = "InSAR-Final-main/frontend"
+targets = ["InSAR-Final-main/frontend/src/components/workspace/DiscoveryJourney.test.tsx", "InSAR-Final-main/frontend/src/components/workspace/DiscoveryWorkbench.test.tsx", "InSAR-Final-main/frontend/src/components/workspace/DiscoveryPopup.test.tsx"]
+threshold = "all pass, 0 skipped (component evidence only)"
+
+[[criteria.checks]]
+id = "browser"
+type = "browser"
+profile = "weespas-e2e"
+tier = "pr"
+targets = ["weespas-frontend/e2e/m14-discovery.e2e.cjs"]
+paths = ["weespas-frontend/e2e/m14_discovery_fixture.py", "weespas-frontend/e2e/run-auth-e2e.sh", "weespas-frontend/e2e/shop-ops-helpers.cjs", "weespas-frontend/e2e/helpers.cjs", "weespas-frontend/src/pages/DiscoverPage.tsx", "weespas-frontend/src/api/discovery.ts", "twin/e2e/m12_twin_side.py", "commerce/services/discovery.py", "commerce/routers/discovery.py", "commerce/schemas/discovery.py", "commerce/routers/sellers.py", "commerce/schemas/catalog.py", "weespas/routers/insar_discovery.py", "weespas/routers/insar.py", "weespas/services/commerce_discovery_client.py", "weespas/services/twin_identity_client.py"]
+threshold = "the journey passes in a real browser across real Weespas, Commerce and twin processes on the disposable stack (development tap; a development identity for a genuine M4 candidate footprint; run-auth-e2e.sh turns the twin on when this spec is named), 0 skipped, 0 flaky"
+
 
 [[criteria]]
 id = "AC-14H-3"
@@ -92,6 +192,50 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+paths = ["commerce/services/discovery.py", "commerce/routers/sellers.py", "weespas/routers/insar_discovery.py", "weespas/routers/insar.py", "weespas-frontend/src/pages/DiscoverPage.tsx", "InSAR-Final-main/frontend/src/lib/workspace/commerceDiscovery.ts", "InSAR-Final-main/frontend/src/components/workspace/DiscoveryPopup.tsx"]
+[[criteria.checks]]
+id = "commerce-sqlite"
+type = "pytest"
+profile = "commerce-sqlite"
+targets = ["commerce/tests/test_m14_discovery_integrity.py", "commerce/tests/test_discovery_public_fields.py", "commerce/tests/test_public_discovery_fields.py"]
+paths = ["commerce/services/discovery.py", "commerce/routers/discovery.py", "commerce/schemas/discovery.py", "commerce/routers/sellers.py", "commerce/schemas/catalog.py"]
+threshold = "no private customer or shop field or value in any discovery or shop-location answer; inactive businesses in none; no shop context, read scope only; all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "commerce-postgres"
+type = "pytest"
+profile = "commerce-postgres"
+targets = ["commerce/tests/test_m14_discovery_integrity.py"]
+paths = ["commerce/services/discovery.py", "commerce/routers/discovery.py", "commerce/schemas/discovery.py", "commerce/routers/sellers.py", "commerce/schemas/catalog.py"]
+threshold = "the same on PostgreSQL as the restricted runtime role commerce_app; all pass, 0 skipped"
+
+[[criteria.checks]]
+id = "weespas"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_m14_discovery_claims.py", "weespas/tests/test_insar_discovery.py"]
+paths = ["weespas/routers/insar_discovery.py", "weespas/routers/insar.py", "weespas/services/commerce_discovery_client.py", "weespas/services/twin_identity_client.py"]
+threshold = "the Weespas doors decide the building claim from the Twin registry's verdict and apply the tap; all pass, 0 skipped (stand-in twin / Commerce: integration-with-stand-ins evidence)"
+
+[[criteria.checks]]
+id = "web-component"
+type = "vitest"
+app = "weespas-frontend"
+targets = ["weespas-frontend/src/pages/DiscoverPage.m14.test.tsx"]
+threshold = "all pass, 0 skipped (component evidence only — the browser check is the journey)"
+
+[[criteria.checks]]
+id = "twin-client-component"
+type = "vitest"
+app = "InSAR-Final-main/frontend"
+targets = ["InSAR-Final-main/frontend/src/lib/workspace/commerceDiscovery.test.ts"]
+threshold = "all pass, 0 skipped (component evidence only)"
+
+[[criteria.checks]]
+id = "browser"
+type = "browser"
+profile = "weespas-e2e"
+tier = "pr"
+targets = ["weespas-frontend/e2e/m14-discovery.e2e.cjs"]
+paths = ["weespas-frontend/e2e/m14_discovery_fixture.py", "weespas-frontend/e2e/run-auth-e2e.sh", "weespas-frontend/e2e/shop-ops-helpers.cjs", "weespas-frontend/e2e/helpers.cjs", "weespas-frontend/src/pages/DiscoverPage.tsx", "weespas-frontend/src/api/discovery.ts", "twin/e2e/m12_twin_side.py", "commerce/services/discovery.py", "commerce/routers/discovery.py", "commerce/schemas/discovery.py", "commerce/routers/sellers.py", "commerce/schemas/catalog.py", "weespas/routers/insar_discovery.py", "weespas/routers/insar.py", "weespas/services/commerce_discovery_client.py", "weespas/services/twin_identity_client.py"]
+threshold = "the journey passes in a real browser across real Weespas, Commerce and twin processes on the disposable stack (development tap; a development identity for a genuine M4 candidate footprint; run-auth-e2e.sh turns the twin on when this spec is named), 0 skipped, 0 flaky"

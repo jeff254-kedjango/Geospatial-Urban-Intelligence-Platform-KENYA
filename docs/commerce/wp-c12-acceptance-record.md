@@ -355,7 +355,7 @@ is resolved NOW through Commerce's existing authorised routes as THAT viewer (cu
 |---|---|
 | API client (`pe-shop-floor/1`: fetch, bearer, error codes → messages, multipart upload, attachment blobs) | `api/shopfloor.ts` (+ `api/shopfloor.test.ts`) |
 | Presence of an open shop page (heartbeat / leave) | `hooks/useShopFloorPresence.ts` (+ test) — used by `components/trade/Storefront.tsx` (the one storefront, `/shop/:key`; it replaced `pages/ShopBasketPage.tsx`, whose address `/trade/shops/:shopId` now redirects there) |
-| State shared by the whole app: polling `me/sync`, prompt cards with their local expiry timers, the window's state (sessionStorage), the live call | `components/shopfloor/ShopFloorContext.tsx` (provider mounted in `App.tsx` around the routes) |
+| State shared by the whole app: polling `me/sync`, prompt cards with their local expiry timers, the window's state (sessionStorage), the live call | `components/shopfloor/ShopFloorContext.tsx` (provider mounted in `App.tsx` around the routes); the context object, its type and the hooks in `components/shopfloor/store.ts` (2026-12-20); timings and formatting in `components/shopfloor/format.ts` (2026-12-20) |
 | The floating chat window (expand / minimise / reopen, conversation list, privacy indicator + settings, prompt cards) | `components/shopfloor/ShopFloorChatWindow.tsx` (+ test), `components/shopfloor/shopfloor.css`, `components/shopfloor/ui.tsx` (dialogs, focus trap) |
 | The launcher on a shop page | `components/shopfloor/ShopFloorLauncher.tsx` |
 | The thread, shared by the customer window and the shop console: messages, composer, emoji, image, location consent + indicator, voice-note recorder, menu (mute / block / report / end) | `components/shopfloor/ShopFloorThread.tsx` (+ test), `components/shopfloor/ShopFloorMessage.tsx`, `components/shopfloor/paths.ts` |
@@ -548,3 +548,68 @@ Implemented meanwhile = the safe default in the code today; gated = not possible
 | Pseudonym secret | a stable secret shared by all instances (defaults to `SECRET_KEY`) | `SHOPFLOOR_PSEUDONYM_SECRET` |
 | Database | `python -m PE.weespas.scripts.db_migrate upgrade` (revision `e3f4a5b6c7d8`), run by the Owner; the API's assertion key must be registered (as for property documents) | — |
 | Owner decisions | §9 | — |
+
+## 12. 2026-12-20 redesign of the chat (engineering record — not an Owner acceptance)
+
+Owner requirement (2026-12-20): a whole redesign of the chat, inspired by the chat-platform designs in the Owner's
+design folder, translated into PE's own visual language (the storefront's role tokens, Light and Sunset, rounded
+cards, colour for depth). **Screens only** — no backend, contract, polling or permission change; `weespas/shopfloor/*`
+untouched. Tree: `078105d` + uncommitted (worktree of the `chat-redesign` workstream). Every behaviour and guarantee
+of AC-C12-1 … 7 is kept, with the same test ids and accessible names (one deliberate change listed below).
+
+### 12.1 What was built
+
+| Surface | Redesign | Files (`weespas-frontend/src/`) |
+|---|---|---|
+| Customer floating window | Round "Chat" button with the unread count (minimised); expanded: a list of the customer's shop conversations — avatar, name, development-data badge, last-activity time, state (Blocked / Ended / Muted), unread badge — with a search field and an All / Unread filter (shown from two conversations); the privacy line ("Shown to shops as … · Phone number …" + Change) is the window's footer. Phone: a sheet between the top bar and the floating bottom dock (never under it); desktop / tablet: a 400 px card bottom-right | `components/shopfloor/ShopFloorChatWindow.tsx`, `shopfloor.css` |
+| Thread (shared by window and console) | Header with the other party (avatar, name, state — "In the shop now" with a green dot on the member's side, where the server says so; a shop has no online state and none is shown), round call / options / window buttons; incoming bubbles on the sunken surface, outgoing in the selected fill; runs of one sender grouped (the name over the first bubble, still read out on every bubble); time and delivery state in words inside each bubble; day separators ("Today", "Yesterday", date) and an "Unread messages" separator from the conversation's `read_seq` at opening; system lines as centred pills; image bubbles (space reserved while the blob loads); voice notes with a round play button, a progress waveform (decorative bars that fill with playback — not a sound analysis), duration and a 1× / 1.5× / 2× speed; location card; reference card ("Shared order"). The list stays pinned to the newest message while the reader is at the bottom and does not move while they read older messages — a "N new messages" button appears instead. Pill composer (emoji, auto-growing field, image, location, voice note) with a round send button. No reply / quote: the API has no reply-to-message field, so none is shown | `components/shopfloor/ShopFloorThread.tsx`, `ShopFloorMessage.tsx` |
+| Call panel | Full-bleed **stage** (the other party large, state, elapsed time, who answered, "This call is not recorded") with a floating control pill — microphone, back to the conversation, the red end button carrying the elapsed time; a compact **bar** when the window is minimised or the conversation is shown. Same test ids in both | `components/shopfloor/ShopFloorCallPanel.tsx` |
+| Shop-floor console | Header; Calls and "On the floor now" side by side (incoming call card with Answer / Decline; presence cards with the 10-second prompt field and its outcome); Conversations as a workspace: **desktop (≥ 1180 px) three panes** — list (search, All / Unread / In the shop, unread badges) · thread · details (the customer as the member's permission allows: profile card with "Phone not shared" / the shared number, or the label only; images, voice notes and locations shared in the conversation); **tablet** list · thread with the details sliding over the thread from its header; **phone** list → thread with a back button | `pages/ShopFloorConsolePage.tsx` |
+| Shared | `SfAvatar` gained the presence dot; dialogs gained an icon badge; `format.ts` (timings, formatting, `useNow`, identity-preserving reconcile) and `store.ts` (context + hooks) split out so the component files export components only — fixes the `react-refresh/only-export-components` findings of `ui.tsx`, `ShopFloorThread.tsx`, `ShopFloorMessage.tsx`, `ShopFloorContext.tsx`, `MicConsent.tsx`, `ShopFloorConsolePage.tsx` and the `no-explicit-any` of `ShopFloorThread.test.tsx`. Icons added to the existing `components/ui/Icon.tsx` (micOff, phoneOff, send, pause, more, smile, lock, checkDouble) | `components/shopfloor/ui.tsx`, `format.ts`, `store.ts`, `MicConsent.tsx`, `components/ui/Icon.tsx`, `hooks/useShopFloorPresence.ts` (import path) |
+
+Performance: message rows are memoised and the poll keeps the identity of every unchanged message, conversation,
+call and prompt (a poll that brought nothing re-renders no row and no list); the thread's per-poll conversation
+report no longer re-renders the window or the console when unchanged; an attachment's blob is fetched once and its
+object URL shared by every view (bubble, details panel) and revoked when the last one leaves; scrolling sets
+`scrollTop` on the list (no `scrollIntoView` that could move the page). The window itself was already lazy-loaded
+(`App.tsx`); the call UI is small and is not split further.
+
+Guarantees re-checked against the redesign: prompt cards still leave at the server-counted expiry (the countdown
+bar is a single transform animation, hidden under reduced motion); location consent on every use and the
+"Sharing your location…" indicator; microphone consent once per window / console session before any
+`getUserMedia`, and the microphone indicator while any track is live; mute, block (confirmed), report, end;
+"Not delivered — failed the safety scan / could not be scanned" for the sender; customer-initiated calls only (the
+console still has no control whose name mentions a call except Answer / Decline of a ringing one); development-data
+/ provenance-unknown badges; the phone number only as the customer's sharing allows.
+
+Deliberate change to existing behaviour: the call-start, options and composer buttons are now icon buttons — their
+accessible names are unchanged ("Call this shop", "Conversation options", "Send"…), their visible words are gone;
+the privacy settings button moved from the window header to the window footer (same test id and name).
+
+### 12.2 Verification (2026-12-20)
+
+Results are recorded below as they were run; evidence: `~/.local/share/pe-evidence/2026-12-20-r5/chat-redesign/`.
+
+| Run | Status | Counts | Evidence |
+|---|---|---|---|
+| vitest, targeted (shop floor, console, presence / call hooks, `src/styles` contrast and theme tests) | **PASS** | 11 files, 414 passed, 0 failed, 0 skipped (6 new redesign tests) | `vitest-targeted.{log,meta,junit.xml}`; re-run after the last console change `vitest-targeted-5.*` (414 / 414) and `vitest-console-6.*` (60 / 60, with the new "customer blocks → the console stops offering to write" test) |
+| vitest, full suite `--maxWorkers=2` | **PASS** | 180 files, 3 490 passed, 0 failed, 0 skipped | `vitest-full-2.{log,meta,junit.xml}` |
+| `weespas-frontend/e2e/shop-floor.e2e.cjs`, pr tier (real Weespas + Commerce, disposable PostgreSQL, production build, Chromium with fake media), extended with the redesign steps | **PASS** (round 5; rounds 1 – 4 FAILED and were fixed: sender text clipped in the visually hidden copy, a smooth-scroll measurement, the details panel covering its own toggle, the open window covering a shop's launcher) | 1 test, 1 passed, 0 skipped; prompt left the screen 11 ms before its server expiry; call media 8 133 / 9 743 inbound bytes; 0 uncaught page errors | `e2e-shop-floor-pr-{1..5}.{log,meta}`, `e2e-shop-floor-pr-5.journey.json`, screenshots `screenshots-5/` |
+| Layout audit (`e2e/perf-helpers.cjs` `layoutAudit` + a bottom-dock check) at phone 393 × 851, tablet 820 × 1180, desktop 1440 × 900: call stage, thread, composer, console, conversation list | **PASS** | page overflow 0, cut off sideways 0, under the bottom dock 0 in every view; console send button above the dock (phone 752 ≤ 777); desktop panes list 320 · thread 770 · details 300 px; tablet list · thread with the details as a panel; phone one pane with back navigation | `e2e-shop-floor-pr-5.journey.json` (`redesign-layout`, `redesign-list`) |
+| Consent before microphone / location in the browser | **PASS** | the journey's counted geolocation / getUserMedia calls: 0 before consent, cancel sends nothing, asked again, indicator while live | same run |
+| axe (WCAG 2 A / AA) on the open window | **PASS WITH LIMITATIONS** | 20 rules passed, 0 critical; 1 serious `color-contrast` on 2 nodes (as before the redesign — not fixed, nodes not identified in this round) | same run (`axe`) |
+| Theme: `node scripts/theme-scopes.mjs --check`; contrast tests in `src/styles` | **PASS** | scopes regenerated and up to date; Sunset screenshots of call, thread, console, list | `screenshots-5/*-sunset.png` |
+| ESLint ratchet | **PASS** for this workstream | worse (file, rule) pairs on the tree 15 → 7; none added; the shop-floor component, console and thread-test pairs are fixed; `test-utils/shopFloorHarness.ts` `no-explicit-any` (2, pre-existing) remains | `eslint-ratchet.log` |
+| `dev/audit/pe-audit run M12 --criterion AC-C12-1` | **FAIL**, then **PASS** on re-run | first run: backend 5 / 5, browser 1 failed — the console still offered the composer 10 s after the customer's block (the same step passed in rounds 4 – 5 and in the AC-C12-4 / AC-C12-6 runs of the same tree; cause not established — recorded as a flake risk, the component test "customer blocks → the console stops offering to write" passes); re-run: backend 5 / 5, browser 1 / 1 | `pe-audit-run-AC-C12-1.{log,meta}`, `pe-audit-run-AC-C12-1-rerun.{log,meta}`; `~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-043020-*`, `AC-C12-1-053434-*` |
+| `dev/audit/pe-audit run M12 --criterion AC-C12-4` | **PASS** | backend 1 / 1, component 38 / 38, browser 1 / 1 | `pe-audit-run-AC-C12-4.*`; `…/2026-12-21-audit/M12/AC-C12-4-051324-*` |
+| `dev/audit/pe-audit run M12 --criterion AC-C12-6` | **PASS WITH LIMITATIONS** (fake media devices, no TURN — unchanged) | backend 7 / 7, browser 1 / 1 | `pe-audit-run-AC-C12-6.*`; `…/2026-12-21-audit/M12/AC-C12-6-052820-*` |
+
+Gate after these runs, verbatim: `DECISION: PROCEED — 23/23 blocking engineering criteria pass on the current tree`;
+`sync: CLEAN`. Still gated (unchanged by the redesign): AC-C12-8 DPIA, OD-24 / OD-25 / OD-35 / OD-36 / OD-37 and the
+rate-limit values (Owner), M12-EXT-REALTIME (external: TURN, scanner, push). The engineering threshold is not Owner
+acceptance and not real-world validation; every screenshot shows synthetic development accounts and shops.
+
+Not done in this round: a reply / quote block (no reply-to field in `pe-shop-floor/1`); a last-message preview in the
+conversation lists (the conversation documents carry no message text — the list shows the state and the time
+instead); an online state for shops (none exists); file attachments other than images and voice notes (the API
+accepts only those); the serious axe `color-contrast` finding (2 nodes) carried over from before.

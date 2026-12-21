@@ -1,7 +1,6 @@
 // Words for the shop-operations screens (M9 / WP-C9): labels for what the backend returns and one plain
 // sentence for each refusal of docs/commerce/shop-operations.md. Nothing here decides anything — no price,
 // no stock level, no opening state, no transition: it only says, in the console's language, what the API said.
-import { centsToMajor } from '../../../api/commerce';
 import { ShopOpsError } from '../../../api/shopOperations';
 import type { PermissionsMineOut } from '../../../api/governance';
 import { refusalMessage } from '../seller/team/teamText';
@@ -14,11 +13,9 @@ export function permits(mine: PermissionsMineOut, permission: string): boolean {
 
 
 /** Integer minor units as money, e.g. `KES 1,200` / `KES 1,200.50`. Formatting only — never arithmetic. */
-export function formatMoney(cents: number, currency: string): string {
-  const [whole, fraction] = centsToMajor(Math.abs(cents)).split('.');
-  const grouped = Number(whole).toLocaleString('en-KE');
-  return `${cents < 0 ? '−' : ''}${currency} ${grouped}${fraction ? `.${fraction.padEnd(2, '0')}` : ''}`;
-}
+import { formatMoney } from './money';
+
+export { formatMoney };
 
 /** One stock-holding unit (an item, or one of its variants) as a key and as words. */
 export const unitKey = (u: { listing_id: string; variant_id: string | null }) => `${u.listing_id}|${u.variant_id ?? ''}`;

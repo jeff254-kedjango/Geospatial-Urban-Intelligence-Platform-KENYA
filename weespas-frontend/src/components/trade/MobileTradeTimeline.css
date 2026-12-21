@@ -1,0 +1,23 @@
+/* The phone / tablet timeline of /trade (2026-12-20): posts and the cycling sections in one column, the storefront's
+   cards and spacing. Nothing wider than the column; the sections scroll sideways only inside their own scrollers. */
+.tp-timeline { display: grid; gap: var(--space-4); min-width: 0; }
+.tp-timeline__title { margin: var(--space-2) 0 0; font-family: var(--font-heading); font-size: var(--text-lg); font-weight: 800; letter-spacing: -0.01em; color: var(--color-text); }
+.tp-timeline__list { display: grid; gap: var(--space-4); min-width: 0; }
+.tp-timeline__post { min-width: 0; }
+.tp-timeline__post .product-card { margin: 0; max-width: none; }
+.tp-timeline__more { display: flex; justify-content: center; padding: var(--space-2) 0 var(--space-4); }
+.tp-cycle { min-width: 0; }
+.tp-cycle-card {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-2xl);
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-hairline);
+  box-shadow: var(--shadow-soft);
+}
+.tp-cycle-card__title { margin: 0; font-family: var(--font-heading); font-size: var(--text-lg); font-weight: 800; letter-spacing: -0.01em; color: var(--color-text); }
+@media (max-width: 600px) {
+  .tp-cycle-card { padding: var(--space-3); }
+}

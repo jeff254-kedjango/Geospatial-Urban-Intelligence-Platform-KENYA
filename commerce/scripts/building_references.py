@@ -256,6 +256,15 @@ def main(argv: Optional[list[str]] = None) -> int:
         if refusal:
             print(f"building_references: refused: {refusal}", file=sys.stderr)
             return EXIT_REFUSED
+        if args.command in ("export", "apply"):
+            # AC-13H-17: the data mode is derived from COMMERCE_ENV (unset → real; unknown → refused); a real-mode run
+            # refuses a database marked for development data or holding synthetic records
+            from PE.commerce.core import data_origin
+            try:
+                data_origin.check_startup(db.get_bind())
+            except data_origin.DataModeRefused as exc:
+                print(f"building_references: refused: {exc}", file=sys.stderr)
+                return EXIT_REFUSED
         if args.command == "export":
             bundle, stats = bi.export_bundle(db)
             bi.write_private(args.out, bundle)
@@ -287,7 +296,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         return EXIT_REFUSED
     if args.command == "apply" and summary.get("status") == bi.STATUS_PARTIAL:
         print(f"building_references: PARTIAL: {summary['not_applied_stale']} requested change(s) were NOT applied "
-              "(stale: the shop's point changed after the export) — run another round", file=sys.stderr)
+              "(stale: the shop's point changed after the export) — run another round; "
+              f"{summary.get('refused_origin', 0)} link(s) refused for their origin (AC-13H-17: "
+              f"{summary.get('refused_origin_reasons', {})})", file=sys.stderr)
         return EXIT_PARTIAL
     return EXIT_DONE
 

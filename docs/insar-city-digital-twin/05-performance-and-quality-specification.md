@@ -336,6 +336,11 @@ real-world county-scale quality: large-scale acquisition, processing and real-da
 | Credential verified before `professionally_verified` | 100% |
 | Location consistency | Photo GPS (if present) within 100 m of asset, else flagged |
 
+*Note 2026-12-21 (M13).* Implemented in the twin (migration 0029; `twin/api/inspection.py`): the four rows are enforced by
+the database for every writer — how, and what stays external (no automated professional-register check; reviewer
+designations are the Owner's), is recorded in [m13/core-evidence-inventory.md](m13/core-evidence-inventory.md). The
+thresholds above are unchanged. Criterion M13-CORE-1; status only in [milestones/STATUS.md](milestones/STATUS.md).
+
 ### 6.10 Freshness
 
 | Layer | Freshness SLA (provisional) → `outdated` |

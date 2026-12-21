@@ -42,9 +42,11 @@ from .test_privilege_separation import _boot, _drop, _env, _migrate, _run, fresh
 
 HEAD, PREVIOUS = "e3f4a5b6c7d8", "d2e3f4a5b6c7"
 AUTHORITY = "a5b6c7d8e9f0"      # H13-SF: the shop floor's verified authority (follows platform memos, f4a5b6c7d8e9)
-TREE_HEAD = AUTHORITY           # … and is the head of the tree
+CAPABILITIES = "b6c7d8e9f0a1"   # M13 / H13-SF (AC-13H-4, SF-4, SF-5): the distinct capabilities, the scanner principal
+TREE_HEAD = CAPABILITIES        # … and is the head of the tree
 MIGRATION = REPO / "weespas/migrations/versions/e3f4a5b6c7d8_shop_floor.py"
 AUTHORITY_MIGRATION = REPO / "weespas/migrations/versions/a5b6c7d8e9f0_shop_floor_verified_authority.py"
+CAPABILITY_MIGRATION = REPO / "weespas/migrations/versions/b6c7d8e9f0a1_shop_floor_distinct_capabilities.py"
 SECRET = "ROW-SECRET-51d2"
 
 
@@ -167,12 +169,18 @@ def test_the_migration_carries_exactly_the_model_sql_and_is_the_single_head():
     assert tuple(mod.ROW_SECURITY_SQL) == tuple(security.ROW_SECURITY_SQL_E3F4A5B6C7D8)    # released: frozen
     auth = _migration(AUTHORITY_MIGRATION)
     assert (auth.revision, auth.down_revision) == (AUTHORITY, "f4a5b6c7d8e9")
-    assert tuple(auth.VERIFIED_AUTHORITY_SQL) == tuple(security.VERIFIED_AUTHORITY_SQL)
-    # the current definition is the released one with the authority change applied over it: same policy names,
-    # sf_member replaced, sf_member_grants owner-only, nothing else different
-    assert security.ROW_SECURITY_SQL[0] == security.VERIFIED_AUTHORITY_SQL[0] != security.ROW_SECURITY_SQL_E3F4A5B6C7D8[0]
-    assert set(security.ROW_SECURITY_SQL) - set(security.ROW_SECURITY_SQL_E3F4A5B6C7D8) <= set(security.VERIFIED_AUTHORITY_SQL)
+    assert tuple(auth.VERIFIED_AUTHORITY_SQL) == tuple(security.VERIFIED_AUTHORITY_SQL)    # released: frozen
+    cap = _migration(CAPABILITY_MIGRATION)
+    assert (cap.revision, cap.down_revision) == (CAPABILITIES, AUTHORITY)
+    assert tuple(cap.CAPABILITY_RIGHTS_SQL) == tuple(security.CAPABILITY_RIGHTS_SQL)
+    # the current definition is the released one with the authority change and then the capability change applied
+    # over it: same policy names, sf_member replaced twice, sf_member_grants owner-only, nothing else different
+    assert (security.ROW_SECURITY_SQL[0] == security.CAPABILITY_RIGHTS_SQL[0] != security.VERIFIED_AUTHORITY_SQL[0]
+            != security.ROW_SECURITY_SQL_E3F4A5B6C7D8[0])
+    assert set(security.ROW_SECURITY_SQL) - set(security.ROW_SECURITY_SQL_E3F4A5B6C7D8) <= (
+        set(security.VERIFIED_AUTHORITY_SQL) | set(security.CAPABILITY_RIGHTS_SQL))
     assert "sf_member_grants" not in security.ROW_SECURITY_SQL[0] and "'sfa'" in security.ROW_SECURITY_SQL[0]
+    assert "'control'" in security.ROW_SECURITY_SQL[0] and "'control'" not in security.VERIFIED_AUTHORITY_SQL[0]
     assert set(mod.POLICIES) == set(security.ROW_SECURITY_TABLES) == set(m.TABLES)
     assert {t: tuple(n for n, _ in spec) for t, spec in security.POLICY_SPEC.items()} == dict(mod.POLICIES)
     assert ScriptDirectory.from_config(Config(str(REPO / "weespas/alembic.ini"))).get_heads() == [TREE_HEAD]
@@ -233,7 +241,18 @@ def test_a_fresh_install_has_the_row_security_in_force_and_starts(fresh_separate
             # H13-SF: the released authority, names intact — refused by body
             (security._SF_MEMBER_E3F4A5B6C7D8, "sf_member() does not read the verified assertion"),
             ("DROP POLICY sfg_create ON sf_member_grants; CREATE POLICY sfg_create ON sf_member_grants FOR INSERT "
-             "WITH CHECK (user_id = weespas_doc_user())", "sf_member_grants policy sfg_create admits a user's own")):
+             "WITH CHECK (user_id = weespas_doc_user())", "sf_member_grants policy sfg_create admits a user's own"),
+            # M13 / H13-SF (AC-13H-4, SF-4, SF-5): the released four-right authority, a read member's call policy, the
+            # uploader's verdict policy and a missing column-right trigger — names intact, refused
+            (security._SF_MEMBER_A5B6C7D8E9F0, "sf_member() knows only the four rights"),
+            ("DROP POLICY sfk_change ON sf_calls; CREATE POLICY sfk_change ON sf_calls FOR UPDATE "
+             "USING (sf_member(shop_id, 'read')) WITH CHECK (sf_member(shop_id, 'read'))",
+             "sf_calls policy sfk_change lets read-only authority change a call"),
+            ("DROP POLICY sfa_change ON sf_attachments; CREATE POLICY sfa_change ON sf_attachments FOR UPDATE "
+             "USING (uploader_user_id = weespas_doc_user()) WITH CHECK (uploader_user_id = weespas_doc_user())",
+             "sf_attachments policy sfa_change lets the uploader record its own scan verdict"),
+            ("DROP TRIGGER trg_sf_conversations_right_columns ON sf_conversations",
+             "trg_sf_conversations_right_columns on sf_conversations is MISSING")):
         with create_engine(sep.admin_url).begin() as c:
             c.execute(text(damage))
         r = _boot(sep)
@@ -259,6 +278,8 @@ def test_an_upgraded_database_equals_a_fresh_one_and_keeps_its_users(fresh_separ
         c.execute(text("DROP FUNCTION sf_member(text, text)"))
         c.execute(text("DROP FUNCTION sf_moderator()"))
         c.execute(text("DROP FUNCTION sf_keep_columns()"))          # a5b6c7d8e9f0 (its triggers went with the tables)
+        c.execute(text("DROP FUNCTION sf_right_columns()"))         # b6c7d8e9f0a1 (likewise)
+        c.execute(text("DROP FUNCTION sf_scanner(text)"))           # b6c7d8e9f0a1 (its policies went with the tables)
         c.execute(text("ALTER TABLE users DROP COLUMN shop_presence_visibility, DROP COLUMN share_phone_with_shops"))
         c.execute(text(f"UPDATE alembic_version SET version_num = '{PREVIOUS}'"))
     assert _boot(upgraded).returncode == 3                        # this release refuses the previous schema
@@ -280,11 +301,13 @@ def test_an_upgraded_database_equals_a_fresh_one_and_keeps_its_users(fresh_separ
                                         AND pg_get_userbyid(c.relowner) NOT LIKE '%weespas\\_owner'""")).all()
             funcs = c.execute(text("""SELECT p.proname, p.prosecdef, pg_get_functiondef(p.oid),
                                              has_function_privilege('public', p.oid, 'EXECUTE')
-                                        FROM pg_proc p WHERE p.proname IN ('sf_member', 'sf_moderator', 'sf_erase_user', 'sf_keep_columns')
+                                        FROM pg_proc p WHERE p.proname IN ('sf_member', 'sf_moderator', 'sf_erase_user', 'sf_keep_columns',
+                                                                           'sf_scanner', 'sf_right_columns')
                                        ORDER BY 1""")).all()
             trig = c.execute(text("""SELECT tgname, tgrelid::regclass::text, tgtype, tgenabled::text,
                                              encode(tgargs, 'escape') FROM pg_trigger
                                       WHERE tgname = 'trg_users_sf_erase' OR tgname LIKE 'trg\\_sf\\_%\\_keep\\_columns'
+                                         OR tgname LIKE 'trg\\_sf\\_%\\_right\\_columns'
                                       ORDER BY 1""")).all()
             return ([tuple(r) for r in cols], [tuple(r) for r in pols], [tuple(r) for r in cons],
                     [tuple(r) for r in idx], owners, [tuple(r) for r in funcs], [tuple(r) for r in trig])
@@ -294,11 +317,11 @@ def test_an_upgraded_database_equals_a_fresh_one_and_keeps_its_users(fresh_separ
     assert u[1] == f[1] and len(f[1]) == 36                       # policies, with their expressions
     assert u[2] == f[2] and u[3] == f[3]                          # constraints, indexes
     assert f[4] == [] and u[4] == []                              # everything owned by the owner role
-    assert u[5] == f[5] and u[6] == f[6] and len(f[6]) == 1 + len(security.KEEP_TRIGGERS)   # functions, triggers
+    assert u[5] == f[5] and u[6] == f[6] and len(f[6]) == 1 + len(security.KEEP_TRIGGERS) + len(security.RIGHT_TRIGGERS)
     # exactly one SECURITY DEFINER function — the erasure trigger's — and nobody may EXECUTE it (nor the column keeper)
     assert [(name, definer, public) for name, definer, _body, public in f[5]] == [
         ("sf_erase_user", True, False), ("sf_keep_columns", False, False), ("sf_member", False, True),
-        ("sf_moderator", False, True)]
+        ("sf_moderator", False, True), ("sf_right_columns", False, False), ("sf_scanner", False, True)]
     with create_engine(upgraded.admin_url).connect() as c:
         assert security.findings(c, owner=upgraded.model.owner) == []
         # every existing user kept, with the fail-closed defaults
@@ -625,13 +648,12 @@ def test_h13_sf_a_permitted_update_never_changes_who_or_where(seeded):
             with db.begin_nested():
                 db.execute(text("UPDATE sf_calls SET accepted_by_user_id = NULL WHERE id = :i"), {"i": s["call_a"]})
         db.commit()
-    # the customer cannot rewrite their prompt's sender or re-point an opened prompt, nor disown their upload
+    # the customer cannot rewrite their prompt's sender or re-point an opened prompt, nor disown their upload —
+    # since b6c7d8e9f0a1 (SF-5) the uploader may update NO column of its attachment (the verdict is the scanner's):
+    # the row is not even updatable for it
     with As(sep, s["cust_a"]) as db:
-        with pytest.raises(DBAPIError) as exc:
-            with db.begin_nested():
-                db.execute(text("UPDATE sf_attachments SET uploader_user_id = :v WHERE id = :i"),
-                           {"v": s["cust_b"], "i": s["att_a"]})
-        assert exc.value.orig.pgcode == "42501"
+        assert db.execute(text("UPDATE sf_attachments SET uploader_user_id = :v WHERE id = :i"),
+                          {"v": s["cust_b"], "i": s["att_a"]}).rowcount == 0
         with pytest.raises(DBAPIError) as exc:
             with db.begin_nested():
                 db.execute(text("UPDATE sf_prompts SET sender_user_id = :v WHERE id = :i"),
@@ -877,3 +899,152 @@ def test_ac_c12_7_a_concurrent_flood_delivers_nothing_above_the_limit_on_postgre
     delivered = w.read(customer, cid, limit=200)
     assert len(delivered) == limit                                 # 0 deliveries above the limit
     assert sorted(x["seq"] for x in delivered) == list(range(1, limit + 1))        # no lost or duplicated sequence
+
+
+# ---- M13 / H13-SF: the nine capabilities are distinct in the database (AC-13H-4); the scanner is its own principal
+#      (gap register SF-5, AC-13H-5) ------------------------------------------------------------------------------
+
+def _refused(db, stmt: str, params: dict) -> bool:
+    """True when the statement raises (a policy WITH CHECK / a trigger) or changes no row (a policy USING)."""
+    try:
+        with db.begin_nested():
+            return db.execute(text(stmt), params).rowcount == 0
+    except DBAPIError:
+        return True
+
+
+def test_h13_sf_read_only_authority_performs_no_reply_prompt_call_management_attachment_or_control(seeded):
+    """AC-13H-4: each write capability is its own right; ``read`` opens none of them — by direct SQL, as the API
+    credential, with a genuine verified principal carrying exactly the rights named."""
+    sep, s = seeded, seeded.sf
+    a, conv, call, cust = s["shop_a"], s["conv_a"], s["call_a"], s["cust_a"]
+    me = s["member_a"]
+    block = ("INSERT INTO sf_blocks (shop_id, customer_user_id, blocked_by, kind, actor_user_id, created_at) "
+             "VALUES (:s, :c, 'shop', 'block', :me, now())")
+    attach = ("INSERT INTO sf_attachments (id, conversation_id, shop_id, uploader_user_id, kind, content_type, "
+              "size_bytes, sha256, state, created_at) VALUES (:id, :conv, :s, :me, 'image', 'image/png', 1, :h, :st, now())")
+    system = ("INSERT INTO sf_messages (id, conversation_id, shop_id, seq, sender_kind, sender_user_id, kind, body, "
+              "created_at) VALUES (:id, :conv, :s, 50, 'system', :me, 'call', 'x', now())")
+    p = {"s": a, "c": cust, "me": me, "conv": conv, "k": call, "h": "0" * 64}
+
+    def att(state="quarantined"):
+        return {**p, "id": "att-" + uuid.uuid4().hex[:8], "st": state}
+
+    with As(sep, me, rights={a: ("read",)}) as db:
+        assert db.query(m.Conversation).count() == 1 and db.query(m.Call).count() == 1      # it does read
+        assert _refused(db, "UPDATE sf_calls SET state = 'ended', ended_by = 'shop' WHERE id = :k", p)   # call mgmt
+        assert _refused(db, system, {**p, "id": "msg-" + uuid.uuid4().hex[:8]})                       # call line
+        assert _refused(db, "UPDATE sf_conversations SET state = 'ended', ended_by = 'shop', ended_at = now() "
+                            "WHERE id = :conv", p)                                                     # end = control
+        assert _refused(db, "UPDATE sf_conversations SET last_seq = 99 WHERE id = :conv", p)
+        assert _refused(db, "UPDATE sf_conversations SET customer_read_seq = 2 WHERE id = :conv", p)
+        assert _refused(db, block, p)                                                                  # control
+        assert _refused(db, attach, att())                                                             # attachment
+        assert _refused(db, "INSERT INTO sf_messages (id, conversation_id, shop_id, seq, sender_kind, sender_user_id, "
+                            "kind, body, created_at) VALUES (:id, :conv, :s, 51, 'shop', :me, 'text', 'x', now())",
+                        {**p, "id": "msg-" + uuid.uuid4().hex[:8]})                                     # reply
+        prompt = ("INSERT INTO sf_prompts (id, shop_id, customer_user_id, sender_user_id, sender_name, sender_role_title, "
+                  "shop_name, state, expires_at, created_at) VALUES (:id, :s, :c, :me, '', '', '', 'pending', now(), now())")
+        assert _refused(db, prompt, {**p, "id": "pr-" + uuid.uuid4().hex[:8]})                         # prompt
+    with As(sep, me, rights={a: ("read", "prompt")}) as db:                     # … the same statement, with the right
+        db.execute(text(prompt), {**p, "id": "pr-" + uuid.uuid4().hex[:8]})
+        db.rollback()
+    with As(sep, me, rights={a: ("read",)}) as db:
+        # what read does write: the shop's own read marker
+        assert db.execute(text("UPDATE sf_conversations SET shop_read_seq = 2 WHERE id = :conv"), p).rowcount == 1
+    # reply no longer opens attachments, blocks or ends (until b6c7d8e9f0a1 it opened the first two)
+    with As(sep, me, rights={a: ("read", "reply")}) as db:
+        assert _refused(db, block, p) and _refused(db, attach, att())
+        assert _refused(db, "UPDATE sf_conversations SET state = 'ended' WHERE id = :conv", p)
+        assert _refused(db, "UPDATE sf_calls SET state = 'ended' WHERE id = :k", p)
+    # each right opens exactly its own write
+    with As(sep, me, rights={a: ("read", "attach")}) as db:
+        assert _refused(db, attach, att("clean"))                       # never created as scanned, by anybody
+        db.execute(text(attach), att())                                 # quarantined, unscanned: admitted
+        assert _refused(db, block, p)
+    with As(sep, me, rights={a: ("read", "manage")}) as db:
+        # manage is THE accepting member's: the call has no accepting member → no row
+        assert _refused(db, "UPDATE sf_calls SET state = 'ended' WHERE id = :k", p)
+    owner_db, owner_eng = _owner_session(sep)
+    owner_db.execute(text("UPDATE sf_calls SET accepted_by_user_id = :me, state = 'accepted' WHERE id = :k"), p)
+    owner_db.commit()
+    with As(sep, me, rights={a: ("read", "manage")}) as db:
+        assert db.execute(text("UPDATE sf_calls SET state = 'connected' WHERE id = :k"), p).rowcount == 1
+        db.execute(text(system), {**p, "id": "msg-" + uuid.uuid4().hex[:8]})
+        assert _refused(db, block, p)
+        db.rollback()
+    with As(sep, s["member_b"], rights={s["shop_b"]: ("read", "manage", "control", "answer")}) as db:
+        assert _refused(db, "UPDATE sf_calls SET state = 'ended' WHERE id = :k", p)     # another shop: nothing
+    with As(sep, me, rights={a: ("read", "control")}) as db:
+        db.execute(text(block), p)
+        assert db.execute(text("UPDATE sf_conversations SET state = 'ended', ended_by = 'shop', ended_at = now() "
+                               "WHERE id = :conv"), p).rowcount == 1
+        assert db.execute(text("UPDATE sf_calls SET state = 'ended' WHERE id = :k"), p).rowcount == 1
+        assert db.execute(text("DELETE FROM sf_blocks WHERE shop_id = :s AND blocked_by = 'shop'"), p).rowcount == 1
+        db.rollback()
+    # the conversation's own customer ends / reopens it without any shop right
+    with As(sep, cust) as db:
+        assert db.execute(text("UPDATE sf_conversations SET state = 'ended', ended_by = 'customer' "
+                               "WHERE id = :conv"), p).rowcount == 1
+        db.rollback()
+    owner_db.close()
+    owner_eng.dispose()
+
+
+def _scanner_session(sep, attachment_id: str, role: str | None = None):
+    engine = create_engine(sep.url(role or sep.app))
+    db = sessionmaker(bind=engine)()
+    db_context.bind(db, db_context.attachment_scan(attachment_id))
+    return db, engine
+
+
+def test_h13_sf_5_the_uploader_never_records_a_scan_verdict_and_the_scanner_only_that(seeded):
+    """Gap register SF-5: the verdict of a scan is written under the SCANNER principal (one attachment, no user), never
+    under the uploader's — who may only create its attachment quarantined and unscanned."""
+    sep, s = seeded, seeded.sf
+    a, conv, cust = s["shop_a"], s["conv_a"], s["cust_a"]
+    new = "att-" + uuid.uuid4().hex[:8]
+    ins = ("INSERT INTO sf_attachments (id, conversation_id, shop_id, uploader_user_id, kind, content_type, size_bytes, "
+           "sha256, state, scanner, created_at) VALUES (:id, :conv, :s, :u, 'image', 'image/png', 1, :h, :st, :sc, now())")
+    p = {"conv": conv, "s": a, "u": cust, "h": "0" * 64}
+    with As(sep, cust) as db:
+        for state, engine in (("clean", None), ("quarantined", "local-test"), ("infected", None)):
+            assert _refused(db, ins, {**p, "id": "att-" + uuid.uuid4().hex[:8], "st": state, "sc": engine}), state
+        db.execute(text(ins), {**p, "id": new, "st": "quarantined", "sc": None})
+        db.commit()
+    with As(sep, cust) as db:                                      # the uploader cannot record the verdict itself
+        assert _refused(db, "UPDATE sf_attachments SET state = 'clean', scanner = 'me' WHERE id = :i", {"i": new})
+    # the scanner principal: exactly that attachment, nothing else in the shop floor
+    db, eng = _scanner_session(sep, new)
+    try:
+        assert db.query(m.Attachment).count() == 1 and db.get(m.Attachment, new) is not None
+        assert db.query(m.Conversation).count() == 0 and db.query(m.Message).count() == 0
+        assert _refused(db, "UPDATE sf_attachments SET state = 'clean' WHERE id = :i", {"i": s["att_a"]})
+        assert _refused(db, "UPDATE sf_attachments SET uploader_user_id = 'x' WHERE id = :i", {"i": new})   # keeper
+        assert db.execute(text("UPDATE sf_attachments SET state = 'infected', scanner = 'local-test', "
+                               "scanned_at = now() WHERE id = :i"), {"i": new}).rowcount == 1
+        db.commit()
+        # an infected verdict is final: the scanner itself cannot turn it clean
+        assert _refused(db, "UPDATE sf_attachments SET state = 'clean' WHERE id = :i", {"i": new})
+    finally:
+        db.close()
+        eng.dispose()
+    # the scanner principal is the API's: the worker credential presenting it gains nothing
+    db, eng = _scanner_session(sep, new, role=sep.worker)
+    try:
+        try:
+            assert db.query(m.Attachment).count() == 0
+        except DBAPIError:
+            pass
+    finally:
+        db.close()
+        eng.dispose()
+    # a USER assertion carrying an "att" claim is no scanner
+    with create_engine(sep.url(sep.app)).connect() as c:
+        from .conftest import TEST_ASSERTION_KEYS
+        token = TEST_ASSERTION_KEYS["api"].mint(audience=A.AUD_WEESPAS, purpose="user", subject=cust,
+                                                extra={"unl": [], "ae": 0, "att": new}, cnf=A.process_presenter().jwk())
+        with c.begin():
+            A.establish(c, token, A.AUD_WEESPAS)
+            assert c.execute(text("SELECT sf_scanner(:i)"), {"i": new}).scalar() is False
+            assert c.execute(text("UPDATE sf_attachments SET state = 'clean' WHERE id = :i"), {"i": new}).rowcount == 0

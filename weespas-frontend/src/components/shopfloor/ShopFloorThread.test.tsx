@@ -7,7 +7,7 @@ import { MicIndicator } from './ui';
 import { resetMicForTests } from './mic';
 import type { SfConversation, SfMessage } from '../../api/shopfloor';
 import {
-  conversation, FakeMediaRecorder, message, mockGeolocation, mockMediaRecorder, mockMicrophone, mockShopFloorApi, problem,
+  conversation, FakeMediaRecorder, message, mockGeolocation, mockMediaRecorder, mockMicrophone, mockShopFloorApi, problem, type SfRecorded,
   shopConversation, shopMessage, type SfReply,
 } from '../../test-utils/shopFloorHarness';
 
@@ -25,7 +25,7 @@ const Harness: React.FC<{ initial?: SfConversation; side?: 'customer' | 'shop'; 
   );
 };
 
-function threadApi(messages: SfMessage[], extra: Record<string, SfReply | ((c: any) => SfReply)> = {}, conv = conversation()) {
+function threadApi(messages: SfMessage[], extra: Record<string, SfReply | ((c: SfRecorded) => SfReply)> = {}, conv = conversation()) {
   return mockShopFloorApi({
     [`GET ${BASE}/messages`]: (call) => {
       const after = Number(call.query.get('after_seq') ?? 0);
@@ -450,5 +450,61 @@ describe('ShopFloorThread', () => {
     expect(accept).toHaveFocus();
     fireEvent.click(cancel);
     expect(opener).toHaveFocus();
+  });
+  describe('redesign (2026-12-20)', () => {
+    it('groups a run of one sender, separates days and marks where the unread messages start', async () => {
+      const a = message({ body: 'first', created_at: '2026-12-16T09:00:00+00:00' });
+      const b = message({ body: 'second', created_at: '2026-12-16T09:01:00+00:00' });
+      const c = shopMessage({ body: 'reply', created_at: '2026-12-17T08:00:00+00:00' });
+      threadApi([a, b, c], {}, conversation({ read_seq: b.seq }));
+      render(<Harness />);
+      const rows = await screen.findAllByTestId('sf-message');
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toHaveClass('sf-msg--start');
+      expect(rows[1]).not.toHaveClass('sf-msg--start');
+      expect(rows[1]).toHaveClass('sf-msg--end');
+      expect(rows[2]).toHaveClass('sf-msg--start');
+      expect(screen.getAllByTestId('sf-day-separator')).toHaveLength(2);
+      const unread = screen.getByTestId('sf-unread-separator');
+      expect(unread).toHaveTextContent('Unread messages');
+      // the separator sits right before the first unread message
+      expect(unread.nextElementSibling).toBe(rows[2]);
+      // every own message still says its status in words
+      expect(within(rows[0]).getByTestId('sf-message-status')).toHaveTextContent('Sent');
+      expect(within(rows[1]).getByTestId('sf-message-status')).toHaveTextContent('Sent');
+    });
+
+    it('does not move a reader who scrolled up: a "new messages" button appears and takes them down', async () => {
+      const list = [shopMessage({ body: 'one' })];
+      threadApi(list);
+      render(<Harness />);
+      await screen.findByText('one');
+      const ol = screen.getByTestId('sf-messages');
+      let top = 0;
+      Object.defineProperty(ol, 'scrollHeight', { configurable: true, get: () => 1000 });
+      Object.defineProperty(ol, 'clientHeight', { configurable: true, get: () => 200 });
+      Object.defineProperty(ol, 'scrollTop', { configurable: true, get: () => top, set: (v: number) => { top = v; } });
+      top = 100;
+      fireEvent.scroll(ol);
+      list.push(shopMessage({ body: 'two' }));
+      const pill = await screen.findByTestId('sf-new-messages', undefined, { timeout: 3000 });
+      expect(pill).toHaveTextContent('1 new message');
+      expect(top).toBe(100);                       // the reader was not yanked down
+      fireEvent.click(pill);
+      expect(top).toBe(1000);
+      expect(screen.queryByTestId('sf-new-messages')).toBeNull();
+    });
+
+    it('a voice note offers a playback speed', async () => {
+      threadApi([shopMessage({ kind: 'voice_note', body: null, attachment: { id: 'a9', kind: 'audio', content_type: 'audio/webm', size_bytes: 9, duration_ms: 5000, available: true, scan: 'clean' } })]);
+      render(<Harness />);
+      const speed = await screen.findByTestId('sf-voice-speed');
+      expect(speed).toHaveTextContent('1×');
+      fireEvent.click(speed);
+      expect(speed).toHaveTextContent('1.5×');
+      fireEvent.click(speed);
+      fireEvent.click(speed);
+      expect(speed).toHaveTextContent('1×');
+    });
   });
 });

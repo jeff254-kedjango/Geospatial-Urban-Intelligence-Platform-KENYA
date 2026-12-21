@@ -204,7 +204,8 @@ def test_removing_the_point_unmaps_the_shop_but_not_one_with_listings(client, db
         ("unmapped", None, None, "unchecked")
     assert _by_building(client, [WSP_A]) == []
     bundle, _ = bi.export_bundle(db_session)
-    assert bundle["references"] == [{"external_id": shop["id"], "action": "unlink", "source_state": "unmapped:1"}]
+    assert bundle["references"] == [{"external_id": shop["id"], "action": "unlink", "source_state": "unmapped:1",
+                                     "origin": "real"}]           # M13 AC-13H-17: + the shop's record origin
     # the twin's answer is stored as "no building"; a second round changes nothing
     doc = _twin_result([{"external_id": shop["id"], "action": "unlink", "status": "unlinked", "wsp_id": WSP_A,
                          "source_state": "unmapped:1"}])

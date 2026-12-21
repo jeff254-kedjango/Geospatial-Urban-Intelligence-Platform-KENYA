@@ -14,6 +14,7 @@
     GET    /shops/{shop_id}/baskets, /shops/{shop_id}/baskets/{basket_id}      sales.basket.manage
     PUT    /shops/{shop_id}/baskets/{basket_id}/items                          sales.basket.manage (assist)
     GET    /shops/{shop_id}/shop-orders, /shops/{shop_id}/shop-orders/{shop_order_id}   sales.order.read
+           (?awaiting=true: only the orders awaiting the shop's acceptance — closed-shop acceptance, §9.7)
     POST   /shops/{shop_id}/shop-orders/{shop_order_id}/fulfilment             sales.fulfilment.update
     POST   /shops/{shop_id}/shop-orders/{shop_order_id}/cancel                 sales.order.cancel
     POST   /shops/{shop_id}/shop-orders/{shop_order_id}/notes                  sales.fulfilment.update
@@ -178,11 +179,14 @@ def note_my_shop_order(shop_order_id: str, body: schemas.NoteBody, db: Session =
 @router.get("/shops/{shop_id}/shop-orders", response_model=schemas.ShopOrderPage)
 @declare("sales.order.read", binding=MEMBERSHIP, scope=SCOPE_SHOP)
 def list_shop_orders(shop_id: str, status: Optional[str] = None, limit: Optional[int] = Query(default=None, ge=1),
-                     cursor: Optional[str] = None, db: Session = Depends(scoped_db),
+                     cursor: Optional[str] = None, awaiting: bool = False, db: Session = Depends(scoped_db),
                      ctx: Authorised = Depends(authorised)):
+    """The shop's orders, newest first. ``awaiting=true``: only those awaiting the shop's acceptance now (an order
+    placed while the shop was closed — accept it before its ``acceptance.deadline`` or the system cancels it)."""
     def run():
         rows, next_cursor = shop_orders.shop_orders(db, ctx.authority, status=status,
-                                                    limit=operations.page_size(limit), cursor=cursor)
+                                                    limit=operations.page_size(limit), cursor=cursor,
+                                                    awaiting=awaiting)
         return {"items": rows, "next_cursor": next_cursor}
     return _run(db, run)
 
@@ -200,7 +204,9 @@ def move_fulfilment(shop_id: str, shop_order_id: str, body: schemas.FulfilmentMo
                     db: Session = Depends(scoped_db), ctx: Authorised = Depends(authorised),
                     _principal: CommercePrincipal = Depends(_require_write)):
     """Move the order ONE legal step of the fulfilment machine. Anything else is 409 ``invalid-transition``: a
-    client cannot set an arbitrary state. A fulfilment state says nothing about payment."""
+    client cannot set an arbitrary state. A fulfilment state says nothing about payment. Accepting an order placed
+    while the shop was closed (``placed → accepted``) holds only before its acceptance deadline: afterwards 409
+    ``acceptance-window-closed`` (the system has cancelled it)."""
     ctx.attribute(shop_id=shop_id, shop_order_id=shop_order_id, to=body.to)
     return _run(db, lambda: shop_orders.advance(db, ctx.authority, shop_order_id, body.to, body.note))
 

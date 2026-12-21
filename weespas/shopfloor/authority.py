@@ -12,8 +12,9 @@ unreachable or erroring Commerce, a malformed answer, a session without a device
 ``Denied.reason`` says which, with a fixed code and never a credential.
 
 Caching: a READ authority (presence / profile / conversations — non-sensitive, polled every second by an open
-console) is reused for ``authority_cache_s`` (default 3 s) per (user, session, shop, permission). An ACTION authority
-(reply / prompt / call) is never cached: Commerce decides, and attributes, every one.
+console — and call management, polled with every call signal) is reused for ``authority_cache_s`` (default 3 s) per
+(user, session, shop, permission). An ACTION authority (reply / prompt / call answer / attachment / customer control)
+is never cached: Commerce decides, and attributes, every one.
 
 After every answer the member's DATABASE authority follows it (H13-SF, 2026-12-19): an "allowed" opens the matching
 right in the shop in the request's VERIFIED database principal (core/db_context.py ``sfa`` — signed by this process,
@@ -40,7 +41,16 @@ from PE.weespas.shopfloor import config as cfg
 
 FORMAT = "pe-commerce-shop-floor-authority/1"
 PRESENCE, PROFILE, CONVERSATIONS, REPLY, PROMPT, CALL = "presence", "profile", "conversations", "reply", "prompt", "call"
+CALL_MANAGE, ATTACHMENT, CONTROL = "call-manage", "attachment", "control"
 # capability → (HTTP method, Commerce permission, the database right it opens)
+#
+# M13 / H13-SF (AC-13H-4, gap register SF-4): the nine shop-floor capabilities are DISTINCT — conversation read,
+# reply, customer prompt, customer profile, call answer / manage, presence, attachments, customer controls (block,
+# end a conversation) and platform moderation (Weespas staff: service.reports_queue / sf_moderator(), never a shop
+# membership). Each shop capability is its own Commerce permission and opens its own database right; read-only
+# authority (``read``) opens no write: not a reply, a prompt, a call state change, an attachment or a customer control.
+# Presence (Redis) and the profile (the customer's own users row, read by this process) have no shop-floor row, so
+# they open no database right: Weespas enforces them, Commerce decides them.
 CAPABILITIES: dict[str, tuple[str, str, Optional[str]]] = {
     PRESENCE: ("GET", "customers.presence.read", None),
     PROFILE: ("GET", "customers.profile.read", None),
@@ -48,6 +58,10 @@ CAPABILITIES: dict[str, tuple[str, str, Optional[str]]] = {
     REPLY: ("POST", "customers.conversation.reply", "reply"),
     PROMPT: ("POST", "customers.prompt.send", "prompt"),
     CALL: ("POST", "customers.call.answer", "answer"),
+    # polled with every call signal: a READ-style (cached, unattributed) authority — the accept is the attributed act
+    CALL_MANAGE: ("GET", "customers.call.manage", "manage"),
+    ATTACHMENT: ("POST", "customers.attachment.send", "attach"),
+    CONTROL: ("POST", "customers.control.manage", "control"),
 }
 TOKEN_TTL_S = 30
 # the ONE scope of the token minted for the authority door: it opens nothing else in Commerce

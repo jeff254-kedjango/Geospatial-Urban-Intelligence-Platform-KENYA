@@ -5,6 +5,10 @@
 .trade-page {
   max-width: var(--container-max, 1200px);
   margin: 0 auto;
+  /* At least a screen tall from the first frame (2026-12-21): while the session and the first posts load, the site
+     footer stays below the fold instead of showing and then jumping away. */
+  min-height: 100vh;
+  box-sizing: border-box;
   /* Top padding clears the FIXED navbar (real height ≈ 88px: --navbar-height 64 + 2×--space-3
      padding) and adds a deliberate --space-4 margin, so the trending rail — now the first child —
      sits flush under the navbar separated only by that margin (req: "no space … unless a margin").
@@ -56,19 +60,7 @@
 
 /* Inline actionable retry inside the always-visible feed column — the mobile/tablet path to
    re-request precise location (the right-rail "Use my location" button is hidden <1101px). */
-.trade-page__geo-retry {
-  background: none;
-  border: none;
-  padding: 0;
-  font: inherit;
-  font-size: 0.8rem;
-  color: var(--color-primary-text);
-  font-weight: 600;
-  cursor: pointer;
-  text-decoration: underline;
-}
-
-.trade-page__geo-retry:hover { filter: brightness(0.92); }
+.trade-page__geo-retry { font-size: 0.8rem; color: var(--color-primary-text); }
 .trade-page__geo-retry:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 2px; border-radius: 2px; }
 
 /* Sign-in gate */
@@ -78,16 +70,6 @@
   gap: var(--space-4);
   text-align: center;
   padding: var(--space-10) var(--space-5);
-}
-
-.trade-page__cta {
-  display: inline-block;
-  background: var(--action-bg);
-  color: var(--action-fg);
-  border-radius: var(--radius-pill, 999px);
-  padding: var(--space-3) var(--space-6);
-  font-weight: var(--weight-semibold);
-  text-decoration: none;
 }
 
 /* Mobile: halve the horizontal gap between the feed column and the viewport edges so the cards use
@@ -135,40 +117,11 @@
   gap: var(--space-4);
 }
 
-/* The location + Sell buttons share ONE box model so they match width AND height exactly; only the
-   fill differs (solid Sell vs outlined location). Full-width within the 248px column. */
-.trade-page__rail-btn {
-  display: block;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 10px var(--space-4);
-  border-radius: var(--radius-pill, 999px);
-  font-family: inherit;
-  font-size: 0.9rem;
-  font-weight: var(--weight-semibold);
-  text-align: center;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.trade-page__rail-btn--solid {
-  border: 1px solid var(--action-bg);
-  background: var(--action-bg);
-  color: var(--action-fg);
-}
-
-.trade-page__rail-btn--solid:hover { filter: brightness(1.05); }
-
-.trade-page__rail-btn--ghost {
-  border: 1px solid var(--color-primary-border);
-  background: transparent;
-  color: var(--color-primary-text);
-}
-
-.trade-page__rail-btn--ghost:hover {
-  background: var(--selected-bg);
-  color: var(--selected-fg);
-}
+/* Rail actions (2026-12-20): the storefront's pill buttons (.st-btn) — Sell primary, My orders + location ghost —
+   two to a row, the location search spanning the row. */
+.trade-page__rail-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+.trade-page__rail-btn { width: 100%; box-sizing: border-box; }
+.trade-page__rail-btn--wide { grid-column: 1 / -1; }
 
 /* Honest auto-widen note above the rail's video shelf: the nearby shorts came from beyond the
    buyer's immediate radius, so we say how far (distance only — never a delivery claim). Calm
@@ -255,4 +208,22 @@
    image's max-height: 100% does not bind inside the auto-sized stage grid, so the width carries it.) */
 .trade-page__feed-col .media-carousel[data-box-w] .media-carousel__img {
   max-width: calc(100% - 10px * var(--media-ratio, 1));
+}
+
+/* ── Phones + tablets (2026-12-20): one timeline column ──
+   Composer → Trending pills → WeesStock → Quick Buys → posts with the cycling sections. The column is the composer's
+   width on a tablet (centred, up to 640px) and the full width on a phone; every child may shrink (min-width: 0) and
+   nothing is wider than the column — a section scrolls sideways only inside its own scroller with visible buttons.
+   The bottom padding keeps the last post clear of the dock and of the floating cart above it. */
+.trade-page__layout--compact { display: block; }
+.trade-page__layout--compact .trade-page__feed-col { align-items: stretch; max-width: 640px; margin: 0 auto; }
+.trade-page__layout--compact .composer,
+.trade-page__layout--compact .trade-page__toggle-row { max-width: none; }
+.trade-page__compact { display: grid; gap: var(--space-5); min-width: 0; }
+.trade-page__compact[hidden] { display: none; }
+.trade-page__section { min-width: 0; }
+.trade-page__section:empty { display: none; }   /* e.g. no boost reaches the locality: no Trending pills, no gap */
+.trade-page__layout--compact .markets-section { margin: 0; }
+@media (max-width: 1100px) {
+  .trade-page { padding-bottom: calc(var(--bottom-nav-height) + var(--safe-area-bottom) + 96px); overflow-x: clip; }
 }

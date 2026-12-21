@@ -11,7 +11,8 @@ never silently partial).
 
 Scope classes (the policy of each table: ``POLICIES``)
   public-read          rows anyone may read (published catalogue and discovery); writes by the owner only.
-                       sellers, shops, listings, reviews, listing_comments, neighbourhoods. Row-level only: the
+                       sellers, shops, listings, reviews, listing_comments, neighbourhoods.
+  moderation (WP-C13)  review_reports, review_moderation_cases, review_disputes — core/rls_moderation.py. Row-level only: the
                        COLUMNS a response carries are the API schema's (no row policy can hide a column).
   private-business     the business owner (businesses.owner_user_uuid): businesses, business_identity_events.
   private-shop         the owner of the shop (shops.seller_id → sellers.user_uuid, or shops.business_id → owner):
@@ -34,10 +35,14 @@ served by owner-owned views that expose counts only — never the rows (``VIEWS`
 
 The principal's policies name commerce_app ONLY (a purpose role setting a principal gains nothing); the public-read
 policies name PUBLIC. Purpose roles (OD-28) get exactly their purpose's rows; nothing else names them:
-  commerce_sweeper     orders pending (REQUESTED / OFFERED / COUNTERED) → EXPIRED only; their events
+  commerce_sweeper     orders pending (REQUESTED / OFFERED / COUNTERED) → EXPIRED only; their events; the receipt
+                       outbox; shop orders whose closed-shop acceptance window passed → cancelled by the system,
+                       their stock returned, the notices (core/rls_acceptance.py)
   commerce_references  shops (update the building reference), shop_building_reviews, business_identity_events,
                        building_reviewer_designations (read)
-  commerce_staff       shop_sponsored_cap_overrides (read / decide), listing_comments (moderate)
+  commerce_staff       shop_sponsored_cap_overrides (read / decide), listing_comments (moderate), review moderation:
+                       reports (read), cases and disputes (read / decide), the decision and outcome rows of
+                       business_identity_events (core/rls_moderation.py)
   commerce_ranking     SETTLED orders (peer sales of the ranking card; read)
   commerce_weesstock   orders, receipts, listing_inquiries of sellers who CONSENTED (sellers.weesstock_listed; read)
 
@@ -295,6 +300,26 @@ from PE.commerce.core.rls_development import (  # noqa: E402
 POLICIES = POLICIES + tuple(Policy(table, name, command, using=using, check=check, to=to)
                             for table, name, command, using, check, to in DEVELOPMENT_POLICIES)
 
+# --- closed-shop order acceptance (Owner instruction of 2026-12-20): the order-acceptance worker's reach (purpose
+# sweeper — the system's cancellation of an order the shop did not accept in time) and the order notices —
+# core/rls_acceptance.py (literal SQL; the notices append-only for every role).
+from PE.commerce.core.rls_acceptance import (  # noqa: E402
+    ACCEPTANCE_GUARD_DDL, ACCEPTANCE_GUARDS, ACCEPTANCE_POLICIES,
+)
+
+POLICIES = POLICIES + tuple(Policy(table, name, command, using=using, check=check, to=to)
+                            for table, name, command, using, check, to in ACCEPTANCE_POLICIES)
+
+# --- review moderation and disputes (M13 / WP-C13, AC-C13-2): reports, the moderation queue, disputes, and platform
+# moderation's rows of the existing business audit log — core/rls_moderation.py (literal SQL; reports append-only,
+# decisions and outcomes never rewritten).
+from PE.commerce.core.rls_moderation import (  # noqa: E402
+    MODERATION_GUARD_DDL, MODERATION_GUARDS, MODERATION_POLICIES, MODERATION_SQLITE_DDL,
+)
+
+POLICIES = POLICIES + tuple(Policy(table, name, command, using=using, check=check, to=to)
+                            for table, name, command, using, check, to in MODERATION_POLICIES)
+
 # Aggregates of private rows that the public surfaces show (counts only). Owned by the owner role: a view reads its
 # tables with its OWNER's rights, and the owner's all-rows policy lets it count every row. Nothing but the
 # aggregate leaves the view.
@@ -309,6 +334,12 @@ VIEWS: dict[str, str] = {
     # INSERT / UPDATE / DELETE grant on every owner relation (ops/db/privileges.py apply_grants) can never write
     # businesses through it with the owner's rights (tests/test_discovery_postgres.py proves the refusal).
     "public_business_names": "SELECT DISTINCT id AS business_id, trading_name FROM businesses WHERE status = 'active'",
+    # M13 / WP-C13 (AC-C13-2): per review, whether a moderation decision hides it and the id of its OPEN case (a
+    # reporter files into a case another person opened without reading it) — nothing else of a case: no reporter, no
+    # reason, no moderator. Aggregated, so not auto-updatable (no write through it).
+    "review_moderation_flags": "SELECT review_id, max(CASE WHEN state = 'open' THEN id END) AS open_case_id, "
+                               "max(CASE WHEN hidden THEN 1 ELSE 0 END) AS hidden FROM review_moderation_cases "
+                               "GROUP BY review_id",
 }
 
 TABLES: tuple[str, ...] = tuple(dict.fromkeys(p.table for p in POLICIES))
@@ -450,7 +481,7 @@ SQLITE_GUARD_DDL: tuple[str, ...] = (
     f"CREATE TRIGGER IF NOT EXISTS {SHOPS_BUSINESS_TRIGGER} BEFORE UPDATE OF business_id ON shops "
     "WHEN OLD.business_id IS NOT NULL AND NEW.business_id IS NOT OLD.business_id "
     "BEGIN SELECT RAISE(ABORT, 'a shop never changes its business'); END",
-)
+) + MODERATION_SQLITE_DDL
 SQLITE_VIEW_DDL: tuple[str, ...] = tuple(f"CREATE VIEW IF NOT EXISTS {n} AS {q}" for n, q in VIEWS.items())
 
 
@@ -503,7 +534,7 @@ def install(conn, model=None) -> dict:
     for name, query in VIEWS.items():
         conn.execute(text(f"CREATE OR REPLACE VIEW {name} AS {query}"))  # nosec B608  # constants, quoted names
     for stmt in (*GUARD_DDL, *REVIEW_GUARD_DDL, *GOVERNANCE_GUARD_DDL, *OPERATIONS_GUARD_DDL, *FINANCIAL_GUARD_DDL,
-                 *DEVELOPMENT_GUARD_DDL):
+                 *DEVELOPMENT_GUARD_DDL, *ACCEPTANCE_GUARD_DDL, *MODERATION_GUARD_DDL):
         conn.execute(text(stmt))
     changed = 0
     for table in TABLES:

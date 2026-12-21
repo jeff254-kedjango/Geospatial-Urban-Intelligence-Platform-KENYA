@@ -69,7 +69,11 @@ DISCOVERY_CARD = {"shop_id", "business_id", "trading_name", "name", "shop_catego
                   "floor", "unit", "shop_number", "entrance", "wayfinding", "neighbourhood", "slug", "rating",
                   "average", "count", "available", "scope",
                   # 2026-12-17 (WP-C11): synthetic provenance of the card — development-generated or not (no person)
-                  "provenance", "development_data"}
+                  "provenance", "development_data",
+                  # 2026-12-20 (M14, H14.3): the card's claims — placement at its own point vs an unconfirmed twin link
+                  "claims", "point", "verified_building_link",
+                  # 2026-12-20 (M13 AC-13H-17): the same fact as a record origin (real / synthetic / unknown)
+                  "origin"}
 DISCOVERY_PAGE = DISCOVERY_CARD | {"format", "shops", "next_cursor", "neighbourhood_basis"}
 DISCOVERY_DETAIL = DISCOVERY_CARD | {"format", "hours", "state", "open_now", "next_change_at", "fulfilment",
                                      "collection_offered", "delivery_offered"}
@@ -94,13 +98,17 @@ PUBLISHED = {
                                             "listing_id", "rating", "body", "created_at",
                                             # AC-C13-1 (WP-C13): the verification basis of each review and of the
                                             # aggregate — a fact about the review, not about a person
-                                            "verified", "basis"},
+                                            "verified", "basis",
+                                            # AC-C13-2 (WP-C13): a reported review awaiting a moderator's decision
+                                            # is marked — a fact about the review, not about a person
+                                            "under_review"},
     "/api/v1/sellers/{seller_id}/storefront": STOREFRONT,
     "/api/v1/shops/@{handle}/storefront": STOREFRONT,
-    "/api/v1/shops/by-building": {"shops", "truncated"},
-    "/api/v1/shops/by-property": {"shops"},
+    # 2026-12-20 (M14, H14.2): each shop says whether it is development-generated (synthetic provenance; no person)
+    "/api/v1/shops/by-building": {"shops", "truncated", "development_data"},
+    "/api/v1/shops/by-property": {"shops", "development_data"},
     "/api/v1/shops/handle-available": {"handle", "available", "reason"},
-    "/api/v1/shops/{shop_id}/building": {"shop_id", "wsp_id", "status"},
+    "/api/v1/shops/{shop_id}/building": {"shop_id", "wsp_id", "status", "development_data"},
     "/api/v1/shops/{shop_id}/profile": {"shop_id", "seller_id", "name", "description", "contact", "avatar_url",
                                         "banner_url", "category", "property_uuid", "follower_count", "following",
                                         "rating", "review_count",
@@ -118,7 +126,10 @@ PUBLISHED = {
     "/api/v1/shops/{shop_id}/hours": {"shop_id", "timezone", "weekly", "exceptions", "status", "fulfilment",
                                       "date", "closed", "opens", "closes", "note", "weekday", "overnight", "state",
                                       "open_now", "next_change_at", "next_change_local", "evaluated_at",
-                                      "collection_offered", "delivery_offered", "preparation_minutes"},
+                                      "collection_offered", "delivery_offered", "preparation_minutes",
+                                      # 2026-12-20 (closed-shop acceptance, Owner instruction): how long a CLOSED shop
+                                      # has to accept an order — a published rule value (300 s), no business datum
+                                      "acceptance_window_seconds"},
     # --- M11 / WP-C11: the public discovery contract pe-commerce-discovery/1 (reviewed against §14.2 and OD-25;
     # the full allow-list and its proofs: tests/test_discovery_public_fields.py) ---
     "/api/v1/discovery/contract": None,          # reference data about no business
@@ -151,7 +162,7 @@ BEYOND_14_2 = {
     "M9 public item": ["item_kind", "pricing_mode", "currency", "effective_price_cents", "offer", "has_variants",
                        "attributes", "percent_off", "amount_off_cents", "ends_at"],
     "M9 public hours": ["timezone", "status", "fulfilment", "collection_offered", "delivery_offered",
-                        "preparation_minutes", "note"],
+                        "preparation_minutes", "note", "acceptance_window_seconds"],
     # M11 / WP-C11 — discovery card fields §14.2 does not name literally: the shop's own published point (public on
     # the shop card since before WP-C8), its neighbourhood (a Commerce rectangle, NOT a ward), the rating's basis
     # and scope words, the street position along a client-supplied line, and the PUBLIC catalogue summary of the

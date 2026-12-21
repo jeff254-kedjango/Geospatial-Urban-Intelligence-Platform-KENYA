@@ -207,6 +207,17 @@ CATALOGUE: tuple[Permission, ...] = (
     _p("customers.conversation.reply", "Reply in a customer conversation", OPERATION),
     _p("customers.prompt.send", "Send a quick prompt to a customer who is in the shop now", OPERATION),
     _p("customers.call.answer", "Answer a customer's voice call to the shop", OPERATION),
+    # M13 / H13-SF (AC-13H-4, gap register SF-4): three keys ADDED so that the nine shop-floor capabilities are
+    # distinct — until now call management after an accept rode on conversation READ, and attachments and the shop's
+    # customer controls (block, end a conversation) rode on REPLY. Which duty profile holds them stays OD-29: every
+    # bundle is empty (default deny), exactly like the five keys above. Managing a call is polled with every call
+    # signal, so it is not attributed per use (the accept that started it is); an attachment and a customer control
+    # are attributed.
+    _p("customers.call.manage", "Manage a call the member answered: report it connected, exchange call signals, "
+       "end it", OPERATION, sensitive=False),
+    _p("customers.attachment.send", "Send an image or a voice note in a customer conversation", OPERATION),
+    _p("customers.control.manage", "Block or unblock a customer for the shop, or end a customer conversation for the "
+       "shop", OPERATION),
     # --- 8. staff invitations, assignments, permission changes, delegation -------------------------------------------
     # OD-30 (decided 2026-12-08). The routes declare the GENERAL permission (staff_management: the Owner, and a
     # Manager for the Staff of its scope); the SPECIFIC one — by the role granted, removed or deactivated — is checked

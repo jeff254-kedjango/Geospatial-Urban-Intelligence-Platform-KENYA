@@ -4,8 +4,9 @@ Plain literal SQL (no statement is built from input), in the manner of core/rls_
 enforces, for whoever holds a credential:
 
   * READ: ``commerce_app`` reads synthetic_provenance and dev_shop_placements (so aggregates and reports can exclude
-    synthetic data, and a development-only route may show a simulated placement); a dev_simulated_sales row is visible
-    exactly when its shop order is (the shop_orders policies of the same role). No purpose role reaches any row.
+    synthetic data, and a development-only route may show a simulated placement); ``commerce_references`` reads
+    synthetic_provenance (the reference workflow carries each shop's origin — AC-13H-17); a dev_simulated_sales row is visible
+    exactly when its shop order is (the shop_orders policies of the same role). No other purpose role reaches any row.
   * WRITE: no runtime or purpose role writes any of the three tables (ops/db/privileges.py COMMERCE.migration_only
     revokes INSERT / UPDATE / DELETE / TRUNCATE; no write policy names commerce_app). Only the owner role — the
     migration credential — inserts, and ONLY in a database that carries a development-data marker
@@ -30,6 +31,10 @@ PROVENANCE_KINDS: tuple[str, ...] = ("account", "business", "shop", "shop_placem
 # (table, policy, command, using, check, to) — the tuple shape of core/rls_financial.py FINANCIAL_POLICIES.
 DEVELOPMENT_POLICIES: tuple[tuple, ...] = (
     ("synthetic_provenance", "pe_read", "SELECT", "true", None, "app"),
+    # M13 H13.15 (AC-13H-17): the reference workflow (building_references export / apply, commerce_references) must
+    # know each shop's ORIGIN. Without this policy that role sees no provenance row at all — and every synthetic shop
+    # would look real. Read only; the role still writes nothing here (migration_only).
+    ("synthetic_provenance", "pe_references_read", "SELECT", "true", None, "references"),
     ("dev_shop_placements", "pe_read", "SELECT", "true", None, "app"),
     ("dev_simulated_sales", "pe_order_select", "SELECT",
      "EXISTS (SELECT 1 FROM shop_orders o WHERE o.id = dev_simulated_sales.order_id)", None, "app"),

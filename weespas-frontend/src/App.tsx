@@ -10,6 +10,7 @@ import Footer from './components/layout/Footer';
 import AppFooter from './components/layout/AppFooter';
 import MemoBar from './components/memos/MemoBar';
 import { MemoHostProvider } from './components/memos/memoHost';
+import { useAfterIdle } from './hooks/useAfterIdle';
 import MobileBottomNav from './components/layout/MobileBottomNav';
 import ScrollToTop from './components/layout/ScrollToTop';
 import PropertyList from './components/listings/PropertyList';
@@ -50,6 +51,8 @@ const ShopByIdRedirect = lazy(() => import('./pages/ShopPage').then((m) => ({ de
 // M11 / WP-C11: discovery of PE's own shops and products (Commerce's public discovery contract)
 const DiscoverPage = lazy(() => import('./pages/DiscoverPage'));
 const MyShopOrdersPage = lazy(() => import('./pages/MyShopOrdersPage'));
+// M13 / WP-C13 (AC-C13-2): the parties' review-moderation cases and disputes
+const ReviewModerationPage = lazy(() => import('./pages/ReviewModerationPage'));
 const MarketsPage = lazy(() => import('./pages/MarketsPage'));
 const MarketDetailPage = lazy(() => import('./pages/MarketDetailPage'));
 // Not needed to paint any page, so not in the first bundle (2026-12-20 performance pass): the map view of the listings
@@ -61,6 +64,11 @@ const AdvancedSearchModal = lazy(() => import('./components/ui/AdvancedSearchMod
 // The floating chat window (thread, calls, attachments) is mounted on every page but shows nothing until there is a
 // prompt or a conversation: it loads beside the page instead of in front of it.
 const ShopFloorChatWindow = lazy(() => import('./components/shopfloor/ShopFloorChatWindow'));
+// The app-wide floating cart (2026-12-20): every open shop basket, bottom-left on every page. Lazy and for signed-in
+// people only, so an anonymous visit loads none of it and a signed-in page's first load is not delayed by it.
+const FloatingCart = lazy(() => import('./components/trade/basket/FloatingCart'));
+/** Mounts (and so loads) the floating cart only once the page is idle — never on a page's first-paint path. */
+const DeferredFloatingCart: React.FC = () => (useAfterIdle(3000) ? <Suspense fallback={null}><FloatingCart /></Suspense> : null);
 // §8 storefront page — /shop/:key handles both the canonical shareable URL (/shop/@<handle>) and
 // the legacy fallback (/shop/<sellerId>). The "@" prefix inside the SAME param slot disambiguates
 // the two families — no route ordering ambiguity, no shadow matches.
@@ -437,6 +445,7 @@ const AppContent: React.FC = () => {
         <Route path="/trade/shops/:shopId" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><ShopByIdRedirect /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/trade/discover" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><DiscoverPage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/trade/orders" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><MyShopOrdersPage /></Suspense></SessionGate></RouteErrorBoundary>} />
+        <Route path="/trade/reviews/moderation" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><ReviewModerationPage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/trade/orders/:orderId" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><MyShopOrdersPage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/trade/sellers/:sellerId" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><TradePage /></Suspense></SessionGate></RouteErrorBoundary>} />
         {/* WeesStock investor market (§F4) — discovery/analytics only, consent-gated. */}
@@ -490,6 +499,7 @@ const AppContent: React.FC = () => {
       {/* One site footer everywhere (Owner, 2026-12-20); the business workspace keeps its slim footer. */}
       {workspaceSurface ? <AppFooter /> : <Footer />}
       <MemoBar placement="everywhere" />
+      {token && <DeferredFloatingCart />}
       <MobileBottomNav
         favoriteCount={favoriteCount}
         viewMode={viewMode}

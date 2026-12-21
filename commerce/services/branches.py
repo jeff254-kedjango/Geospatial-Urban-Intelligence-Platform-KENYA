@@ -113,7 +113,9 @@ def public_hours(db: Session, shop_id: str, at: Optional[datetime] = None) -> di
     return {"shop_id": shop_id, "timezone": s["timezone"], "weekly": _weekly_out(weekly),
             "exceptions": _exceptions_out(_exceptions(db, shop_id, since=today, limit=EXCEPTIONS_PUBLIC_MAX)),
             "status": status_of(db, shop_id, moment, timezone_name=s["timezone"], weekly=weekly),
-            "fulfilment": {k: s[k] for k in ("collection_offered", "delivery_offered", "preparation_minutes")}}
+            "fulfilment": {k: s[k] for k in ("collection_offered", "delivery_offered", "preparation_minutes")},
+            # closed-shop acceptance (§9.7): an order placed while ``status`` is closed waits this long for the shop
+            "acceptance_window_seconds": int(settings.closed_shop_acceptance_seconds)}
 
 
 def branch(db: Session, authority) -> dict:

@@ -36,6 +36,26 @@ function useObjectUrl(blob: Blob | null): string | null {
   return url;
 }
 
+/** How long the new tab's own object URL lives (the tab has loaded the PDF long before). */
+const TAB_URL_MS = 60_000;
+
+/** Open the plan (a Blob) in a new tab. A plain `<a target="_blank" rel="noopener">` to a blob: URL opens an EMPTY tab
+ *  in Chromium — a noopener tab is a separate browsing context that cannot resolve this page's object URLs (found by
+ *  e2e/floor-plan-privacy.e2e.cjs FP-5, round 5). So: open the tab, cut its link back to this page (`opener = null`,
+ *  the same protection noopener gives), then point it at an object URL of its own — one the pop-up closing (which
+ *  revokes the pop-up's URL) cannot pull from under it. */
+function openInNewTab(e: React.MouseEvent<HTMLAnchorElement>, file: Blob): void {
+  e.stopPropagation();
+  if (typeof window.open !== 'function' || typeof URL.createObjectURL !== 'function') return;   // the link's default
+  e.preventDefault();
+  const tab = window.open('', '_blank');
+  if (!tab) return;
+  tab.opener = null;
+  const tabUrl = URL.createObjectURL(file);
+  tab.location.href = tabUrl;
+  window.setTimeout(() => URL.revokeObjectURL(tabUrl), TAB_URL_MS);
+}
+
 const PlanBody: React.FC<{ state: FloorPlanState; title: string }> = ({ state, title }) => {
   const file = state.status === 'ready' ? state.plan.file : null;
   const url = useObjectUrl(file);
@@ -61,12 +81,12 @@ const PlanBody: React.FC<{ state: FloorPlanState; title: string }> = ({ state, t
       </figure>
     );
   }
-  // A PDF: offered as a file — opened only on the visitor's own click.
+  // A PDF: offered as a file — opened only on the visitor's own click, in a NEW tab (this page stays).
   return (
     <div className="fplan__file" data-testid="floor-plan-file">
       <Icon name="map" size={22} />
       <span>{plan.doc.title || 'Floor plan'} <em>(PDF)</em></span>
-      {url && <a className="fplan__open" href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>Open</a>}
+      {url && <a className="fplan__open" href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => openInNewTab(e, plan.file)}>Open</a>}
     </div>
   );
 };

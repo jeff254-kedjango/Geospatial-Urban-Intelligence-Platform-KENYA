@@ -23,6 +23,7 @@ import type { PickedBuilding } from "../../lib/twin3d/identity";
 import type { AoiSummary } from "../../lib/useAois";
 import { SelectedBuilding } from "../ThreatSidebar";
 import { ConditionPanel } from "../condition/ConditionPanel";
+import { InspectionPanel } from "../condition/InspectionPanel";
 import { AssetPanel } from "../identity/AssetPanel";
 import { Chip, ErrorNote, Section, Spinner, when } from "../identity/ui";
 import { BuildingPanel } from "../twin3d/BuildingPanel";
@@ -214,6 +215,7 @@ export function BuildingInspector({ selection, picked, bundle, aoi, monthIdx, id
         <AssetPanel wspId={selection.wspId} isReviewer={isReviewer} refresh={0} onSelect={onSelectIdentity} />
         <TwinObservations wspId={selection.wspId} />
         <ConditionPanel wspId={selection.wspId} />
+        <InspectionPanel wspId={selection.wspId} />
       </div>
     );
   }
@@ -226,7 +228,7 @@ export function BuildingInspector({ selection, picked, bundle, aoi, monthIdx, id
       <BuildingPanel building={picked} identityScope={identityScope} onClose={onClear} />
       {twinInsar && <TwinInsarSection status={twinInsar} anchor={twinAnchor} monthIdx={monthIdx} wspId={picked.ref.kind === "wsp" ? picked.ref.wspId : null} />}
       {picked.ref.kind === "wsp" ? (
-        <><TwinObservations wspId={picked.ref.wspId} /><ConditionPanel wspId={picked.ref.wspId} /></>
+        <><TwinObservations wspId={picked.ref.wspId} /><ConditionPanel wspId={picked.ref.wspId} /><InspectionPanel wspId={picked.ref.wspId} /></>
       ) : (
         <Section title="InSAR observations">
           <p className="m-0 text-xs leading-relaxed text-slate-400" data-testid="twin-candidate-insar">

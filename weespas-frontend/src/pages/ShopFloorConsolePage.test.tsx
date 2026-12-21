@@ -315,4 +315,64 @@ describe('ShopFloorConsole', () => {
     expect(api.of('GET', '/shops/shop-9/sync')[0].headers.Authorization).toBe('Bearer tok');
     expect(screen.queryByText('operations')).toBeNull();
   });
+  describe('redesign (2026-12-20): list search / filter and the details panel', () => {
+    it('when the customer blocks the shop, the open thread stops offering to write at the next sync', async () => {
+      let blocked = false;
+      const conv = () => shopConversation({ blocked, state: blocked ? 'ended' : 'open' });
+      mockShopFloorApi({
+        [SYNC]: () => ({ body: shopSync({ conversations: [conv()] }) }),
+        [`GET ${CONV}/messages`]: () => (blocked ? problem(403, 'blocked') : { body: { conversation: conv(), messages: [shopMessage({ mine: true, status: 'sent', body: 'How can we help?' })] } }),
+        [`POST ${CONV}/read`]: () => ({ body: conv() }),
+      });
+      renderConsole();
+      fireEvent.click(await screen.findByTestId('sfc-conversation'));
+      const thread = screen.getByTestId('sfc-thread');
+      expect(await within(thread).findByTestId('sf-message-input')).toBeEnabled();
+      blocked = true;
+      expect(await within(thread).findByTestId('sf-blocked-note', undefined, { timeout: 4000 })).toHaveTextContent(/blocked/i);
+      expect(within(thread).queryByTestId('sf-message-input')).toBeNull();
+    });
+
+    it('filters the list by name, unread and "in the shop"', async () => {
+      const away = shopConversation({ id: 'conv-2', unread: 0, customer: { presence_ref: 'ref-b', label: 'Achieng O.', avatar: null, named: true, present: false } });
+      mockShopFloorApi({ [SYNC]: { body: shopSync({ conversations: [shopConversation({ unread: 2 }), away] }) } });
+      renderConsole();
+      expect(await screen.findAllByTestId('sfc-conversation')).toHaveLength(2);
+      fireEvent.change(screen.getByTestId('sfc-search'), { target: { value: 'achieng' } });
+      expect(screen.getAllByTestId('sfc-conversation')).toHaveLength(1);
+      expect(screen.getByTestId('sfc-conversation')).toHaveTextContent('Achieng O.');
+      fireEvent.change(screen.getByTestId('sfc-search'), { target: { value: '' } });
+      fireEvent.click(screen.getByTestId('sfc-filter-unread'));
+      expect(screen.getAllByTestId('sfc-conversation')).toHaveLength(1);
+      expect(screen.getByTestId('sfc-conversation')).toHaveTextContent('Visitor 4F2A');
+      fireEvent.click(screen.getByTestId('sfc-filter-present'));
+      expect(screen.getByTestId('sfc-filter-present')).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getAllByTestId('sfc-conversation')).toHaveLength(1);
+      expect(screen.getByTestId('sfc-conversation')).toHaveTextContent('Visitor 4F2A');
+    });
+
+    it('the details panel shows the customer as permitted and the images shared — the image fetched once', async () => {
+      const img = shopMessage({ kind: 'image', body: null, attachment: { id: 'a1', kind: 'image', content_type: 'image/png', size_bytes: 9, duration_ms: null, available: true, scan: 'clean' } });
+      const conv = shopConversation();
+      const api = mockShopFloorApi({
+        [SYNC]: { body: shopSync({ conversations: [conv] }) },
+        [`GET ${CONV}/messages`]: { body: { conversation: conv, messages: [img] } },
+        [`POST ${CONV}/read`]: { body: conv },
+        [`GET ${CONV}/attachments/a1`]: { blob: new Blob(['png']) },
+        [`GET ${CONV}/customer`]: { body: { presence_ref: 'r', label: 'Visitor 4F2A', avatar: null, named: false, phone_shared: false, phone: null, note: null } },
+      });
+      renderConsole();
+      fireEvent.click(await screen.findByTestId('sfc-conversation'));
+      const info = screen.getByTestId('sfc-info');
+      expect(info).toHaveAccessibleName('About this conversation');
+      expect(await within(info).findByTestId('sfc-customer-card')).toHaveTextContent('Phone not shared');
+      expect(await within(info).findByTestId('sfc-info-image')).toHaveAttribute('src', expect.stringMatching(/^blob:/));
+      expect(await within(screen.getByTestId('sfc-thread')).findByTestId('sf-image')).toBeInTheDocument();
+      // the bubble and the panel share one object URL: the bytes are fetched once
+      expect(api.of('GET', `${CONV}/attachments/a1`)).toHaveLength(1);
+      // the toggle names the panel it controls; it is not a call control
+      expect(screen.getByTestId('sfc-info-toggle')).toHaveAttribute('aria-controls', 'sfc-info');
+      expect(screen.queryByRole('button', { name: /call/i })).toBeNull();
+    });
+  });
 });

@@ -15,6 +15,9 @@ from PE.commerce.models.engagement import SavedListing, ListingInquiry, ListingC
 from PE.commerce.models.order import Order, OrderEvent, IdempotencyKey  # noqa: F401
 from PE.commerce.models.receipt import Receipt  # noqa: F401
 from PE.commerce.models.review import Review  # noqa: F401
+from PE.commerce.models.review_moderation import (  # noqa: F401  (M13 / WP-C13, AC-C13-2)
+    ReviewDispute, ReviewModerationCase, ReviewReport,
+)
 from PE.commerce.models.boost import BoostGrant, BoostAllowance  # noqa: F401
 from PE.commerce.models.ranking import RankingEntitlement  # noqa: F401
 from PE.commerce.models.shop_view import ShopViewEvent  # noqa: F401

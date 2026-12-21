@@ -38,9 +38,23 @@ Bundle (`pe-identity-reference-bundle/1`) — one source per bundle, self-authen
      "actor": "<who exported it>", "references": [{"external_id": …, "action": "link" | "unlink",
         "wsp_id": …            (link, asserted)        — or —
         "lon": …, "lat": …     (link, by point),
-        "source_state": …      (optional — see below)}, …], "bundle_sha256": sha256 of the document without this key}
+        "source_state": …      (optional — see below),
+        "origin": "real" | "synthetic"   (optional — M13 AC-13H-17, see below)}, …],
+     "bundle_sha256": sha256 of the document without this key}
 Result (`pe-identity-reference-result/1`): per reference its `external_id`, the `action` that was requested, its
-outcome, the `wsp_id` (or null) and a reason — and the reference's `source_state`, when it gave one.
+outcome, the `wsp_id` (or null) and a reason — and the reference's `source_state` and `origin`, when it gave them
+(with `identity_origin`, the origin of the identity the outcome names, and `refusal` for a reference refused for its
+origin); `origin_refused` counts those refusals.
+
+Record origin (2026-12-20, M13 H13.15, AC-13H-17; twin/data_origin.py)
+  An application may state, per reference, the origin of ITS record: `real` or `synthetic` (Commerce does, from its
+  synthetic_provenance). A reference of stated origin is linked only to an identity of the SAME origin (a simulated
+  identity is `synthetic`, a satellite / field / external one `real`, any other `unknown`): a synthetic shop is never
+  linked to a real building identity, a real shop never to a development one — refused as `invalid` with `refusal:
+  origin_mismatch`, nothing written. In REAL mode (the command line derives it from TWIN_ENV: production or unset) a
+  stated `synthetic` record and every reference to a simulated identity are refused (`refusal: synthetic_refused`), and
+  a database carrying the development-data marker refuses the run. An absent origin (an older producer) is unknown:
+  the record-level rule cannot apply to it, the mode rule still does.
 
 Which state of the application a result answers for (`source_state`)
   A result is processed and applied later than its bundle was exported, and the application may have changed in
@@ -66,6 +80,7 @@ from typing import Optional
 
 import psycopg2
 
+from .. import data_origin as DO
 from . import keys as K
 from .lifecycle import _evidence_ref, _lineage, _run
 
@@ -85,6 +100,12 @@ INSAR_ID = re.compile(r"insar:[a-z0-9_]+:building:[0-9]+")
 VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:+-]{0,199}")
 # A reference's optional `source_state`: an opaque token of the exporting application, echoed in the result.
 SOURCE_STATE = VERSION
+# A reference's optional `origin` (M13 H13.15, AC-13H-17): the origin of the APPLICATION's record — `real` or
+# `synthetic` (twin/data_origin.py). Echoed unchanged in the result entry, next to `identity_origin` (the origin of the
+# identity an outcome names). A record of stated origin is linked only to an identity of the SAME origin; a stated
+# `synthetic` record is refused in real mode; in real mode no reference is linked to a simulated identity.
+RECORD_ORIGINS = (DO.REAL, DO.SYNTHETIC)
+ORIGIN_MISMATCH, SYNTHETIC_REFUSED = "origin_mismatch", "synthetic_refused"
 CHANGED = ("linked", "refreshed", "relinked", "unlinked")
 OUTCOMES = CHANGED + ("already_linked", "not_linked", "conflict", "unresolved", "ambiguous", "invalid")
 
@@ -115,11 +136,12 @@ def _check_identifier(source_id: str, external_id, source_version) -> Optional[s
 
 
 def _open(cur, source_id: str, external_id: str) -> Optional[dict]:
-    cur.execute("""SELECT x.asset_uid::text, s.wsp_id, x.source_version, x.match_method
+    cur.execute("""SELECT x.asset_uid::text, s.wsp_id, x.source_version, x.match_method, s.origin_class::text
                      FROM asset_xref x JOIN asset s ON s.asset_uid = x.asset_uid
                     WHERE x.source_id = %s AND x.external_id = %s AND x.valid_to IS NULL""", (source_id, external_id))
     r = cur.fetchone()
-    return None if r is None else {"asset_uid": r[0], "wsp_id": r[1], "source_version": r[2], "method": r[3]}
+    return None if r is None else {"asset_uid": r[0], "wsp_id": r[1], "source_version": r[2], "method": r[3],
+                                   "origin_class": r[4]}
 
 
 def _close(cur, source_id: str, external_id: str, asset_uid: str, actor: str, reason: str, detail: dict) -> None:
@@ -145,7 +167,7 @@ def _target(cur, *, wsp_id: Optional[str], lon, lat) -> dict:
     if wsp_id is not None:
         if not isinstance(wsp_id, str) or not K.is_canonical_wsp_id(wsp_id):
             return _invalid("wsp_id is not a canonical permanent identifier")
-        cur.execute("SELECT asset_uid::text, kind, status FROM asset WHERE wsp_id = %s FOR SHARE", (wsp_id,))
+        cur.execute("SELECT asset_uid::text, kind, status, origin_class::text FROM asset WHERE wsp_id = %s FOR SHARE", (wsp_id,))
         r = cur.fetchone()
         if r is None:
             return _invalid("no such identity")
@@ -153,11 +175,11 @@ def _target(cur, *, wsp_id: Optional[str], lon, lat) -> dict:
             return _invalid("the identity is not a building")           # the kind is not echoed: a dwelling is not confirmed to exist
         if r[2] != "active":
             return {"status": "invalid", "wsp_id": None, "reason": f"the identity is {r[2]}: a reference is opened on an active identity only"}
-        return {"asset_uid": r[0], "wsp_id": wsp_id, "method": ASSERTED}
+        return {"asset_uid": r[0], "wsp_id": wsp_id, "method": ASSERTED, "origin_class": r[3]}
     if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (lon, lat)) \
             or not (-180 <= lon <= 180 and -90 <= lat <= 90):
         return _invalid("a link needs a wsp_id or a valid lon / lat")
-    cur.execute("""SELECT s.asset_uid::text, s.wsp_id
+    cur.execute("""SELECT s.asset_uid::text, s.wsp_id, s.origin_class::text
                      FROM asset s JOIN v_asset_current_geometry v ON v.asset_uid = s.asset_uid
                     WHERE s.kind = 'building' AND s.status = 'active'
                       AND v.geom && ST_SetSRID(ST_MakePoint(%(lon)s, %(lat)s), 4326)
@@ -169,16 +191,48 @@ def _target(cur, *, wsp_id: Optional[str], lon, lat) -> dict:
     if len(rows) > 1:
         return {"status": "ambiguous", "wsp_id": None, "candidates": [r[1] for r in rows][:5],
                 "reason": f"the point lies in {'more than 5' if len(rows) > 5 else len(rows)} active building footprints"}
-    return {"asset_uid": rows[0][0], "wsp_id": rows[0][1], "method": BY_POINT}
+    return {"asset_uid": rows[0][0], "wsp_id": rows[0][1], "method": BY_POINT, "origin_class": rows[0][2]}
+
+
+def _origin_refusal(record_origin: Optional[str], origin_class: Optional[str], mode: Optional[str]) -> Optional[dict]:
+    """Why a reference may NOT name an identity of ``origin_class`` (None = it may). Decided before anything is written."""
+    identity = DO.identity_origin(origin_class)
+    if mode == DO.REAL and identity != DO.REAL:
+        return {"refusal": SYNTHETIC_REFUSED, "identity_origin": identity,
+                "reason": f"the data mode is real (production): a reference is never linked to a {identity} identity"}
+    if record_origin is not None and record_origin != identity:
+        return {"refusal": ORIGIN_MISMATCH, "identity_origin": identity,
+                "reason": f"origin mismatch: a {record_origin} record is never linked to a {identity} identity"}
+    return None
 
 
 def link_tx(cur, *, source_id: str, external_id: str, source_version: str, actor: str, reason: str,
             wsp_id: Optional[str] = None, lon=None, lat=None, match_confidence: Optional[float] = None,
-            replace: bool = False) -> dict:
-    """Open the reference `source_id` / `external_id` → one active building, inside the caller's transaction."""
+            replace: bool = False, record_origin: Optional[str] = None, mode: Optional[str] = None) -> dict:
+    """Open the reference `source_id` / `external_id` → one active building, inside the caller's transaction.
+    ``record_origin`` (optional): the stated origin of the application's record; ``mode``: the process data mode
+    (twin/data_origin.py; None = no process restriction, the record-level origin rule alone)."""
+    out = _link_tx(cur, source_id=source_id, external_id=external_id, source_version=source_version, actor=actor,
+                   reason=reason, wsp_id=wsp_id, lon=lon, lat=lat, match_confidence=match_confidence, replace=replace,
+                   record_origin=record_origin, mode=mode)
+    if record_origin is not None and out.get("wsp_id") and "identity_origin" not in out:
+        cur.execute("SELECT origin_class::text FROM asset WHERE wsp_id = %s", (out["wsp_id"],))
+        row = cur.fetchone()
+        out["identity_origin"] = DO.identity_origin(row[0] if row else None)
+    return out
+
+
+def _link_tx(cur, *, source_id, external_id, source_version, actor, reason, wsp_id, lon, lat, match_confidence,
+             replace, record_origin, mode) -> dict:
     bad = _check_identifier(source_id, external_id, source_version)
     if bad:
         return _invalid(bad)
+    if record_origin is not None and record_origin not in RECORD_ORIGINS:
+        return _invalid("origin is 'real' or 'synthetic' or absent")
+    if mode == DO.REAL and record_origin == DO.SYNTHETIC:
+        # per operation: synthetic data is refused in real mode, before any identity is even looked at
+        return {**_invalid("the data mode is real (production): a synthetic record is refused"),
+                "refusal": SYNTHETIC_REFUSED}
     if match_confidence is not None and not (isinstance(match_confidence, (int, float)) and 0 <= match_confidence <= 1):
         return _invalid("match_confidence is a number in [0, 1] or absent")
     # one registration of an identifier at a time: a concurrent retry waits here and then finds the open reference
@@ -191,7 +245,18 @@ def link_tx(cur, *, source_id: str, external_id: str, source_version: str, actor
             and target.get("status") != "invalid":
         # The building was NAMED for this identifier (by the application or a person). A point never overrides that:
         # the assertion stands until it is unlinked or another building is asserted.
+        refused = _origin_refusal(record_origin, current["origin_class"], mode)
+        if refused:
+            return {**_invalid(refused.pop("reason")), **refused, "open_reference": current["wsp_id"]}
         return {"status": "already_linked", "wsp_id": current["wsp_id"], "match_method": ASSERTED}
+    if "asset_uid" in target:
+        # origin (AC-13H-17): a mismatched origin is refused — nothing is linked, closed or changed
+        refused = _origin_refusal(record_origin, target.get("origin_class"), mode)
+        if refused:
+            out = {**_invalid(refused.pop("reason")), **refused}
+            if current is not None:
+                out["open_reference"] = current["wsp_id"]
+            return out
     if "asset_uid" not in target:
         if current is not None and by_point and target["status"] in ("unresolved", "ambiguous"):
             # The open reference was derived from a point (or belongs to another generation) and the identifier's
@@ -298,6 +363,9 @@ def check_bundle(doc) -> dict:
         if "source_state" in r and (not isinstance(r["source_state"], str) or not SOURCE_STATE.fullmatch(r["source_state"])):
             # echoed verbatim into the result: a malformed token is refused here, never repaired or dropped
             raise Refused(f"source_state of {r['external_id'][:60]!r} is not a token (letters, digits and _ . : + -, at most 200)")
+        if "origin" in r and r["origin"] not in RECORD_ORIGINS:
+            # echoed verbatim and decisive for the link: an origin nobody defined is refused, never read as real
+            raise Refused(f"origin of {r['external_id'][:60]!r} is not 'real' or 'synthetic'")
     return doc
 
 
@@ -308,10 +376,11 @@ def _identity_status(cur, wsp_id: str) -> Optional[str]:
     return row[0] if row else None
 
 
-def apply_bundle(engine, doc: dict, *, dry_run: bool = False, replace: bool = False) -> dict:
+def apply_bundle(engine, doc: dict, *, dry_run: bool = False, replace: bool = False, mode: Optional[str] = None) -> dict:
     """Register every reference of a checked bundle, each in its own transaction, in the bundle's order. Idempotent:
     applying the same bundle again changes nothing (`already_linked` / `not_linked`). `dry_run` decides every outcome
-    and rolls every transaction back."""
+    and rolls every transaction back. `mode`: the process data mode (twin/data_origin.py; the command line passes the
+    one derived from TWIN_ENV) — None applies the record-level origin rule alone."""
     check_bundle(doc)
     src, version, actor = doc["source_id"], doc["source_version"], doc["actor"].strip()
     reason = f"reference bundle {doc['bundle_sha256'][:16]} of {doc['producer']}"
@@ -327,7 +396,8 @@ def apply_bundle(engine, doc: dict, *, dry_run: bool = False, replace: bool = Fa
             else:
                 out = link_tx(cur, source_id=src, external_id=r["external_id"], source_version=version, actor=actor, reason=reason,
                               wsp_id=r.get("wsp_id"), lon=r.get("lon"), lat=r.get("lat"),
-                              match_confidence=r.get("match_confidence"), replace=replace)
+                              match_confidence=r.get("match_confidence"), replace=replace,
+                              record_origin=r.get("origin"), mode=mode)
             # The lifecycle status of every identity an outcome names, read in the same transaction: an identity can
             # have ended (retired — incl. a D-1 withdrawal —, demolished, split, merged) while a reference to it stays
             # open, and a consumer must not present an ended identity as a building's current one (InSAR
@@ -348,6 +418,9 @@ def apply_bundle(engine, doc: dict, *, dry_run: bool = False, replace: bool = Fa
         entry.pop("source_state", None)
         if "source_state" in r:
             entry["source_state"] = r["source_state"]
+        entry.pop("origin", None)
+        if "origin" in r:
+            entry["origin"] = r["origin"]
         results.append(entry)
     counts = {s: sum(x["status"] == s for x in results) for s in OUTCOMES}
     res = {"format": RESULT_FORMAT, "bundle_sha256": doc["bundle_sha256"], "source_id": src, "source_version": version,
@@ -356,6 +429,11 @@ def apply_bundle(engine, doc: dict, *, dry_run: bool = False, replace: bool = Fa
            "results": results,
            "note": "a native identifier is a reference to a building, never a permanent identity; unresolved and ambiguous "
                    "references were not linked"}
+    if mode is not None or any("origin" in r for r in doc["references"]):
+        # AC-13H-17: references refused for their origin (counted; each also an `invalid` outcome with its `refusal`)
+        res["origin_refused"] = {k: sum(x.get("refusal") == k for x in results) for k in (ORIGIN_MISMATCH, SYNTHETIC_REFUSED)}
+        if mode is not None:
+            res["data_mode"] = mode
     res["result_sha256"] = body_sha256(res, "result_sha256")
     return res
 

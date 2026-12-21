@@ -146,6 +146,9 @@ Manager / Owner only: `customers.presence.read` (who is viewing the shop, view h
 to answer inquiries), `customers.profile.read` (in use since WP-C12; held back until the Owner decides OD-36: Q5),
 `customers.prompt.send` and `customers.call.answer` (**added by WP-C12, 2026-12-17** — initiating contact with a
 browsing customer and taking voice calls; held back from every profile until the Owner decides OD-36 / OD-37),
+`customers.call.manage`, `customers.attachment.send` and `customers.control.manage` (**added by M13 H13-SF,
+2026-12-20** — managing a call one answered, sending images / voice notes, and blocking a customer or ending a
+conversation for the shop; held back with the call and prompt keys until the Owner decides the grid, OD-29),
 `sales.order.cancel`, `sales.order.negotiate`.
 Prohibited (beyond §2): catalogue, inventory, baskets, fulfilment, shop profile writes.
 
@@ -287,6 +290,9 @@ that production keeps six empty bundles. It is **not** a grid file: it has no `g
         "customers.conversation.read",
         "customers.prompt.send",
         "customers.call.answer",
+        "customers.call.manage",
+        "customers.attachment.send",
+        "customers.control.manage",
         "reputation.comment.moderate",
         "reputation.review.reply"
       ]
@@ -330,6 +336,9 @@ that production keeps six empty bundles. It is **not** a grid file: it has no `g
         "customers.conversation.read",
         "customers.prompt.send",
         "customers.call.answer",
+        "customers.call.manage",
+        "customers.attachment.send",
+        "customers.control.manage",
         "reputation.comment.moderate",
         "reputation.review.reply"
       ]
@@ -374,6 +383,9 @@ that production keeps six empty bundles. It is **not** a grid file: it has no `g
         "customers.conversation.read",
         "customers.prompt.send",
         "customers.call.answer",
+        "customers.call.manage",
+        "customers.attachment.send",
+        "customers.control.manage",
         "reputation.comment.moderate",
         "reputation.review.reply"
       ]
@@ -418,6 +430,9 @@ that production keeps six empty bundles. It is **not** a grid file: it has no `g
         "customers.conversation.read",
         "customers.prompt.send",
         "customers.call.answer",
+        "customers.call.manage",
+        "customers.attachment.send",
+        "customers.control.manage",
         "reputation.comment.moderate",
         "reputation.review.reply"
       ]
@@ -463,7 +478,10 @@ that production keeps six empty bundles. It is **not** a grid file: it has no `g
         "customers.presence.read",
         "customers.profile.read",
         "customers.prompt.send",
-        "customers.call.answer"
+        "customers.call.answer",
+        "customers.call.manage",
+        "customers.attachment.send",
+        "customers.control.manage"
       ]
     },
     "fulfilment_assistant": {
@@ -506,6 +524,9 @@ that production keeps six empty bundles. It is **not** a grid file: it has no `g
         "customers.conversation.read",
         "customers.prompt.send",
         "customers.call.answer",
+        "customers.call.manage",
+        "customers.attachment.send",
+        "customers.control.manage",
         "reputation.comment.moderate",
         "reputation.review.reply"
       ]

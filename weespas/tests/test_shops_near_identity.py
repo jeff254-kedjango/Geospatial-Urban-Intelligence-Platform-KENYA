@@ -164,7 +164,10 @@ def test_the_response_only_gained_fields(env, monkeypatch):
     listing = _stitched(env, 100)
     body = _near(monkeypatch, [_shop(listing, "s1")]).json()
     assert set(body) == {"aoi_code", "shops", "partial", "identity_conflicts"}
-    assert set(body["shops"][0]) == LEGACY_PIN_FIELDS            # a pin gained nothing
+    # a pin gained no identity field; M14 (H14.2 / H14.3, 2026-12-20) added exactly its synthetic provenance and the
+    # name of its claim (a placement on the property-stitch footprint — never a building link)
+    assert set(body["shops"][0]) == LEGACY_PIN_FIELDS | {"development_data", "placement"}
+    assert body["shops"][0]["placement"] == "property_stitch_footprint" and "wsp_id" not in body["shops"][0]
 
     # The early answers keep their shape too: empty AOI, no shops, commerce failure.
     empty = TestClient(app).get(URL, params={"aoi": "nowhere"}).json()

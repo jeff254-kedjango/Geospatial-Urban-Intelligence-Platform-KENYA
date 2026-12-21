@@ -9,9 +9,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, computed_field
 
 from PE.commerce.schemas.operations import PublicVariantOut, PublicOfferOut
+from PE.ops.data_origin import origin_from_flag
 
 Format = Literal["pe-commerce-discovery/1"]
 
@@ -58,9 +59,28 @@ class RatingOut(BaseModel):
 class ProvenanceOut(BaseModel):
     """Synthetic provenance (2026-12-17): ``development_data`` true = recorded as development-generated in
     ``synthetic_provenance`` (the shop or its business; for a product also its listing); false = not recorded;
-    null = the provenance could not be read — UNKNOWN, never "genuine". Production answers never carry true."""
+    null = the provenance could not be read — UNKNOWN, never "genuine". Production answers never carry true.
+    ``origin`` (M13 AC-13H-17, additive): the same fact in the shared record-origin vocabulary (ops/data_origin.py) —
+    ``synthetic`` / ``real`` / ``unknown``; derived from ``development_data`` alone, so the two can never disagree."""
     development_data: Optional[bool] = None
     basis: Literal["synthetic_provenance"]
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def origin(self) -> Literal["real", "synthetic", "unknown"]:
+        return origin_from_flag(self.development_data)  # type: ignore[return-value]
+
+
+class ClaimsOut(BaseModel):
+    """M14 (H14.3, 2026-12-20): the CLAIMS a card makes, kept distinct. ``point`` — the shop's own published point (a
+    map marker there is a PLACEMENT: it says nothing about any building). ``building`` — ``twin_link_unconfirmed`` when
+    the twin linked the shop's reference to ``building.wsp_id``; Commerce never confirms that identity (active,
+    admitted, genuine origin is the Twin registry's verdict, pe-twin-discovery-eligibility/1), so
+    ``verified_building_link`` is always false here — only a client / door that holds the registry's verdict for a
+    genuine (non-development) identity may present a verified building link."""
+    point: Literal["shop_published_point", "none"]
+    building: Literal["twin_link_unconfirmed", "none"]
+    verified_building_link: Literal[False]
 
 
 class StreetPositionOut(BaseModel):
@@ -81,6 +101,7 @@ class ShopCardOut(BaseModel):
     neighbourhood: Optional[NeighbourhoodRefOut] = None
     rating: RatingOut
     provenance: ProvenanceOut
+    claims: ClaimsOut
 
 
 class HoursStatusOut(BaseModel):
@@ -235,6 +256,7 @@ class ContractOut(BaseModel):
     building_rule: str
     rating: dict[str, str]
     provenance: dict[str, str]
+    claims: dict[str, str]
     neighbourhood_basis: str
     wards: WardsOut
     never_public: list[str]

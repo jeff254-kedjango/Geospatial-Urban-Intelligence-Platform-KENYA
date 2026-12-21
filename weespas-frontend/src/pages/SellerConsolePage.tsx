@@ -82,6 +82,8 @@ const SellerConsolePage: React.FC = () => {
             <Link to="/trade" className="seller-btn seller-btn--tertiary">View feed</Link>
             {/* §F4: the investor market, one tap away from the seller's own WeesStock card. */}
             <Link to="/markets" className="seller-btn seller-btn--tertiary">View markets</Link>
+            {/* M13 / WP-C13 (AC-C13-2): reviews of the shop in moderation, decisions and disputes */}
+            <Link to="/trade/reviews/moderation" className="seller-btn seller-btn--tertiary" data-testid="seller-review-moderation-link">Review moderation</Link>
           </nav>
         </div>
       </header>

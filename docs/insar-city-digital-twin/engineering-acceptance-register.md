@@ -1053,3 +1053,34 @@ that run were not retained. Every time-out and threshold is unchanged.
 Unchanged from §16.5: AC-C12-8 (DPIA — Project Owner, counsel), OD-35, OD-36, OD-37, OD-24, OD-25 (Project Owner),
 M12-EXT-ADR-0004 (Project Owner), M12-EXT-REALTIME (external infrastructure), M12-RD-M5-IDENTITY and M12-RD-M7-INSAR
 (real-data evidence). Owner acceptance is not recorded by engineering.
+
+## 18. M14 — Neighbourhood and Commerce Intelligence: H14 discovery integrity and the M14-REQ-1 licence gate (2026-12-20 / 21; worktree on `078105d` + uncommitted) — engineering record, not Owner acceptance
+
+M14 was started at the Owner's instruction in parallel with M13, which is not complete (`pe-audit gate M13`: HARDEN,
+11 / 23 on the base tree). Record: [m14/m14-implementation-record.md](m14/m14-implementation-record.md); inventory:
+[m14/discovery-inventory.md](m14/discovery-inventory.md).
+
+### 18.1 Gate
+
+`dev/audit/pe-audit gate M14` → **DECISION: PROCEED — 4/4 blocking engineering criteria pass on the current tree**
+(depends on, shown not enforced: M5 HARDEN 0/21). `sync M14`: CLEAN. Evidence: `~/.local/share/pe-evidence/2026-12-21-audit/M14/`.
+
+| Criterion | Result | Checks (collected / passed / failed / skipped) |
+|---|---|---|
+| M14-REQ-1 | PASS WITH LIMITATIONS | twin pytest 5/5/0/0 (`M14-REQ-1-014303`) |
+| AC-14H-1 | PASS | commerce-sqlite 19, commerce-postgres 10, weespas 186, weespas-frontend vitest 21, Twin client vitest 54, browser 1 — all passed, 0 skipped (`AC-14H-1-014335-*`) |
+| AC-14H-2 | PASS | 133, 10, 69, 5, 31, browser 1 — all passed, 0 skipped (`AC-14H-2-022305-*`) |
+| AC-14H-3 | PASS | 19, 10, 36, 5, 48, browser 1 — all passed, 0 skipped (`AC-14H-3-030907-*`) |
+
+### 18.2 Limitations
+
+Development-pathway evidence only: the browser journey links shops to a DEVELOPMENT identity for a genuine M4
+candidate footprint (so it proves the "Development data, never verified" path); the "verified building link" path is
+exercised with stand-in registry answers only. Inventory findings F-1 … F-5 are recorded, not fixed (owners named).
+
+### 18.3 What stays gated, and for whom
+
+- M14-REQ-1 real-data part — BLOCKED / NOT VERIFIED: DS-COM-001 licence verification (legal review) and the Project
+  Owner's authorisation to acquire; registration of the dataset by a reviewed change.
+- Genuine linked-shop discovery — DATA-BLOCKED on real-data building admissions (M5 / M13).
+- Owner acceptance is not recorded by engineering. M15 is not started by this workstream.

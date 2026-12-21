@@ -3,7 +3,7 @@
 // where the ShopFloorProvider is not mounted.
 import React, { useRef, useState } from 'react';
 import { sfMessageOf } from '../../api/shopfloor';
-import { useShopFloorOptional } from './ShopFloorContext';
+import { useShopFloorOptional } from './store';
 import './shopfloor.css';
 
 export const ShopFloorLauncher: React.FC<{ shopId: string | null | undefined; className?: string }> = ({ shopId, className }) => {

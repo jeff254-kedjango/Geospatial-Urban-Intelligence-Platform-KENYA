@@ -177,7 +177,18 @@
   color: var(--color-danger, #b91c1c);
 }
 
+/* 2026-12-21: the empty state holds the 2 × 3 grid's footprint (the skeleton's height), so a market with no listed
+   shop does not collapse the section and move everything after it. */
 .markets-section__empty {
+  min-height: calc(3 * 132px + 2 * var(--space-2, 8px));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: var(--space-4, 16px);
+  box-sizing: border-box;
+  border: 1.5px dashed var(--color-border, #e5e7eb);
+  border-radius: 10px;
   margin: 0;
   font-size: var(--fs-xs, 12px);
   color: var(--color-text-muted, #6b7280);

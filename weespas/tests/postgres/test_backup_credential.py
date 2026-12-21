@@ -681,6 +681,8 @@ def test_an_existing_installation_is_upgraded_safely_and_idempotently(tmp_path):
             "guard trg_users_sf_erase on users is MISSING",
             *(f"guard trg_{t}_keep_columns on {t} is MISSING"
               for t in ("sf_conversations", "sf_prompts", "sf_attachments", "sf_calls", "sf_reports")),
+            # b6c7d8e9f0a1 (M13 / H13-SF): the conversation column-right trigger
+            "guard trg_sf_conversations_right_columns on sf_conversations is MISSING",
         ]
         runs = []
         for _ in range(2):                                                     # 2 consecutive applications
@@ -730,7 +732,9 @@ def test_an_existing_installation_is_upgraded_safely_and_idempotently(tmp_path):
             # e3f4a5b6c7d8 (M12): the shop floor's erasure trigger; a5b6c7d8e9f0 (H13-SF): its column keepers
             "trg_users_sf_erase",
             *(f"trg_{t}_keep_columns" for t in ("sf_conversations", "sf_prompts", "sf_attachments", "sf_calls",
-                                                "sf_reports"))}
+                                                "sf_reports")),
+            # b6c7d8e9f0a1 (M13 / H13-SF): the conversation column-right trigger
+            "trg_sf_conversations_right_columns"}
         assert _data(url, like=data_before) == data_before                      # every previous row and value kept
         added = [k for k in _data(url)["users"]["columns"] if k not in data_before["users"]["columns"]]
         assert added == ["shop_presence_visibility", "share_phone_with_shops"]   # e3f4a5b6c7d8, additive only

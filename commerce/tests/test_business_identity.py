@@ -325,7 +325,8 @@ def test_ac_c7_4_shops_without_a_building_exist_and_are_not_discoverable(client,
     bundle, _ = bi.export_bundle(db_session)
     refs = {r["external_id"]: r for r in bundle["references"]}
     # (WP-C7 hardening: + the location state the reference is exported for)
-    assert refs[unmapped["id"]] == {"external_id": unmapped["id"], "action": "unlink", "source_state": "unmapped:0"}
+    assert refs[unmapped["id"]] == {"external_id": unmapped["id"], "action": "unlink", "source_state": "unmapped:0",
+                                    "origin": "real"}  # M13 AC-13H-17: + origin (additive)
     assert refs[unchecked["id"]]["action"] == "link"
 
 

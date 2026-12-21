@@ -507,6 +507,9 @@ def send_attachment(db: Session, ctx: Ctx, *, kind: str, content_type: str, data
         if duration_ms is not None and duration_ms > cfg.voice_note_max_s() * 1000:
             raise Problem(422, "voice-note-too-long")
     _may_send(db, ctx)
+    if ctx.side == SHOP:
+        # M13 / H13-SF (AC-13H-4): an attachment is its own capability — replying does not open it
+        require(db, ctx.user, ctx.conversation.shop_id, auth.ATTACHMENT)
     try:
         store.hit("attachment_user", str(ctx.user.id))
     except store.RateLimited as exc:
@@ -736,7 +739,8 @@ def block(db: Session, ctx: Ctx, on: bool) -> dict:
     floor and discards the shop's pending prompts — all in this transaction, so the next message is refused."""
     conv = ctx.conversation
     if ctx.side == SHOP:
-        require(db, ctx.user, conv.shop_id, auth.REPLY)
+        # M13 / H13-SF (AC-13H-4): a customer control is its own capability (until then it rode on reply)
+        require(db, ctx.user, conv.shop_id, auth.CONTROL)
     _set_block(db, conv.shop_id, conv.customer_user_id, ctx.side, "block", str(ctx.user.id), on)
     if on:
         _drop_pending_prompts(db, conv.shop_id, conv.customer_user_id)
@@ -747,6 +751,10 @@ def block(db: Session, ctx: Ctx, on: bool) -> dict:
 
 
 def end(db: Session, ctx: Ctx) -> dict:
+    if ctx.side == SHOP:
+        # M13 / H13-SF (AC-13H-4): ending a customer's conversation (and its live call) is a customer control —
+        # conversation read never performs it
+        require(db, ctx.user, ctx.conversation.shop_id, auth.CONTROL)
     _end(db, ctx)
     db.commit()
     return conversation_out(db, ctx)
@@ -761,6 +769,10 @@ def report(db: Session, ctx: Ctx, *, reason: str, note: Optional[str] = None, me
     except store.RateLimited as exc:
         raise Problem(429, "rate-limited", limit=exc.name, retry_after=exc.retry_after) from None
     conv = ctx.conversation
+    if also_block and ctx.side == SHOP:
+        # asked BEFORE the report is written: a refusal commits the closed database access (require), and must not
+        # commit a half-done "report and block" with it
+        require(db, ctx.user, conv.shop_id, auth.CONTROL)
     if message_id and db.query(m.Message.id).filter(m.Message.id == message_id,
                                                     m.Message.conversation_id == conv.id).first() is None:
         raise Problem(422, "message-not-in-conversation")
@@ -771,8 +783,6 @@ def report(db: Session, ctx: Ctx, *, reason: str, note: Optional[str] = None, me
     db.add(row)
     db.flush()
     if also_block:
-        if ctx.side == SHOP:
-            require(db, ctx.user, conv.shop_id, auth.REPLY)
         _set_block(db, conv.shop_id, conv.customer_user_id, ctx.side, "block", str(ctx.user.id), True)
         _drop_pending_prompts(db, conv.shop_id, conv.customer_user_id)
         _end(db, ctx)

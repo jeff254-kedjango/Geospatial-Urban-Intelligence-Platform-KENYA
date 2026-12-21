@@ -201,6 +201,16 @@ def test_with_no_context_no_private_row_is_reachable_and_a_draft_is_no_row(ops):
         assert not listings & {ops.items["draft_a1"], ops.items["draft_a2"], ops.items["draft_b1"]}
 
 
+_ACCEPTANCE_REACH = {
+    "shop_orders": "acceptance_deadline IS NOT NULL",
+    "shop_order_lines": "order_id IN (SELECT id FROM shop_orders WHERE acceptance_deadline IS NOT NULL)",
+    "shop_order_events": "order_id IN (SELECT id FROM shop_orders WHERE acceptance_deadline IS NOT NULL)",
+    "inventory_ledger": "reason = 'order_cancelled' AND actor_kind = 'system' AND actor_user_uuid = 'system' AND "
+                        "reference_id IN (SELECT id FROM shop_orders WHERE cancelled_role = 'system' "
+                        "AND acceptance_deadline IS NOT NULL)",
+}
+
+
 @pytest.mark.parametrize("role", PURPOSE_ROLES)
 def test_a_purpose_role_reaches_no_private_operations_row(ops, role):
     """WP-C9 names no purpose role in any policy: a cross-shop service credential reads the published rows a table
@@ -210,6 +220,12 @@ def test_a_purpose_role_reaches_no_private_operations_row(ops, role):
             if table in PUBLISHED or table in ("offers", "listing_variants"):
                 continue
             readable = c.execute(text("SELECT has_table_privilege(:t, 'SELECT')"), {"t": table}).scalar()
+            if role == "commerce_sweeper" and table in _ACCEPTANCE_REACH:
+                # 2026-12-20 (closed-shop acceptance, Owner instruction; core/rls_acceptance.py): the order-acceptance
+                # worker reads exactly the orders that required the shop's acceptance (their lines and history) and
+                # the system's own stock-return rows — nothing else of these tables
+                assert _ids(c, table) == _truth(ops, table, _ACCEPTANCE_REACH[table]), f"{role} reads {table}"
+                continue
             assert not readable or _ids(c, table) == set(), f"{role} reads {table}"
         if c.execute(text("SELECT has_table_privilege('listings', 'SELECT')")).scalar():
             assert not _ids(c, "listings") & {ops.items["draft_a1"], ops.items["draft_b1"]}

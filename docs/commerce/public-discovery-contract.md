@@ -175,6 +175,16 @@ Shop card (`ShopCard`) — every shop location is its own card:
 }
 ```
 
+- `claims` (M14, H14.3, 2026-12-20 — additive, same format): `{"point": "shop_published_point" | "none", "building":
+  "twin_link_unconfirmed" | "none", "verified_building_link": false}`. The two claims a card can make are kept apart: a
+  map marker at the shop's own point is a PLACEMENT and says nothing about a building; `building:
+  twin_link_unconfirmed` means only that the twin linked the shop's reference to `building.wsp_id`. Commerce never
+  confirms an identity, so `verified_building_link` is always `false` here. The Weespas door RECOMPUTES `claims` from
+  the Twin registry's verdict for every card it passes (`verified_building_link` — a genuine eligible identity, then
+  `verified_building_link: true`; `development_building_link` — a development identity, "Development data", never
+  verified; `withheld` / `unverified` — the association removed; `none`), and `/trade/discovery/identities` answers the
+  same `building_claim` per identity. `GET /discovery/contract` describes the field (`claims`).
+
 - `provenance.development_data` (2026-12-17): `true` — the shop, or its business, is recorded as development-generated
   in `synthetic_provenance`; `false` — neither is; `null` — the provenance could not be read (UNKNOWN: clients label
   it "Provenance unavailable", never as genuine). A production answer never carries `true`.
@@ -257,6 +267,19 @@ building is superseded — `/dev/placements` no longer serves it (the shop is sh
   development placements, labelled "Simulated development placement" — never a building marker, never in a building
   popup, never accepted as a link.
 - Unlinked shops are never in a building answer and never under an invented marker.
+
+## 5a. The older shop-location reads beside the contract (M14, H14.2 / H14.4, 2026-12-20)
+
+`POST /api/v1/shops/by-property`, `POST /api/v1/shops/by-building` and `GET /api/v1/shops/{shop_id}/building`
+(`commerce/routers/sellers.py`; called server-side by Weespas for the InSAR map) follow the rules of this contract:
+shops of ACTIVE businesses only; PRODUCTION — a development-generated shop (or business) is excluded (the single-shop
+read answers 404 as for an unknown shop) and an unreadable provenance answers 503 `provenance-unavailable`;
+DEVELOPMENT — every eligible shop with `development_data` (true / false / null = unknown). On the Weespas side,
+`GET /insar/shops/near` names what a pin claims (`placement: property_stitch_footprint` — the listing owner's property
+stitch, never a verified building link) and passes `development_data`; `GET /insar/shops/by-building(s)` places shops
+in a building only once the Twin registry confirms the identity now (`resolution: withheld` / absent otherwise, with
+`identity` / `identities` and their `building_claim`); the production tap of both passes only shops Commerce marks
+`development_data: false`. Inventory of every surface: `docs/insar-city-digital-twin/m14/discovery-inventory.md`.
 
 ## 6. Areas
 

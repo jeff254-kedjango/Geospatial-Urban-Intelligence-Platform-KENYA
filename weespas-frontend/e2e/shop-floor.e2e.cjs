@@ -21,6 +21,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const { test, expect } = require('@playwright/test');
 const { apiContext } = require('./helpers.cjs');
+const { layoutAudit } = require('./perf-helpers.cjs');
 
 /** redis-cli against THIS run's private Redis (every database of it). */
 function redis(...args) {
@@ -82,6 +83,51 @@ function filesUnder(dir) {
 
 async function weespas(person) { return apiContext(person.token); }
 
+// ---- the 2026-12-20 chat redesign: screenshots and layout audits at phone / tablet / desktop ----
+const VIEWPORTS = { phone: { width: 393, height: 851 }, tablet: { width: 820, height: 1180 }, desktop: { width: 1440, height: 900 } };
+const SHOTS = process.env.SHOTS_DIR || path.join(process.env.E2E_OUTPUT_DIR || '/tmp', 'chat-redesign');
+
+/** Nothing of `root` reaches past the viewport sideways, and nothing visible of it sits under the phone's bottom dock. */
+async function chatLayout(page, root) {
+  const audit = await layoutAudit(page, root);
+  const dock = await page.evaluate((sel) => {
+    const bar = document.querySelector('.bottom-nav');
+    const shown = bar && getComputedStyle(bar).display !== 'none';
+    const top = shown ? bar.getBoundingClientRect().top : window.innerHeight;
+    const under = [];
+    for (const el of document.querySelectorAll(`${sel} [data-testid]`)) {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      if (!r.width || !r.height || cs.visibility === 'hidden' || r.bottom <= 0 || r.top >= window.innerHeight) continue;
+      // only what is laid out ABOVE the dock in a fixed layer counts (page content scrolls past it by design)
+      let fixed = false;
+      for (let a = el; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).position === 'fixed') { fixed = true; break; }
+      if (fixed && r.bottom > top + 1) under.push({ el: el.dataset.testid, bottom: Math.round(r.bottom), dockTop: Math.round(top) });
+    }
+    return { shown: !!shown, top: Math.round(top), under };
+  }, root);
+  return { ...audit, dock };
+}
+
+async function shoot(page, testInfo, name, theme) {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const before = theme ? await page.evaluate((t) => {
+    const prev = document.documentElement.getAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme', t);
+    return prev;
+  }, theme) : null;
+  await page.waitForTimeout(250);
+  const file = path.join(SHOTS, `${testInfo.project.name}-${name}${theme ? `-${theme}` : ''}.png`);
+  await page.screenshot({ path: file });
+  if (theme) {
+    await page.evaluate((prev) => {
+      if (prev === null) document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', prev);
+    }, before);
+  }
+  return file;
+}
+
 async function inviteManager(owner, business, shopId, person) {
   const api = await commerceApi(owner);
   const res = await api.post(`businesses/${business.id}/invitations`, { data: { invitee_user_uuid: person.uuid, role: 'manager', shop_id: shopId } });
@@ -122,8 +168,15 @@ test.afterAll(async () => {
   for (const k of ['customerCtx', 'memberCtx']) if (S[k]) await S[k].close();
 });
 
-test('the journey: presence → prompt (expiry, opened) → chat → voice note → call → block', async ({ browser }) => {
-  test.setTimeout(420_000);
+test('the journey: presence → prompt (expiry, opened) → chat → voice note → call → block', async ({ browser }, testInfo) => {
+  test.setTimeout(600_000);
+  const layouts = {};
+  const expectFits = (name, l) => {
+    layouts[name] = l;
+    expect(l.pageOverflow, `${name}: the page scrolls sideways`).toBeLessThanOrEqual(1);
+    expect(l.cutOff, `${name}: cut off sideways`).toEqual([]);
+    expect(l.dock.under, `${name}: under the bottom dock`).toEqual([]);
+  };
   const media = { permissions: ['microphone', 'geolocation'], geolocation: { latitude: S.point.lat, longitude: S.point.lng } };
   S.customerCtx = await browser.newContext(media);
   S.memberCtx = await browser.newContext(media);
@@ -472,6 +525,19 @@ test('the journey: presence → prompt (expiry, opened) → chat → voice note 
   expect(cIn.bytes, 'the customer receives the member\'s audio').toBeGreaterThan(0);
   expect(mIn.bytes, 'the member receives the customer\'s audio').toBeGreaterThan(0);
   // the customer hangs up: ended for both, cleanly
+  // the redesign: the customer sees the full-bleed call stage with its control pill, at every width
+  await expect(cPanel).toHaveAttribute('data-variant', 'stage');
+  for (const [vp, size] of Object.entries(VIEWPORTS)) {
+    await customer.setViewportSize(size);
+    await shoot(customer, testInfo, `call-${vp}`);
+    if (vp === 'phone') await shoot(customer, testInfo, `call-${vp}`, 'sunset');
+    expectFits(`call-${vp}`, await chatLayout(customer, '[data-testid="sf-root"]'));
+    await expect(customer.getByTestId('sf-call-end')).toBeInViewport();
+  }
+  await customer.setViewportSize({ width: 1280, height: 720 });
+  await member.setViewportSize(VIEWPORTS.desktop);
+  await shoot(member, testInfo, 'console-call-desktop');
+  await member.setViewportSize({ width: 1280, height: 720 });
   await customer.getByTestId('sf-call-end').click();
   await expect(customer.getByTestId('sf-mic-indicator')).toHaveCount(0, { timeout: 10_000 });
   await expect(member.getByTestId('sf-mic-indicator')).toHaveCount(0, { timeout: 10_000 });
@@ -490,6 +556,83 @@ test('the journey: presence → prompt (expiry, opened) → chat → voice note 
     expect(calls.length).toBe(1);
     expect(calls[0]).not.toMatch(/v=0|a=candidate|m=audio/);
     note('call', { state: 'ended', files_added: 0, signalling_keys_left: 0 });
+  }
+
+  // ---- 6b. the 2026-12-20 redesign: the thread (text, image, voice note, location, a system line), the composer and
+  // the console's three panes — screenshots at phone / tablet / desktop, nothing cut off sideways, nothing under the dock
+  {
+    const kinds = ['text', 'image', 'voice_note', 'location', 'call'];
+    for (const kind of kinds) await expect(win.locator(`[data-testid="sf-message"][data-kind="${kind}"]`).first()).toBeAttached();
+    if ((await customer.getByTestId('sf-call-dismiss').count()) > 0) await customer.getByTestId('sf-call-dismiss').click();
+    for (const [vp, size] of Object.entries(VIEWPORTS)) {
+      await customer.setViewportSize(size);
+      await expect(win).toBeVisible();
+      await shoot(customer, testInfo, `thread-${vp}`);
+      if (vp !== 'tablet') await shoot(customer, testInfo, `thread-${vp}`, 'sunset');
+      fs.mkdirSync(SHOTS, { recursive: true });
+      await win.locator('.sf-composer').screenshot({ path: path.join(SHOTS, `${testInfo.project.name}-composer-${vp}.png`) });
+      expectFits(`thread-${vp}`, await chatLayout(customer, '[data-testid="sf-root"]'));
+      await expect(win.getByTestId('sf-message-input')).toBeInViewport();
+      await expect(win.getByTestId('sf-send')).toBeInViewport();
+    }
+    await customer.setViewportSize({ width: 1280, height: 720 });
+
+    const panes = async () => member.evaluate(() => ['.sfc-chat__list', '[data-testid="sfc-thread"]', '[data-testid="sfc-info"]'].map((s) => {
+      const el = document.querySelector(s);
+      if (!el || getComputedStyle(el).display === 'none') return null;
+      const r = el.getBoundingClientRect();
+      return { left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width) };
+    }));
+    for (const [vp, size] of Object.entries(VIEWPORTS)) {
+      await member.setViewportSize(size);
+      // the workspace brought up under the top bar: it fits between the top bar and the phone's bottom dock
+      const fit = await member.evaluate(() => {
+        const chat = document.querySelector('[data-testid="sfc-conversations"]');
+        const bar = document.querySelector('.bottom-nav');
+        const dockTop = bar && getComputedStyle(bar).display !== 'none' ? bar.getBoundingClientRect().top : window.innerHeight;
+        const nav = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--navbar-total')) || 72;
+        // instant: the app scrolls smoothly by default, and the boxes are read right after
+        window.scrollTo({ top: window.scrollY + chat.getBoundingClientRect().top - nav - 8, behavior: 'instant' });
+        const send = document.querySelector('[data-testid="sfc-thread"] [data-testid="sf-send"]');
+        const r = (send || chat).getBoundingClientRect();
+        return { dockTop: Math.round(dockTop), sendBottom: Math.round(r.bottom), chatBottom: Math.round(chat.getBoundingClientRect().bottom) };
+      });
+      layouts[`console-${vp}-fit`] = fit;
+      expect(fit.sendBottom, `console-${vp}: the composer's send button is under the bottom dock`).toBeLessThanOrEqual(fit.dockTop);
+      await shoot(member, testInfo, `console-${vp}`);
+      if (vp !== 'tablet') await shoot(member, testInfo, `console-${vp}`, 'sunset');
+      expectFits(`console-${vp}`, await chatLayout(member, '[data-testid="sfc-root"]'));
+      const [list, threadPane, info] = await panes();
+      layouts[`console-${vp}-panes`] = { list, thread: threadPane, info };
+      if (vp === 'desktop') {
+        // three panes side by side: list · thread · details, with the shared image in the details
+        expect(list && threadPane && info).toBeTruthy();
+        expect(list.right).toBeLessThanOrEqual(threadPane.left + 1);
+        expect(threadPane.right).toBeLessThanOrEqual(info.left + 1);
+        await expect(member.getByTestId('sfc-info-image').first()).toBeVisible();
+      } else if (vp === 'tablet') {
+        expect(list && threadPane).toBeTruthy();
+        expect(info).toBeNull();
+        await member.getByTestId('sfc-info-toggle').click();
+        await expect(member.getByTestId('sfc-info')).toBeVisible();
+        await expect(member.getByTestId('sfc-info-close')).toBeFocused();
+        await shoot(member, testInfo, 'console-tablet-details');
+        await member.getByTestId('sfc-info-close').click();
+        await expect(member.getByTestId('sfc-info')).toBeHidden();
+      } else {
+        // phone: one pane — the open thread, with a way back to the list
+        expect(list).toBeNull();
+        expect(threadPane).toBeTruthy();
+        await member.getByTestId('sfc-back-to-list').click();
+        await expect(member.getByTestId('sfc-conversation').first()).toBeVisible();
+        await shoot(member, testInfo, 'console-phone-list');
+        expectFits('console-phone-list', await chatLayout(member, '[data-testid="sfc-root"]'));
+        await member.getByTestId('sfc-conversation').first().click();
+        await expect(thread.getByTestId('sf-message-input')).toBeVisible();
+      }
+    }
+    await member.setViewportSize({ width: 1280, height: 720 });
+    note('redesign-layout', layouts);
   }
 
   // ---- 7. responsive + accessibility of the open window ----
@@ -551,6 +694,29 @@ test('the journey: presence → prompt (expiry, opened) → chat → voice note 
     expect(texts).not.toContain('Please come back');
     await cust.dispose();
     note('block', { next_message: 403, next_prompt: 'refused' });
+  }
+  // ---- 9. the redesign: the conversation list (a chat with a second shop opened from its page) ----
+  {
+    await customer.goto(`/trade/shops/${S.otherShop.id}`);
+    // the open window floats over the page: put it away first, as a customer would, then use the shop's launcher
+    await expect(win).toHaveAttribute('data-state', 'expanded');   // kept open across pages since step 8
+    await customer.getByTestId('sf-window-minimise').click();
+    await customer.getByTestId('sf-chat-launcher').click();
+    await expect(win).toHaveAttribute('data-state', 'expanded');
+    await win.getByTestId('sf-back').click();
+    await expect(win.getByTestId('sf-conversation-item')).toHaveCount(2);
+    await expect(win.getByTestId('sf-conversation-search')).toBeVisible();
+    const listLayouts = {};
+    for (const [vp, size] of Object.entries(VIEWPORTS)) {
+      await customer.setViewportSize(size);
+      await shoot(customer, testInfo, `list-${vp}`);
+      if (vp === 'phone') await shoot(customer, testInfo, `list-${vp}`, 'sunset');
+      const l = await chatLayout(customer, '[data-testid="sf-root"]');
+      listLayouts[vp] = l;
+      expectFits(`list-${vp}`, l);
+    }
+    await customer.setViewportSize({ width: 1280, height: 720 });
+    note('redesign-list', listLayouts);
   }
   note('uncaught-page-errors', { count: consoleErrors.length, errors: consoleErrors.slice(0, 10) });
 });

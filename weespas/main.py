@@ -140,6 +140,10 @@ async def startup_event():
     tables; "verify" (production) changes nothing and refuses to start unless the schema is at this
     release, the guards are in force and both pools connect as restricted runtime roles
     (core/schema_check.py, ops/README.md)."""
+    # M13 H13.15 (AC-13H-17): the data mode is DERIVED from APP_ENV (OD-59 safe default: no other mode setting); an
+    # unknown value refuses the start before anything else happens
+    from PE.weespas.core import data_origin
+    data_origin.process_mode()
     if settings.schema_startup_mode == "create":
         create_tables()
         health.STATE["schema"] = "created"
@@ -149,6 +153,9 @@ async def startup_event():
         if settings.authority_database_url:
             await run_in_threadpool(verify_database, authority_engine, schema=False)
         health.STATE["schema"] = "verified"
+    # … and a real-mode (production) process refuses a database marked for development data
+    from starlette.concurrency import run_in_threadpool as _in_thread
+    health.STATE["data_mode"] = await _in_thread(data_origin.check_startup, engine)
     # Commerce / InSAR authorize from the session authority (SECURITY.md §11.12). Retire the
     # pre-M3 Redis checkpoint so an un-upgraded commerce / InSAR instance refuses every token
     # instead of trusting markers that may be stale. Best-effort; nothing here depends on it.

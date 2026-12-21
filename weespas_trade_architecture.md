@@ -684,6 +684,68 @@ v2 redesign.)
   the v1 cross-viewer lock-step rotation: co-located viewers share the same queue but their decay
   phases are seeded locally at load, so the visible cards may differ moment-to-moment — intended.
 
+### 8.6 Proximity first, one seller at a time; the phone timeline; the floating cart (2026-12-20)
+
+Owner direction (2026-12-20): *"goods from the neighbourhood are seen first … visibility is judged by proximity, not
+by association"*; the feed must not run several goods of one shop back to back; on a phone the middle column is a
+social timeline in which **posts are posts** and products appear only in Quick Buys, Flash Sales and Trending; a
+basket must be reachable from every page.
+
+**Feed order (server, `commerce/services/feed_order.py`, used by `services/feed.py` and the Quick Buys near lane).**
+1. *Own-location distance.* Every item's distance is measured from the viewer to **its own shop (branch) location**
+   (a listing's point is its shop's point). A business with a near and a far branch has two shops; the far branch's
+   goods carry the far distance — they never ride on the near branch.
+2. *Proximity bands first.* Organic items are ordered by distance band — edges `feed_proximity_bands_m` = 0.5, 1, 2,
+   5, 10, 20 km — and only inside a band by the §8 score (proximity × freshness × intent + promo + media). No
+   freshness, intent, "selling now" or media nudge lifts an item over one in a nearer band; the widen fill (beyond the
+   requested radius) always follows everything nearer.
+3. *Business diversity.* A greedy pass over that order: each position takes the first remaining item whose
+   **business** (which covers all its shops) is not among the previous `feed_diversity_window − 1` (= 2) items;
+   failing that, the first whose business differs from the item just placed; failing that, the next item. The search
+   per position is bounded by `feed_diversity_lookahead` (60) and by **the current and the next band** — diversity
+   may pull another business's item forward by one band at most, never a far item into the neighbourhood. So two
+   consecutive items of one business occur only when every remaining item in the current and next band belongs to it.
+4. *Lanes.* The §8.3 sponsored lane is unchanged (separate, labelled, 1-in-`feed_sponsored_every_n`, per-shop cap,
+   optional lottery); a sponsored slot now takes the first candidate whose business differs from the organic items on
+   either side of the slot. Paid reach still never multiplies the organic score.
+5. *Pagination.* The order is computed over the whole bounded candidate window, deterministically; the cursor anchors
+   on the last item's id **and carries the first page's ranking instant** (`{"id", "t"}`, honoured for 6 h), so later
+   pages rank against the same instant — no duplicate, no gap (tested at page sizes 1, 3, 7 on SQLite and PostgreSQL).
+   A bare-id cursor from before still works.
+6. *Timeline kind.* `GET /feed?post_kind=post|product` filters both lanes (422 on any other value). Quick Buys is a
+   product surface: a plain post never appears there (it did before — fixed).
+
+**Phone and tablet layout (`weespas-frontend`, < 1101 px; `TradePage` mounts one layout or the other).** Composer (with
+the Shops | Clips | Podcasts toggle) → *Trending near you* as **pills** (the same `/trending` queue as the desktop rail;
+the whole bounded queue in a scroller with prev / next buttons instead of the rail's per-slot decay, which exists only
+because the rail is a fixed-height board) → WeesStock Markets → **Quick Buys** (a page of 12: two columns × six rows on
+a phone, three × four on a tablet, prev / next) → the **timeline of posts** (`post_kind=post`), with one section after
+every four posts cycling **Short Videos → Flash Sales → Quick Buys → Trending near you** (`timelineCycle.ts`). A section
+with nothing to show is skipped without a gap: Flash Sales when no flash deal is live (a deal lasts an hour at most),
+Trending when no boost reaches the locality; when the posts run out, the sections not yet shown follow once. Tablet
+decision: the rails are not laid out below 1101 px, so without this cycle a tablet had no Quick Buys, Flash Sales,
+Trending or Short Videos at all; the tablet uses the same single timeline in a centred 640 px column with three-column
+product grids. The desktop keeps its three columns (its middle feed still mixes posts and products — unchanged).
+Follow signals (people / shops the buyer follows) are **not** yet a ranking input of the posts timeline — it is the
+proximity feed filtered to posts; that stays open.
+
+**One commerce look.** The trade page's product cards (`TradeProductCard`, replacing `QuickBuyCard` + `FlashSaleCard`),
+pagers, pills and buttons use the storefront's language (`storefront.css`: `.st-card`, `.st-price`, `.st-add`,
+`.st-btn`, the shared `Stepper` / `Price` from `components/trade/basket/BasketPanel.tsx`).
+
+**Buy = the shop basket.** On the trade page "Buy" puts a fixed-price item without variants into **its shop's M9
+basket** (the quantity builds on the server's line; then the card shows the storefront stepper). An item sold in
+variants opens the shop to choose one ("Choose"); a bargain item opens the shop to negotiate ("Bargain"). The legacy
+single-listing order (`POST /orders`) is no longer started from these cards. Prices are recalculated by the basket
+(a live flash price included — `services/pricing.py`); nothing is paid.
+
+**Floating cart.** Whenever the signed-in person has items in any basket, a round cart floats bottom-left on every
+page (not on the POS console), with the item count across all open baskets (`GET /me/baskets`, `self`, now naming
+each basket's shop). Placement: above the phone dock, above the storefront's basket bar when that bar is shown,
+opposite the chat column. It opens a modal dialog (focus in and trapped, Escape / scrim close, focus back) listing
+every open basket, each drawn by the **same** `BasketPanel` the storefront uses (lines, steppers, totals, checkout),
+and a link to the order history (`/trade/orders`). The panel has a `notice` slot above the checkout button.
+
 ---
 
 ## 9. "Every house a shop" — the through-line (from commercial_model §9)

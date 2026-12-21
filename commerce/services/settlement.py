@@ -76,6 +76,11 @@ class ValidationError(SettlementError):
     status_code = 422
 
 
+class RailUnavailableError(SettlementError):
+    """No payment rail that moves money (production with only the inert stub): nothing is settled."""
+    status_code = 503
+
+
 # ----------------------------- pure money math -----------------------------
 
 def commission_cents(locked_price_cents: int) -> int:
@@ -525,6 +530,13 @@ def settle(db: Session, user_uuid: str, order_id: str, *, idem_key: str) -> Orde
         raise NotFoundError("Order not found")
     if order.status != STATUS_PRICE_LOCKED:
         raise ConflictError(f"Cannot settle an order in state {order.status}")
+    # The rail is resolved BEFORE anything is taken or recorded: in production the inert stub is refused
+    # (payment_rail.RailUnavailable, SR-C13-01) and the order stays PRICE_LOCKED — no stock, no event, no receipt.
+    try:
+        rail = payment_rail.get_rail()
+    except payment_rail.RailUnavailable as exc:
+        db.rollback()
+        raise RailUnavailableError("payment-rail-unavailable: no rail that moves money is configured") from exc
     # The sale takes one unit, atomically, before anything is recorded — two buyers racing
     # for the last unit can't both settle. A lost CAS below rolls this back with it.
     actor_kind = "customer" if order.buyer_uuid == user_uuid else "owner"
@@ -541,7 +553,6 @@ def settle(db: Session, user_uuid: str, order_id: str, *, idem_key: str) -> Orde
     _append_event(db, order, event_type="settle_record", actor="system",
                   actor_uuid=None, amount_cents=commission)
 
-    rail = payment_rail.get_rail()
     obligation = rail.record_obligation(
         order_id=order.id, locked_price_cents=order.locked_price_cents, seller_id=order.seller_id,
     )

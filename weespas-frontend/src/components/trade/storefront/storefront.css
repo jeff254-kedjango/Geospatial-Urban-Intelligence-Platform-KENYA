@@ -26,6 +26,7 @@
 .st-identity__actions--reserve { min-height: 42px; }
 .st-identity__name {
   margin: 0;
+  overflow-wrap: anywhere;          /* a long shop name wraps inside the hero, never past a phone's edge */
   font-family: var(--font-heading);
   font-size: clamp(var(--text-3xl), 4.2vw, var(--text-5xl));
   font-weight: 800;
@@ -73,11 +74,9 @@
 .st-identity__chat .sf-btn { height: 42px; border-radius: var(--radius-full); padding: 0 var(--space-5); }
 
 /* ── about + visit (2026-12-20: branch picker and a living hours card replace the printed facts) ──
-   Stacked: the shop's bio first, the Visit card under it (Owner, 2026-12-20). While the branch list is OPEN the
-   block is raised above what follows it on the page — the order panel, the product cards, the phone's basket bar —
-   so the list is never covered (it stays under the navbar, the bottom dock and every dialog). Only while open: at
-   rest the cards must scroll UNDER the phone's fixed basket bar, not over it. */
-.st-about--raised { position: relative; z-index: calc(var(--z-sticky) + 10); }
+   Stacked: the shop's bio first, the Visit card under it (Owner, 2026-12-20). The branch list expands INSIDE the
+   Visit card, in the normal flow (round 5): nothing that follows can be painted over it, so no stacking rule is
+   needed — and none may be added to "raise" this block. */
 .st-about {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -91,8 +90,10 @@
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-soft);
-  /* `backwards`, not `both`: a finished animation that keeps filling would keep the card a stacking context */
-  animation: st-rise var(--duration-slow) var(--ease-out) backwards;
+  /* Opacity only (round 5): these cards are ancestors of the branch list and of whatever a later change puts in
+     them; a running transform would make the card the containing block of `position: fixed` content and a stacking
+     context. `backwards`, not `both`: a finished animation must not keep filling. */
+  animation: st-appear var(--duration-slow) var(--ease-out) backwards;
 }
 .st-visit { animation-delay: 60ms; }
 /* Wide screens: the branch picker beside the hours, so neither stretches across the whole page. */
@@ -117,6 +118,7 @@
 .st-about__text { margin: 0; color: var(--color-text); font-size: var(--text-base); line-height: var(--leading-relaxed); }
 .st-about__contact { display: inline-flex; align-items: center; gap: 6px; margin: var(--space-3) 0 0; font-weight: 600; color: var(--color-text); }
 @keyframes st-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes st-appear { from { opacity: 0; } to { opacity: 1; } }
 
 /* live status ("Open now · Closes today at 18:00") */
 .st-status { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
@@ -146,12 +148,19 @@
 /* Placeholders that hold the cards' height while the profile and the hours load, so what is below them (the tabs,
    the catalogue) does not jump down when they arrive. */
 .st-hours--loading { min-height: 148px; align-content: start; }
+.st-hours--skeleton { pointer-events: none; }
+.st-hours--skeleton * { color: transparent !important; }
+.st-hours--skeleton .st-status__dot, .st-hours--skeleton .st-way { background: var(--color-surface-sunken); }
+.st-follow--reserve { visibility: hidden; }
+.st-hours--error { align-content: start; justify-items: start; gap: var(--space-3); }
+.st-hours__error { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--color-text); font-weight: 600; }
 .st-ph { display: block; border-radius: var(--radius-md); background: var(--color-surface-sunken); }
 .st-ph--line { height: 14px; width: 100%; }
 .st-ph--line + .st-ph--line { margin-top: 10px; width: 62%; }
-/* the bio's placeholder is the height of a typical bio (label + three or four lines on a phone, two on a desktop) */
-.st-about__card[aria-hidden='true'] { min-height: 96px; }
-@media (max-width: 640px) { .st-about__card[aria-hidden='true'] { min-height: 143px; } }
+/* While the profile loads, ONE placeholder stands for the About and Visit cards (Storefront.tsx); nothing below it is
+   laid out yet, so its height only keeps the footer out of view. */
+.st-about__card--loading { min-height: 320px; }
+@media (max-width: 640px) { .st-about__card--loading { min-height: 480px; } }
 .st-ph--status { height: 24px; width: 220px; max-width: 70%; }
 .st-ph--week { height: 52px; }
 .st-ph--chips { height: 34px; width: 280px; max-width: 80%; border-radius: var(--radius-full); }
@@ -224,8 +233,8 @@
   color: var(--color-text);
   text-align: left;
 }
-.st-branch-trigger { cursor: pointer; font: inherit; transition: border-color var(--duration-fast), box-shadow var(--duration-fast); }
-.st-branch-trigger:hover { border-color: var(--color-primary-border); box-shadow: var(--shadow-soft); }
+.st-branch-trigger { cursor: pointer; font: inherit; }       /* state changes are instant: only transform / opacity animate */
+@media (hover: hover) { .st-branch-trigger:hover { border-color: var(--color-primary-border); box-shadow: var(--shadow-soft); } }
 .st-branch-picker--open .st-branch-trigger { border-color: var(--color-primary-border); box-shadow: var(--shadow-soft); }
 .st-branch-trigger__icon {
   flex: none;
@@ -245,27 +254,28 @@
 .st-branch-picker--open .st-branch-trigger__chevron { transform: rotate(180deg); }
 
 .st-branch-panel {
-  position: absolute;
-  z-index: 30;
-  top: calc(100% + 8px);
-  left: 0;
-  right: 0;
-  max-height: min(70vh, 460px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  /* In the flow: the list pushes what follows down instead of lying over it (round 5). */
+  margin-top: 8px;
   padding: var(--space-3);
   border-radius: var(--radius-xl);
   border: 1px solid var(--color-hairline);
   background: var(--color-bg-white);
-  box-shadow: var(--shadow-elevated);
+  box-shadow: var(--shadow-soft);
   transform-origin: top center;
-  opacity: 0;
-  transform: translateY(-6px) scale(0.98);
-  visibility: hidden;
-  transition: opacity var(--duration-normal) var(--ease-out), transform var(--duration-normal) var(--ease-out), visibility 0s linear var(--duration-normal);
 }
-.st-branch-panel { scroll-margin-top: calc(var(--navbar-total) + 12px); scroll-margin-bottom: calc(var(--bottom-nav-height, 0px) + var(--safe-area-bottom) + 24px); }
-.st-branch-panel[data-open] { opacity: 1; transform: none; visibility: visible; transition: opacity var(--duration-normal) var(--ease-out), transform var(--duration-normal) var(--ease-out), visibility 0s; }
+.st-branch-panel[hidden] { display: none; }
+/* Scrolled to (the picker brings the list into view; a keyboard user tabs down it), the list and each branch stop clear
+   of the fixed bars: under the navbar at the top, above the bottom dock AND the phone's basket bar at the bottom — so
+   the in-flow list is never hidden behind them (they float over the page, as they must). */
+.st-branch-panel, .st-branch-card {
+  scroll-margin-top: calc(var(--navbar-total) + 12px);
+  scroll-margin-bottom: calc(var(--bottom-nav-height, 0px) + var(--safe-area-bottom) + 84px);
+}
+/* open / close: transform and opacity only; the close runs while the list is still in the flow (BranchPicker CLOSE_MS) */
+.st-branch-panel[data-open] { animation: st-branch-in var(--duration-normal) var(--ease-out) both; }
+.st-branch-panel[data-closing] { animation: st-branch-out 180ms var(--ease-in, ease-in) both; }
+@keyframes st-branch-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes st-branch-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-6px) scale(0.98); } }
 .st-branch-panel__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 4px 6px var(--space-3); }
 .st-branch-panel__title { font-family: var(--font-heading); font-weight: 800; font-size: var(--text-sm); color: var(--color-text); }
 .st-branch-hint { display: inline-flex; align-items: center; gap: 5px; font-size: var(--text-xs); font-weight: 600; color: var(--color-text-secondary); }
@@ -278,13 +288,13 @@
   border-radius: var(--radius-lg);
   border: 1px solid transparent;
   background: var(--color-surface-sunken);
-  transition: border-color var(--duration-fast), background var(--duration-fast), transform var(--duration-fast) var(--ease-out);
+  transition: transform var(--duration-fast) var(--ease-out);
 }
 .st-branch-panel[data-open] .st-branch-card { animation: st-rise var(--duration-normal) var(--ease-out) both; }
 .st-branch-panel[data-open] .st-branch-card:nth-child(2) { animation-delay: 30ms; }
 .st-branch-panel[data-open] .st-branch-card:nth-child(3) { animation-delay: 60ms; }
 .st-branch-panel[data-open] .st-branch-card:nth-child(n + 4) { animation-delay: 90ms; }
-.st-branch-card:hover { border-color: var(--color-hairline-strong); }
+@media (hover: hover) { .st-branch-card:hover { border-color: var(--color-hairline-strong); } }
 .st-branch-card--current { background: var(--color-bg-white); border-color: var(--color-primary-border); }
 .st-branch-card__main {
   flex: 1;
@@ -344,9 +354,8 @@
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color var(--duration-fast), background var(--duration-fast);
 }
-.st-branch-map-btn:hover { border-color: var(--color-primary-border); }
+@media (hover: hover) { .st-branch-map-btn:hover { border-color: var(--color-primary-border); } }
 .st-branch-single .st-branch-map-btn { margin-right: 0; }
 @media (max-width: 899px) {
   .st-visit .st-hours { padding-top: var(--space-4); margin-top: var(--space-4); border-top: 1px dashed var(--color-hairline-strong); }
@@ -425,7 +434,8 @@
 @media (prefers-reduced-motion: reduce) {
   .st-info, .st-branch-panel[data-open] .st-branch-card, .st-mapdlg__panel, .st-mapdlg__scrim { animation: none; }
   .st-status[data-state='open'] .st-status__dot::after, .st-mini-status--loading::before { animation: none; }
-  .st-branch-panel, .st-branch-panel[data-open], .st-branch-trigger__chevron { transition: none; }
+  .st-branch-panel[data-open], .st-branch-panel[data-closing] { animation: none; }
+  .st-branch-trigger__chevron { transition: none; }
 }
 
 /* ── tab bar + branches ── */
@@ -457,8 +467,9 @@
 .st-tab[aria-selected='true'] .st-tab__count { background: var(--cta-bg); color: var(--cta-fg); }
 
 /* ── chips (categories, branches, variants) ── */
-.st-chips { display: flex; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
-.st-chips::-webkit-scrollbar { display: none; }
+/* The chips WRAP (round 5): a sideways-sliding row with a hidden scrollbar hid categories past a phone's edge with
+   nothing to say they were there. */
+.st-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .st-chip {
   flex: none;
   display: inline-flex;
@@ -822,11 +833,21 @@
   }
   .st-basket-bar strong { margin-left: auto; font-family: var(--font-heading); }
   .st-basket-bar__count { display: grid; place-items: center; min-width: 38px; height: 38px; border-radius: 50%; background: var(--cta-bg); color: var(--cta-fg); font-weight: 800; }
-  .st-about { grid-template-columns: 1fr; }
+  /* (round 5) no `1fr` override here: `1fr` is minmax(auto, 1fr), which let the cards grow to their content's
+     min-content width — a long branch name or the week's tiles pushed the About / Visit cards past a phone's edge.
+     The base rule's minmax(0, 1fr) holds at every width. */
   .st-mapdlg { padding: 0; place-items: end stretch; }
   .st-mapdlg__panel { width: 100%; height: 92vh; border-radius: var(--radius-2xl) var(--radius-2xl) 0 0; }
   .st-mapdlg__body { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
   .st-mapdlg__card { border-left: 0; border-top: 1px solid var(--color-hairline); max-height: 44vh; padding-bottom: calc(var(--space-5) + var(--safe-area-bottom)); }
+}
+
+/* The basket bar floats above the bottom dock: at the end of the page the footer clears BOTH (round 5 — at 360 × 740
+   the footer's "Back to top" ended under the bar). Bar: bottom = dock + space-3, 58 px tall (basket section above). */
+@media (max-width: 1100px) {
+  body:has(.st-basket-bar) .footer {
+    padding-bottom: calc(var(--bottom-nav-height) + var(--space-3) + 58px + var(--space-6) + var(--safe-area-bottom));
+  }
 }
 
 @media (max-width: 640px) {

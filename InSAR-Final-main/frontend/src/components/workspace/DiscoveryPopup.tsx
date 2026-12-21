@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { CartIcon } from "./BuildingShops";
 import { SHOP_CART_COLOUR } from "../../lib/workspace/twinShops";
 import {
-  DEVELOPMENT_LABEL, fetchCompare, formatPrice, formatRating, provenanceLabel, shopPageUrl, whereNote,
+  DEVELOPMENT_LABEL, buildingNote, fetchCompare, formatPrice, formatRating, provenanceLabel, shopPageUrl,
   type CompareAnswer, type DiscoveryCard, type ProductCard, type Provenance,
 } from "../../lib/workspace/commerceDiscovery";
 
@@ -93,7 +93,7 @@ export function CompareTable({ answer }: { answer: CompareAnswer }) {
     ["Product categories", (s) => s.catalogue.product_categories.join(", ") || "—"],
     ["Price range", (s) => (s.catalogue.price_range_cents ? `${formatPrice(s.catalogue.price_range_cents.min, s.catalogue.currency)} – ${formatPrice(s.catalogue.price_range_cents.max, s.catalogue.currency)}` : "—")],
     ["Verified rating", (s) => formatRating(s.rating)],
-    ["Building", (s) => (s.building ? s.building.wsp_id : whereNote(s))],
+    ["Building", (s) => buildingNote(s)],
     ["Data", (s) => provenanceLabel(s.provenance) ?? "not recorded as development data"],
   ];
   return (
@@ -178,7 +178,9 @@ export function DiscoveryPopup({ wspId, cards, onClose, onSelectBuilding, compar
             </div>
             <h2 id="discovery-popup-title" className="m-0 mt-1 break-all text-sm font-semibold text-slate-100" data-testid="discovery-popup-building">Building {wspId}</h2>
             <p className="m-0 mt-0.5 text-[11px] text-slate-400" data-testid="discovery-popup-summary">
-              {cards.length} shop{cards.length === 1 ? "" : "s"} of {businesses} business{businesses === 1 ? "" : "es"} · linked to this permanent building identity by the twin; identity confirmed active, current and admitted
+              {cards.length} shop{cards.length === 1 ? "" : "s"} of {businesses} business{businesses === 1 ? "" : "es"} · {development
+                ? "development building link: linked by the twin to a development identity — not a verified building"
+                : "verified building link: linked by the twin to this permanent building identity; identity confirmed active, current and admitted"}
             </p>
             {development && (
               <p className="m-0 mt-1 rounded border border-dashed border-fuchsia-300 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-fuchsia-200" data-testid="discovery-popup-development"

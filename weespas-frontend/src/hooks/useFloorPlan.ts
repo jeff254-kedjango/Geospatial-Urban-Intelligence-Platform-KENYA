@@ -31,7 +31,8 @@ export function useFloorPlan(propertyId: string, enabled: boolean): FloorPlanSta
     queryKey: ['floor-plan', propertyId, token ?? null],
     queryFn: async () => {
       const docs = await listPropertyDocuments(propertyId, token);
-      const plans = docs.filter((d) => d.kind === 'floor_plan');
+      // (the owner's own list also names deleted plans, flagged: they have no file and are never offered)
+      const plans = docs.filter((d) => d.kind === 'floor_plan' && d.deleted !== true);
       const doc = plans.find(isImageDocument) ?? plans[0];
       if (!doc) return null;
       const file = await fetchPropertyDocumentFile(propertyId, doc, token);

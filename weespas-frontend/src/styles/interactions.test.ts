@@ -44,7 +44,7 @@ describe('interactions.css — hooks, not blanket selectors', () => {
     const press = top.find((r) => r.selector.includes(':active') && r.decls.some((d) => d.prop === 'scale'));
     expect(press).toBeDefined();
     const selector = press?.selector ?? '';
-    for (const family of ['.btn', '.secondary-button', '.primary-button', '.navbar__icon-btn', '.drawer__link', '.bottom-nav__tab', '.login-submit', '.register-submit', '.footer__submit', '.save-search-btn', '.favorite-btn', '.product-card__action', '.quick-buy-card__cart', '.flash-sale-card__buy', '.storefront__follow', '.seller-btn', '.profile-btn', '.confirm-dialog__delete']) {
+    for (const family of ['.btn', '.secondary-button', '.primary-button', '.navbar__icon-btn', '.drawer__link', '.bottom-nav__tab', '.login-submit', '.register-submit', '.footer__submit', '.save-search-btn', '.favorite-btn', '.product-card__action', '.tp-shelf__nav-btn', '.tr-pills__nav-btn', '.storefront__follow', '.seller-btn', '.profile-btn', '.confirm-dialog__delete']) {
       expect(selector, family).toContain(family);
     }
     // never while disabled or busy; the family list is inside :where(), so naming a class here

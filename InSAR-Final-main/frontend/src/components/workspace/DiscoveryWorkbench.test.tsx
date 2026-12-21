@@ -45,7 +45,7 @@ describe("DiscoveryWorkbench", () => {
     await userEvent.click(screen.getByTestId("discovery-search"));
     await waitFor(() => expect(d.shops).toHaveBeenLastCalledWith({ shop_category: "butchery", neighbourhood: "kilimani", product_category: "meat-fish", q: "steak" }, { limit: 20 }));
     const notes = screen.getAllByTestId("discovery-card-note").map((n) => n.textContent);
-    expect(notes).toEqual(["Own published location — not linked to a building", "In a building (linked and confirmed by the twin)"]);
+    expect(notes).toEqual(["Own published location — not linked to a building", "Verified building link (confirmed by the twin)"]);
   });
 
   it("unavailable is shown as unavailable, never as 'no shops'; an empty answer is 'no match'", async () => {

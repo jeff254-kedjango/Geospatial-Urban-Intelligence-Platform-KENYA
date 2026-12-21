@@ -53,6 +53,18 @@ def main(argv: list[str]) -> int:
     admin = create_engine(url)                               # the throwaway cluster's provisioning superuser
     try:
         with admin.begin() as conn:
+            # Key rotation, as the database's guard prescribes ("a decision is recorded only while exactly one
+            # Project-Owner key is in force — revoke the old key first"): every call generates a NEW synthetic key, so
+            # the synthetic keys an earlier call of THIS helper registered in this throwaway database are revoked
+            # first. Without it the second call of a run (a `withdraw` after a `grant`, or a second journey's
+            # `grant` — cross-platform.e2e.cjs and finance.e2e.cjs share one stack) was refused and the TEST-ONLY
+            # authority stayed in force. Only this helper's own kids (test-owner-e2e-*) are touched.
+            from sqlalchemy import text
+            from PE.ops.db import assertions as A
+            stale = conn.execute(text("SELECT kid FROM pe_auth.issuer_key WHERE kid LIKE 'test-owner-e2e-%' "
+                                      "AND revoked_at IS NULL")).scalars().all()
+            for kid in stale:
+                A.revoke_key(conn, kid, "TEST-ONLY synthetic key rotated by finance_test_authority.py")
             owner.register(conn, "commerce_migrator")
     finally:
         admin.dispose()

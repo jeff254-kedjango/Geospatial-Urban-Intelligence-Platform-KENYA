@@ -33,6 +33,9 @@ def _read_pem_cached(path: str) -> str:
     return p.read_text()
 
 
+# The Owner's acceptance window for an order placed while the shop is closed (instruction of 2026-12-20).
+OWNER_ACCEPTANCE_WINDOW_SECONDS = 300
+
 class Settings(BaseSettings):
     # ---- Required (fail-fast at startup if missing) ----
     # Full SQLAlchemy URL for the commerce database, e.g.
@@ -84,6 +87,19 @@ class Settings(BaseSettings):
     receipt_outbox_backoff_seconds: int = 30          # engineering default: 30 s, doubling per attempt …
     receipt_outbox_backoff_max_seconds: int = 3600    # … capped at one hour
     receipt_events_timeout_s: float = 3.0             # the hard timeout of one delivery call to Weespas
+    # ---- Closed-shop order acceptance (Owner instruction of 2026-12-20; docs/commerce/shop-operations.md §9.7) ----
+    # An order placed while the shop is CLOSED (server evaluation, §4.7) waits for the shop to accept it; when the
+    # shop has not accepted it this many seconds after it was placed, the system cancels it and the buyer is told.
+    # 300 s (five minutes) is the Owner's value. Production refuses any other value at start-up (the validator
+    # below); a test or e2e stack may shorten it through its own configuration only.
+    closed_shop_acceptance_seconds: int = 300
+    # The order-acceptance worker (services/order_acceptance.py; a standalone process, like the expiry sweeper):
+    # how often it cancels the orders whose window has passed and delivers the order notices to Weespas. Reads also
+    # cancel lazily, so no stale "waiting" state is ever shown between two ticks. Engineering defaults.
+    order_acceptance_enabled: bool = True
+    order_acceptance_interval_seconds: int = 15
+    order_notice_batch: int = 50
+    order_notice_max_attempts: int = 8               # engineering default (bounded retry of the in-app notice)
     # OD-34 (OPEN): whether, when and how KRA eTIMS applies. Only "false" exists: there is no eTIMS adapter and no
     # connection (services/etims.py). "true" is refused at start-up.
     etims_enabled: bool = False
@@ -231,6 +247,20 @@ class Settings(BaseSettings):
     # overridden — a closer imageless item still outranks a far image-rich one. Decays nothing; it's
     # a static property of the listing's stored media_urls (see ranking.has_media).
     feed_w_media: float = 0.15
+    # Proximity FIRST (Owner, 2026-12-20 — "visibility is judged by proximity, not by association"). The organic
+    # lane is ordered by the distance BAND of each item's OWN shop location (never its business's nearest branch),
+    # and only inside a band by the score above. So freshness / intent / promo / media can never lift an item over
+    # one in a nearer band — a far branch cannot ride on the business's near branch, and the widen fill (beyond
+    # the requested radius) always comes after everything nearer. Ring edges in metres (ascending); anything
+    # beyond the last edge is one final band. services/feed_order.py is the single implementation.
+    feed_proximity_bands_m: tuple[float, ...] = (500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0)
+    # Diversity (same direction): no two items of the same BUSINESS (which covers its shops/branches) within any
+    # ``feed_diversity_window`` consecutive feed positions, where an item of another business is available in the
+    # current or the next band; else at least never two in a row; a run is left only when every remaining item in
+    # those bands belongs to one business. ``feed_diversity_lookahead`` bounds the search per position (O(k·L)).
+    # A window of 1 (or less) disables the re-ordering.
+    feed_diversity_window: int = 3
+    feed_diversity_lookahead: int = 60
 
     # ---- §8 "Quick Buys" grid (the Trade right-rail 3×3 discovery grid) ----
     # A deliberate near/outer MIX per page: near_per_page items from the immediate radius, the rest
@@ -525,6 +555,12 @@ class Settings(BaseSettings):
                 "application never changes the schema at start-up there. Install / upgrade it with "
                 "the migration credential (python -m PE.commerce.scripts.db_migrate; ops/README.md). "
                 "Refusing to start.")
+        if self.is_production() and int(self.closed_shop_acceptance_seconds) != OWNER_ACCEPTANCE_WINDOW_SECONDS:
+            raise ValueError(
+                "CLOSED_SHOP_ACCEPTANCE_SECONDS is the Owner's five minutes (300) in production (Owner instruction "
+                "of 2026-12-20); only a test or development stack may shorten it. Refusing to start.")
+        if int(self.closed_shop_acceptance_seconds) < 1:
+            raise ValueError("CLOSED_SHOP_ACCEPTANCE_SECONDS must be at least 1")
         from PE.ops.db.connection_security import link_policy
         for name in ("database_url", "commerce_sweeper_database_url", "commerce_references_database_url",
                      "commerce_staff_database_url", "commerce_ranking_database_url",

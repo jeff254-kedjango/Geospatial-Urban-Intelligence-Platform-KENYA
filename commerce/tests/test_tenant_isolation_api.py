@@ -122,7 +122,10 @@ def _path_values(w) -> dict:
             "on_date": w["on_date"],
             # M10 / WP-C10: B's (legacy) receipt id, and a delegation id that is nobody's (B's shop holds none —
             # tests/test_financial_permissions.py aims at real ones)
-            "receipt_id": w["receipt_id"], "delegation_id": "c10-no-such-delegation"}
+            "receipt_id": w["receipt_id"], "delegation_id": "c10-no-such-delegation",
+            # M13 / WP-C13 (AC-C13-2): ids that are nobody's (B holds no review here) — the moderation journey and
+            # its isolation: tests/test_moderation.py, tests/test_disputes.py, tests/test_review_moderation_postgres.py
+            "review_id": "c13-no-such-review", "case_id": "c13-no-such-case", "dispute_id": "c13-no-such-dispute"}
 
 
 # order_id: the open bargain for the seller's moves, the settled order for the rest
@@ -138,6 +141,11 @@ BODIES = {
     ("POST", "/api/v1/orders/{order_id}/counter"): lambda w: {"amount_cents": 1},
     ("POST", "/api/v1/orders/{order_id}/review"): lambda w: {"rating": 1, "body": "not mine to review"},
     ("POST", "/api/v1/admin/sponsored-caps/{override_id}/decide"): lambda w: {"approve": True, "approved_cap": 99},
+    ("POST", "/api/v1/reviews/{review_id}/reports"): lambda w: {"reason": "spam"},
+    ("POST", "/api/v1/me/review-moderation/{case_id}/dispute"): lambda w: {"statement": "not mine"},
+    ("POST", "/api/v1/moderation/review-cases/{case_id}/decision"): lambda w: {"decision": "hide", "reason": "x"},
+    ("POST", "/api/v1/moderation/review-disputes/{dispute_id}/outcome"): lambda w: {"outcome": "upheld",
+                                                                                     "reason": "x"},
     ("POST", "/api/v1/boosts"): lambda w: {"target_type": "listing", "target_id": w["listing_id"], "tier": "mtaa"},
     ("PATCH", "/api/v1/listings/{listing_id}"): lambda w: {"price_cents": 1, "title": "taken over"},
     ("POST", "/api/v1/listings/{listing_id}/flash-sale"): lambda w: {"flash_price_cents": 1, "duration_seconds": 600},
@@ -225,7 +233,10 @@ SELF_REFUSED = {("POST", "/api/v1/orders/{order_id}/settle"), ("POST", "/api/v1/
                 ("GET", "/api/v1/me/shop-orders/{shop_order_id}/financial"),
                 ("GET", "/api/v1/me/shop-receipts/{receipt_id}"),
                 ("GET", "/api/v1/me/shop-receipts/{receipt_id}/text"),
-                ("POST", "/api/v1/shops/{shop_id}/basket/checkout")}
+                ("POST", "/api/v1/shops/{shop_id}/basket/checkout"),
+                # M13 / WP-C13 (AC-C13-2): a review / a moderation case that is not the caller's
+                ("POST", "/api/v1/reviews/{review_id}/reports"),
+                ("POST", "/api/v1/me/review-moderation/{case_id}/dispute")}
 
 
 def _request(client, who, method, template, w, n=[0]):

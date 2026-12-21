@@ -3,13 +3,14 @@
 // Gates on auth (commerce needs a token), mints the commerce session via the bridge, resolves the
 // buyer's location (with an honest default + a prompt when denied — we never fabricate a position
 // silently), and hosts the proximity feed + the tap-to-open public storefront panel.
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useParams, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 import { useGeolocation } from '../hooks/useGeolocation';
 import { useCommerceSession } from '../hooks/useCommerceSession';
 import { useCommerceVideoShorts } from '../hooks/useCommerceVideoShorts';
+import { useMediaQuery } from '../hooks/useMediaQuery';
 import ProductFeed from '../components/trade/ProductFeed';
 import ComposerBox from '../components/trade/ComposerBox';
 import FeedKindToggle, { type TradeLane } from '../components/trade/FeedKindToggle';
@@ -21,6 +22,8 @@ import ShopVideoStrip from '../components/trade/ShopVideoStrip';
 import VerticalVideoFeed from '../components/shorts/VerticalVideoFeed';
 import QuickBuys from '../components/trade/QuickBuys';
 import FlashSales from '../components/trade/FlashSales';
+import TrendingPills from '../components/trade/TrendingPills';
+import MobileTradeTimeline from '../components/trade/MobileTradeTimeline';
 import PageMeta from '../components/ui/PageMeta';
 import { widenNoteText } from '../components/trade/widenNote';
 import './TradePage.css';
@@ -38,11 +41,27 @@ import RadarLoader from '../components/ui/RadarLoader';
 const DEFAULT_LAT = -1.2907;
 const DEFAULT_LNG = 36.7895;
 
+/** Phones and tablets: the rails are not laid out below 1101px, so the page is one timeline (2026-12-20). */
+const COMPACT_TRADE_QUERY = '(max-width: 1100px)';
+
 const TradePage: React.FC = () => {
   const { isAuthenticated, token, user } = useAuth();
   const navigate = useNavigate();
 
   const { session, isLoading: sessionLoading, error: sessionError } = useCommerceSession();
+  // Phone / tablet vs desktop is decided ONCE here, so each layout mounts (and fetches) only its own sections.
+  const compact = useMediaQuery(COMPACT_TRADE_QUERY);
+  // The posts come first (2026-12-21): the shelves (Trending, Quick Buys, Flash Sales, the short videos)
+  // ask for their data once the first page of posts has settled — or after a few seconds, whichever is first — and
+  // hold their space with skeletons of their real size until then. WeesStock Markets is NOT deferred: it is one small
+  // request near the top, and deferring it made its paint (the phone's largest above the fold) late — LCP regressed.
+  const [shelvesReady, setShelvesReady] = useState(false);
+  const onFirstPage = useCallback(() => setShelvesReady(true), []);
+  useEffect(() => {
+    if (!session || shelvesReady) return undefined;
+    const t = window.setTimeout(() => setShelvesReady(true), 4000);
+    return () => window.clearTimeout(t);
+  }, [session, shelvesReady]);
   const { latitude, longitude, error: geoError, requestLocation } = useGeolocation();
 
   // Chunk A: no more overlay-mounted storefront. Any legacy /trade/sellers/:sellerId deep-link
@@ -85,7 +104,7 @@ const TradePage: React.FC = () => {
     const ro = new ResizeObserver(publish);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [session, lane]);
+  }, [session, lane, compact]);
 
   const hasPreciseLocation = latitude != null && longitude != null;
   const lat = hasPreciseLocation ? latitude : DEFAULT_LAT;
@@ -93,7 +112,7 @@ const TradePage: React.FC = () => {
 
   // The Videos surface — one shared fetch + save-state, feeding BOTH the right-rail shelf and the
   // full-screen overlay (opened by the toggle or a rail tile). React Query dedupes the request.
-  const video = useCommerceVideoShorts({ session, lat, lng });
+  const video = useCommerceVideoShorts({ session: shelvesReady ? session : null, lat, lng });
 
   // Honest auto-widen note for the Videos lane: when the buyer's immediate radius held fewer than a
   // page of shorts the backend widened once to pull in the nearest content (video.widened) and we
@@ -107,9 +126,10 @@ const TradePage: React.FC = () => {
   // has a claimed handle it replaces the URL to /shop/@<handle> (frontend-only canonical
   // redirect). There's no in-page state to open/close anymore — the browser back button is
   // the return path.
-  const openStorefront = (sellerId: string) => {
+  const openStorefront = useCallback((sellerId: string) => {
     navigate(`/shop/${encodeURIComponent(sellerId)}`);
-  };
+  }, [navigate]);
+  const openVideo = useCallback((id: string) => { setVideoInitialId(id); setLane('clips'); }, []);
 
   if (!isAuthenticated) {
     return (
@@ -117,7 +137,7 @@ const TradePage: React.FC = () => {
         <PageMeta title="Trade" description="Discover what neighbours are selling near you on Weespas." />
         <h1>Trade</h1>
         <p>Sign in to see what’s selling around you.</p>
-        <Link to="/login?next=trade" className="trade-page__cta">Sign in</Link>
+        <Link to="/login?next=trade" className="st-btn st-btn--primary">Sign in</Link>
       </div>
     );
   }
@@ -132,7 +152,69 @@ const TradePage: React.FC = () => {
           is position:sticky so it pins below the navbar and scrolls away when the footer enters
           view. The page header + toggle live INSIDE the feed column so they don't push the rail
           down. Below 1100px the rail hides itself and this row collapses to the centred feed. */}
-      {session && (
+      {/* PHONES + TABLETS (Owner, 2026-12-20): one column — the composer (with its lane toggle), Trending near you
+          as pills, WeesStock Markets, Quick Buys (a page of 12 with prev / next), then the timeline of POSTS with a
+          section after every four posts (Short Videos → Flash Sales → Quick Buys → Trending near you, cycling;
+          MobileTradeTimeline / timelineCycle.ts). Products appear only in those sections. */}
+      {session && compact && (
+        <div className="trade-page__layout trade-page__layout--compact" data-testid="trade-compact">
+          <div className="trade-page__feed-col">
+            <ComposerBox session={session} weespasToken={token} lat={lat} lng={lng} authorName={user?.name ?? null} />
+            <div className="trade-page__toggle-row">
+              <FeedKindToggle
+                lane={lane}
+                onChange={(next) => {
+                  if (next === 'clips') setVideoInitialId(null);
+                  setLane(next);
+                }}
+              />
+            </div>
+            {sessionError && (
+              <p className="trade-page__state trade-page__state--error" role="alert">
+                Couldn’t start a trade session. {sessionError.message}
+              </p>
+            )}
+            {lane === 'podcasts' && (
+              <p className="trade-page__state" data-testid="lane-podcasts-empty">
+                Podcasts aren’t live yet — we’re still building this lane.
+              </p>
+            )}
+            <div className="trade-page__compact" hidden={lane === 'podcasts'}>
+              <div className="trade-page__section" data-section="trending">
+                <TrendingPills session={session} lat={lat} lng={lng} onSelectSeller={openStorefront} deferred={!shelvesReady} />
+              </div>
+              <div className="trade-page__section" data-section="markets">
+                <MarketsSection session={session} />
+              </div>
+              <div className="trade-page__section" data-section="quick">
+                <QuickBuys session={session} lat={lat} lng={lng} onSelectSeller={openStorefront} variant="feed" testId="quick-buys-top" deferred={!shelvesReady} />
+              </div>
+              <MobileTradeTimeline
+                session={session}
+                lat={lat}
+                lng={lng}
+                onSelectSeller={openStorefront}
+                shorts={video.shorts}
+                shortsLoading={video.isLoading || !shelvesReady}
+                priceLabelFor={video.priceLabelFor}
+                onOpenVideo={openVideo}
+                shelvesReady={shelvesReady}
+                onFirstPage={onFirstPage}
+              />
+            </div>
+            {geoError && hasPreciseLocation === false && (
+              <p className="trade-page__geo-hint">
+                Location unavailable — showing Nairobi’s centre.{' '}
+                <button type="button" className="st-link trade-page__geo-retry" onClick={requestLocation}>
+                  Search my location
+                </button>
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {session && !compact && (
         <div className="trade-page__layout">
           <TrendingRail session={session} lat={lat} lng={lng} onSelectSeller={openStorefront} />
 
@@ -161,15 +243,6 @@ const TradePage: React.FC = () => {
               />
             </div>
 
-            {/* §WeesStock F4: the investor market, inline on the trade page — responsive
-                placement. On MOBILE/TABLET the section lives here in the feed column (the right
-                rail is hidden <1101px, so a rail-only mount would vanish); on DESKTOP (≥1101px)
-                this instance is CSS-hidden and the rail instance below takes over, matching the
-                three-column design [trending | feed | WeesStock Markets]. The 2×3 tile grid is
-                the glance surface; its header button opens the full /markets board (which
-                carries the regulatory label — this section links there rather than restating it
-                at tile size). */}
-            <MarketsSection session={session} />
 
             {sessionError && (
               <p className="trade-page__state trade-page__state--error" role="alert">
@@ -199,6 +272,7 @@ const TradePage: React.FC = () => {
                 locationDenied={false}
                 onRequestLocation={requestLocation}
                 onSelectSeller={openStorefront}
+                onFirstPage={onFirstPage}
               />
             </div>
 
@@ -209,7 +283,7 @@ const TradePage: React.FC = () => {
             {geoError && hasPreciseLocation === false && (
               <p className="trade-page__geo-hint">
                 Location unavailable — showing Nairobi’s centre.{' '}
-                <button type="button" className="trade-page__geo-retry" onClick={requestLocation}>
+                <button type="button" className="st-link trade-page__geo-retry" onClick={requestLocation}>
                   Search my location
                 </button>
               </p>
@@ -226,16 +300,19 @@ const TradePage: React.FC = () => {
                 component mounted twice shares one React Query cache, so this adds no extra
                 fetch. */}
             <MarketsSection session={session} />
-            <button type="button" className="trade-page__rail-btn trade-page__rail-btn--ghost" onClick={requestLocation}>
-              Search my location
-            </button>
-            <Link to="/trade/sell" className="trade-page__rail-btn trade-page__rail-btn--solid">
-              Sell
-            </Link>
-            {/* M9: the caller's own shop orders (baskets checked out in a shop). */}
-            <Link to="/trade/orders" className="trade-page__rail-btn trade-page__rail-btn--ghost" data-testid="trade-my-orders">
-              My orders
-            </Link>
+            {/* The storefront's buttons (2026-12-20): one primary (Sell), the others ghost pills. */}
+            <div className="trade-page__rail-actions">
+              <Link to="/trade/sell" className="st-btn st-btn--primary trade-page__rail-btn">
+                Sell
+              </Link>
+              {/* M9: the caller's own shop orders (baskets checked out in a shop). */}
+              <Link to="/trade/orders" className="st-btn st-btn--ghost trade-page__rail-btn" data-testid="trade-my-orders">
+                My orders
+              </Link>
+              <button type="button" className="st-btn st-btn--ghost trade-page__rail-btn trade-page__rail-btn--wide" onClick={requestLocation}>
+                Search my location
+              </button>
+            </div>
             {/* Honest widen note above the rail shelf: the nearby shorts came from beyond the
                 immediate radius, so we say how far — distance only (never delivery). */}
             {videoWidenNote && (
@@ -246,18 +323,18 @@ const TradePage: React.FC = () => {
             <ShopVideoStrip
               shorts={video.shorts}
               priceLabelFor={video.priceLabelFor}
-              onOpenVideo={(id) => { setVideoInitialId(id); setLane('clips'); }}
+              onOpenVideo={openVideo}
               // Chunk 1 (permanent columns): the strip stays MOUNTED even with zero shorts, so the
               // right column keeps its width on load. Shimmer while the initial fetch is in flight,
               // then swap to the honest "no clips nearby" placeholder.
-              isLoading={video.isLoading}
+              isLoading={video.isLoading || !shelvesReady}
             />
             {/* §8 Quick Buys — a 3×3 paged near/interest product grid with its own price/category/
                 radius filter. Sits below the video strip; inherits the rail's <1101px hide. */}
-            <QuickBuys session={session} lat={lat} lng={lng} onSelectSeller={openStorefront} />
+            <QuickBuys session={session} lat={lat} lng={lng} onSelectSeller={openStorefront} deferred={!shelvesReady} />
             {/* §8 Flash Sales — the nationwide "crazy offer" grid (3×2, ranked by craziness). Sits
                 directly under Quick Buys; inherits the rail's <1101px hide. */}
-            <FlashSales session={session} lat={lat} lng={lng} onSelectSeller={openStorefront} />
+            <FlashSales session={session} lat={lat} lng={lng} onSelectSeller={openStorefront} deferred={!shelvesReady} />
           </aside>
         </div>
       )}

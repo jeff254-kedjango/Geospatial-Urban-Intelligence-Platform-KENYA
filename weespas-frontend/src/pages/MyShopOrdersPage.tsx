@@ -21,6 +21,7 @@ import MyOrderReceipt from '../components/trade/receipts/MyOrderReceipt';
 import { LoadMore, OpsRefusal } from '../components/trade/ops/OpsRefusal';
 import { MY_ORDERS_PATH, myOrderPath, shopBasketPath } from '../components/trade/ops/opsPaths';
 import { formatMoney, fulfilmentLabel, methodLabel } from '../components/trade/ops/opsText';
+import { acceptanceLabel } from '../components/trade/ops/acceptanceText';
 import '../components/trade/ops/ops.css';
 import RadarLoader from '../components/ui/RadarLoader';
 
@@ -32,6 +33,8 @@ const Nav: React.FC<{ back?: boolean }> = ({ back }) => (
   <nav className="team-nav" aria-label="Shopping">
     {back && <Link to={MY_ORDERS_PATH} className="seller-btn seller-btn--ghost">All my orders</Link>}
     <Link to="/trade" className="seller-btn seller-btn--ghost">Back to Trade</Link>
+    {/* M13 / WP-C13 (AC-C13-2): reviews one wrote or reported, in moderation */}
+    <Link to="/trade/reviews/moderation" className="seller-btn seller-btn--ghost" data-testid="my-review-moderation-link">Review moderation</Link>
   </nav>
 );
 
@@ -95,7 +98,7 @@ const OrdersList: React.FC<{ session: CommerceSession }> = ({ session }) => {
                     <th scope="row"><Link to={myOrderPath(o.id)} data-testid="my-order-link">{o.shop_name}</Link></th>
                     <td>{formatWhen(o.created_at)}</td>
                     <td>{methodLabel(o.fulfilment_method)}</td>
-                    <td>{fulfilmentLabel(o.fulfilment_status)}</td>
+                    <td data-testid="my-order-state">{acceptanceLabel(o) ?? fulfilmentLabel(o.fulfilment_status)}</td>
                     <td className="ops__num">{formatMoney(o.total_cents, o.currency)}</td>
                   </tr>
                 ))}
@@ -129,7 +132,7 @@ const OrderDetail: React.FC<{ session: CommerceSession; orderId: string }> = ({ 
   return (
     <section className="team__panel" aria-labelledby="my-order-h" data-testid="my-order">
       <div className="team__panel-head"><h2 id="my-order-h">Your order</h2></div>
-      <OrderView order={order} />
+      <OrderView order={order} onAcceptanceElapsed={() => { void query.refetch(); }} />
       <MyOrderReceipt session={session} orderId={order.id} financialState={order.financial_state} />
 
       {mayCancel && !cancelling && (
