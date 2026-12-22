@@ -292,10 +292,10 @@ def test_precedence_is_deterministic_and_the_tier_function_equals_the_view(db, e
     """04 §5: professionally verified > surveyed / authoritative > measured remote sensing > derived > the rest; the most
     recent within a tier. A later value of a LOWER tier never becomes current."""
     w = owned(db, eng)[0]
-    S.submit(eng, w, S.submission([A("storeys_above_ground", 5)]))             # tier 2 (owner-declared field observation)
+    S.submit(eng, w, S.submission([A("storeys_above_ground", 5)]))             # tier 4 (owner declaration, M12-D4; was 2)
     e = db.worker()
     try:
-        with e.begin() as c:                                                   # recorded LATER, tier 5 (simulated)
+        with e.begin() as c:                                                   # recorded LATER, tier 6 (simulated; was 5)
             prov = S.simulated_provenance(c, label="prec-" + uuid.uuid4().hex[:8])
             c.execute(text("""INSERT INTO attribute_assertion (asset_uid, attribute, value, unit, provenance_uid, origin_class, evidence_state)
                               SELECT asset_uid, 'storeys_above_ground', '7', '1', CAST(:p AS uuid), 'simulated', 'not_applicable'
@@ -304,12 +304,16 @@ def test_precedence_is_deterministic_and_the_tier_function_equals_the_view(db, e
         e.dispose()
     for _ in range(3):                                                         # the same answer every time
         cur = [c for c in S.read(eng, w)["data"]["current"] if c["attribute"] == "storeys_above_ground"][0]
-        assert (cur["value"], cur["precedence_tier"], cur["has_conflict"], cur["live_assertions"]) == (5, 2, True, 2)
+        assert (cur["value"], cur["precedence_tier"], cur["has_conflict"], cur["live_assertions"]) == (5, 4, True, 2) # M12-D4 (2026-12-22): owner declaration tier 4, simulated 6
     # the function M12 reports tiers with is the view's own ranking, for every live row of the database
-    assert q(db, """SELECT count(*) FROM v_attribute_current c WHERE c.tier <> twin_attribute_tier(c.evidence_state, c.origin_class)""") == [(0,)]
+    assert q(db, """SELECT count(*) FROM v_attribute_current c JOIN provenance p USING (provenance_uid)
+                    WHERE c.tier <> twin_attribute_tier(c.evidence_state, c.origin_class, p.access_class)""") == [(0,)]   # (0030: + access class)
     assert q(db, """SELECT twin_attribute_tier('professionally_verified', 'simulated'), twin_attribute_tier('submitted', 'field_observation'),
                            twin_attribute_tier('submitted', 'external_reference'), twin_attribute_tier('not_applicable', 'satellite_derived'),
-                           twin_attribute_tier('not_applicable', 'derived'), twin_attribute_tier('not_applicable', 'simulated')""") == [(1, 2, 2, 3, 4, 5)]
+                           twin_attribute_tier('not_applicable', 'derived'), twin_attribute_tier('not_applicable', 'simulated')""") == [(1, 2, 2, 3, 5, 6)]
+    # M12-D4 (2026-12-22): an owner's unverified declaration (provenance access class 'owner') ranks below remote sensing
+    assert q(db, """SELECT twin_attribute_tier('submitted', 'field_observation', 'owner'), twin_attribute_tier('submitted', 'field_observation', 'public'),
+                           twin_attribute_tier('professionally_verified', 'field_observation', 'owner')""") == [(4, 2, 1)]
     ties = q(db, """SELECT count(*) FROM (SELECT asset_uid, attribute FROM v_attribute_current GROUP BY 1, 2 HAVING count(*) > 1) d""")
     assert ties == [(0,)]                                                      # exactly one current value per (building, attribute)
 
@@ -489,7 +493,7 @@ def test_simulated_insar_is_never_genuine_condition_evidence(db, eng):
                               twin_attribute_tier(x.evidence_state, x.origin_class)
                          FROM attribute_assertion x JOIN provenance p USING (provenance_uid) JOIN asset a USING (asset_uid)
                         WHERE a.wsp_id = :w AND x.attribute = 'insar_vertical_velocity'""", w=w)
-        assert row == [(-4.5, "mm/yr", "simulated", "not_applicable", None, True, "public", 5)]
+        assert row == [(-4.5, "mm/yr", "simulated", "not_applicable", None, True, "public", 6)] # M12-D4 (2026-12-22): owner declaration tier 4, simulated 6
     finally:
         wk.dispose()
 

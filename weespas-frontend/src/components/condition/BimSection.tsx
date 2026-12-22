@@ -9,6 +9,10 @@ import {
 import { useBimProfile, usePropertyBim } from '../../hooks/usePropertyCondition';
 import RadarLoader from '../ui/RadarLoader';
 import { formatBytes, formatWhen, humanise, shortSha } from './conditionText';
+import {
+  GEOREFERENCE_TEXT, OUTCOME_TEXT, STAGE_TEXT, firstFailedStage, residualLine, stageReason,
+  type BimPipelineFields, type BimStageRecord,
+} from './bimStages';
 
 // ── generic, defensive rendering of server-described structures (the profile, a product's facts) ─────
 
@@ -49,6 +53,66 @@ const StatusBadge: React.FC<{ status: string; testId?: string }> = ({ status, te
     {statusText(status)}
   </span>
 );
+
+// ── M15: the stage ledger, uploaded vs imported, the georeference as measured (never "correct") ─────────
+
+const pipeline = (v: unknown) => (v ?? {}) as BimPipelineFields;
+
+const PipelineState: React.FC<{ fields: BimPipelineFields; testId?: string }> = ({ fields, testId = 'bim-pipeline-state' }) => {
+  if (fields.withdrawn) return null;
+  const said = (v: boolean | undefined, yes: string, no: string) => (v === undefined ? null : v ? yes : no);
+  const parts = [said(fields.uploaded, 'Uploaded', 'Not uploaded'), said(fields.imported, 'imported', 'not imported'),
+    said(fields.converted, 'converted to 3D Tiles', 'not converted')].filter(Boolean);
+  if (!parts.length) return null;
+  return (
+    <p className="cond-field__help" data-testid={testId} data-uploaded={String(fields.uploaded)}
+       data-imported={String(fields.imported)} data-converted={String(fields.converted)}>
+      {parts.join(' · ')}
+    </p>
+  );
+};
+
+const Georeference: React.FC<{ fields: BimPipelineFields }> = ({ fields }) => {
+  const g = fields.georeference;
+  if (!g) return null;
+  const residual = residualLine(g);
+  return (
+    <div className="cond-georef" data-testid="bim-georeference" data-status={g.status} data-accuracy-claim={g.accuracy_claim}>
+      <p className="cond-field__help">
+        {GEOREFERENCE_TEXT[g.status] ?? humanise(g.status)}{g.crs ? ` · ${g.crs}` : ''}
+        {g.method ? ` · ${humanise(g.method)}` : ''}
+      </p>
+      {residual
+        ? <p className="cond-field__help" data-testid="bim-residuals">{residual}</p>
+        : <p className="cond-field__help" data-testid="bim-residuals-none">No residuals were measured. No accuracy is claimed.</p>}
+    </div>
+  );
+};
+
+const StageLedger: React.FC<{ stages?: BimStageRecord[] | null; note?: string | null; intact?: boolean | null }> = ({ stages, note, intact }) => {
+  if (!stages || stages.length === 0) {
+    return note ? <p className="cond-field__help" data-testid="bim-stages-none">{note}</p> : null;
+  }
+  const failed = firstFailedStage(stages);
+  return (
+    <div className="cond-stages" data-testid="bim-stages" data-failed-stage={failed?.stage ?? ''}>
+      <p className="cond-field__help">
+        Processing stages{intact === false ? ' — the stored stage record does not match its digest' : ''}:
+      </p>
+      <ol className="cond-stages__list">
+        {[...stages].sort((a, b) => a.seq - b.seq).map((s) => (
+          <li key={s.stage} data-testid="bim-stage" data-stage={s.stage} data-outcome={s.outcome}>
+            <span>{STAGE_TEXT[s.stage] ?? s.label ?? humanise(s.stage)}</span>{' '}
+            <span className={`cond-tag cond-tag--stage-${s.outcome}`}>{OUTCOME_TEXT[s.outcome] ?? humanise(s.outcome)}</span>
+            {(s.outcome === 'failed' || s.outcome === 'quarantined') && stageReason(s) && (
+              <span className="cond-stages__reason" data-testid="bim-stage-reason"> — {stageReason(s)}</span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+};
 
 const OUTCOME_LEAD: Record<string, string> = {
   rejected: 'The file is outside the supported IFC profile. It was not processed and was not kept. What to change:',
@@ -102,6 +166,9 @@ const Outcome: React.FC<{ outcome: BimUploadOutcome }> = ({ outcome }) => {
           ))}
         </ul>
       )}
+      <PipelineState fields={pipeline(body)} />
+      <Georeference fields={pipeline(body)} />
+      <StageLedger stages={pipeline(body).stages} intact={pipeline(body).ledger_intact} />
       {!accepted && (
         <p className="cond-field__help" data-testid="bim-outcome-published">
           Not published.{body.original_retained === false ? ' The original file was not kept.' : ''}
@@ -178,6 +245,10 @@ const CurrentProduct: React.FC<{ product: BimProduct; onWithdraw: (reason: strin
         </div>
         <div className="cond-kv__row"><dt>Recorded</dt><dd>{formatWhen(product.recorded_at)}</dd></div>
       </dl>
+
+      <PipelineState fields={pipeline(product)} />
+      <Georeference fields={pipeline(product)} />
+      <StageLedger stages={pipeline(product).stages} note={pipeline(product).ledger_note} intact={pipeline(product).ledger_intact} />
 
       <h4>Provenance</h4>
       {prov && prov.state !== 'PROVENANCE MISSING' ? (
@@ -260,6 +331,8 @@ const ProductList: React.FC<{ products: BimProduct[] }> = ({ products }) => (
                 {p.reasons.map((r, i) => <li key={`${r.code}-${i}`} data-code={r.code}>{r.message}</li>)}
               </ul>
             )}
+            <PipelineState fields={pipeline(p)} />
+            {pipeline(p).stages && <StageLedger stages={pipeline(p).stages} intact={pipeline(p).ledger_intact} />}
           </li>
         ))}
       </ul>

@@ -2,10 +2,13 @@
 // TradeProductCards, one prev / next pager in the storefront's pill style — the two sections differ only in their data
 // and their header, so they no longer carry two copies of the grid, the skeleton and the pager.
 //
-// Layout: `variant="rail"` is the desktop right column (three columns); `variant="feed"` is the phone / tablet section
-// inside the timeline (two columns on a phone, three on a tablet — ProductShelf.css). The page is `pageSize` cards; the
-// skeleton reserves exactly one page so nothing below moves when the data lands.
-import React, { useMemo, useState } from 'react';
+// Layout: `variant="rail"` is the desktop right column (three columns, the pager under the grid); `variant="feed"` is
+// the phone / tablet section inside the timeline — a CAROUSEL (Owner, 2026-12-22): one page of six cards (two columns ×
+// three rows on a phone, three × two on a tablet — ProductShelf.css) with the previous / next arrows on EITHER SIDE of
+// the grid, so nobody scrolls to the bottom of the section to page it; a horizontal swipe pages it too. The page is
+// `pageSize` cards; the skeleton reserves exactly one page, and the feed's arrow columns are always reserved, so
+// nothing moves when the data lands.
+import React, { useMemo, useRef, useState } from 'react';
 import Icon from '../ui/Icon';
 import TradeProductCard from './TradeProductCard';
 import type { TradeProduct } from './tradeProduct';
@@ -46,10 +49,39 @@ const ProductShelf: React.FC<ProductShelfProps> = ({
   const safePage = Math.min(page, pageCount - 1);
   const shown = useMemo(() => products.slice(safePage * pageSize, safePage * pageSize + pageSize), [products, safePage, pageSize]);
   const showSkeleton = loading && products.length === 0;
+  const carousel = variant === 'feed';
+  const prev = () => setPage(Math.max(0, safePage - 1));
+  const next = () => setPage(Math.min(pageCount - 1, safePage + 1));
+  // Swipe (touch / pen only — a mouse drag stays a click): a mostly-horizontal move of ≥ 40 px pages the carousel.
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const onPointerDown = (e: React.PointerEvent) => { if (e.pointerType !== 'mouse') swipe.current = { x: e.clientX, y: e.clientY }; };
+  const onPointerUp = (e: React.PointerEvent) => {
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start || pageCount < 2) return;
+    const dx = e.clientX - start.x;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(e.clientY - start.y) * 1.5) return;
+    if (dx < 0) next(); else prev();
+  };
+  const arrow = (dir: 'prev' | 'next') => (
+    <button type="button" className={`tp-shelf__nav-btn tp-shelf__nav-btn--${dir}`}
+            onClick={dir === 'prev' ? prev : next}
+            disabled={dir === 'prev' ? safePage === 0 : safePage >= pageCount - 1}
+            aria-label={`${dir === 'prev' ? 'Previous' : 'Next'} ${label}`} data-testid={`${testId}-${dir}`}>
+      <Icon name={dir === 'prev' ? 'chevronLeft' : 'chevronRight'} size={18} />
+    </button>
+  );
+  const pageLabel = <span className="tp-shelf__page" aria-live="polite" data-testid={`${testId}-page`}>{safePage + 1} / {pageCount}</span>;
 
   return (
     <section className={`tp-shelf tp-shelf--${variant}${className ? ` ${className}` : ''}`} aria-label={label} data-testid={testId}>
       <header className="tp-shelf__head">{header}</header>
+      {carousel && pageCount > 1 && <div className="tp-shelf__pages">{pageLabel}</div>}
+      <div className={carousel ? 'tp-shelf__carousel' : 'tp-shelf__body'} data-paged={pageCount > 1 ? 'true' : 'false'}
+           onPointerDown={carousel ? onPointerDown : undefined} onPointerUp={carousel ? onPointerUp : undefined}
+           onPointerCancel={carousel ? () => { swipe.current = null; } : undefined}>
+      {/* The arrow columns are reserved even on a single page (hidden there), so the grid never changes width. */}
+      {carousel && <div className="tp-shelf__side">{pageCount > 1 && arrow('prev')}</div>}
       {showSkeleton ? (
         <ul className="tp-shelf__grid tp-shelf__grid--skeleton" aria-hidden="true" data-testid={`${testId}-skeleton`}>
           {/* Each placeholder is a card of the real card's size (square picture + the fixed-height body), so the grid is
@@ -77,17 +109,13 @@ const ProductShelf: React.FC<ProductShelfProps> = ({
           ))}
         </ul>
       )}
-      {pageCount > 1 && (
+      {carousel && <div className="tp-shelf__side">{pageCount > 1 && arrow('next')}</div>}
+      </div>
+      {!carousel && pageCount > 1 && (
         <nav className="tp-shelf__nav" aria-label={`${label} pages`}>
-          <button type="button" className="tp-shelf__nav-btn" onClick={() => setPage(Math.max(0, safePage - 1))}
-                  disabled={safePage === 0} aria-label={`Previous ${label}`} data-testid={`${testId}-prev`}>
-            <Icon name="chevronLeft" size={18} />
-          </button>
-          <span className="tp-shelf__page" aria-live="polite" data-testid={`${testId}-page`}>{safePage + 1} / {pageCount}</span>
-          <button type="button" className="tp-shelf__nav-btn" onClick={() => setPage(Math.min(pageCount - 1, safePage + 1))}
-                  disabled={safePage >= pageCount - 1} aria-label={`Next ${label}`} data-testid={`${testId}-next`}>
-            <Icon name="chevronRight" size={18} />
-          </button>
+          {arrow('prev')}
+          {pageLabel}
+          {arrow('next')}
         </nav>
       )}
     </section>

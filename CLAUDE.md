@@ -73,8 +73,14 @@ Services import each other as `PE.<service>`: run Python from the directory that
   usually uncommitted — that is why audit results are bound to file content, not to a commit.
 - No orphaned backend capability: backend → API → permission → screen → user action → observable result → a test
   of the journey. Reuse existing identity, permission, media, document and financial authorities.
-- Engineering never marks Owner acceptance, never records an Owner decision as taken, never invents a threshold.
-  Open decisions get a decision record, the safe default implemented, and stay open.
+- **Decisions are engineering's to take (Owner direction, 2026-12-22).** When a milestone is assigned, a question the
+  project's documents answer (architecture, security / privacy policy, specifications, ADRs, the decision registers'
+  own recommendations and agreed directions, the product vision) is **decided by engineering, not returned to the
+  Owner**: record it in the owner-decision register as `DECIDED (derived — Owner direction 2026-12-22)` with the exact
+  passages it rests on, implement it, and test it. A value the documents do not fix (a limit, a time-out) is derived
+  from the nearest documented constraint and recorded with that derivation. Only what needs **real data** (or a real
+  external party) stays open — and even then the software is built and exercised on synthetic development data first.
+  Engineering still never marks Owner acceptance, and never fabricates an approval, key or signed decision in data.
 
 ## 6. Milestones: one source of truth — [`docs/insar-city-digital-twin/milestones/README.md`](docs/insar-city-digital-twin/milestones/README.md)
 

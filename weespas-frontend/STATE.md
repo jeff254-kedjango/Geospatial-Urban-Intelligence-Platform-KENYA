@@ -135,6 +135,15 @@ then the listing cards.
   catalogue) have answered.
 - The default branch is the seller's oldest shop (`storefront/orderedShops.ts`): Commerce lists shops unordered.
 - Web font: `display=optional` (index.html) — the text never re-flows when the font arrives.
+- **Typography (Owner, 2026-12-22):** the LOGO has its own face — the "weespas" wordmark is Plus Jakarta Sans
+  (`--font-logo`, used ONLY by the navbar / footer / sign-in / register / profile wordmarks); headings and body are
+  Nunito (`--font-heading`, `--font-body`), so no title or header reads as the logo. The 2026-12-19 refresh had put
+  every text in Plus Jakarta Sans; reverted. Pinned by `src/styles/typography.test.ts`.
+- **Quick Buys (Owner, 2026-12-22):** compact cards of the WeesStock Markets tile scale (8 px grid gap, 4 px around the
+  picture, 12 px title, 14 px price, 28 px button). On a phone / tablet the section is a CAROUSEL of six cards a page —
+  two columns × three rows on a phone, three × two on a tablet, 4:3 pictures so a page fits one screen — with the
+  previous / next arrows on EITHER SIDE of the cards (never below them) and a sideways swipe (`ProductShelf.tsx`).
+  Desktop rail: three columns, the pager under the grid. Browser evidence: `e2e/trade-mobile.e2e.cjs`.
 - `html { scrollbar-gutter: stable }` (Navbar.css): the centred fixed bar does not slide when the scrollbar appears.
 - Navbar between 769 px and a wide screen: the search box gives way (min 140 px), so the account avatar stays inside
   the viewport (820 px reported reaching 864 px).

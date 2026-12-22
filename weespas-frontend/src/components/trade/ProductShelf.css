@@ -62,7 +62,8 @@
 .tp-shelf__icon-btn.is-active { background: var(--selected-bg); border-color: var(--selected-bg); color: var(--selected-fg); }
 .tp-shelf__icon-btn:focus-visible, .tp-shelf__nav-btn:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 2px; }
 
-/* Grid: three columns in the desktop rail and on a tablet, two on a phone. */
+/* Grid: three columns in the desktop rail and on a tablet, two on a phone. The gap is the WeesStock Markets grid's
+   (8 px, MarketsSection.css) — Owner, 2026-12-22: the two right-column sections read as one system. */
 .tp-shelf__grid {
   --tp-cols: 3;
   list-style: none;
@@ -70,12 +71,31 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(var(--tp-cols), minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: var(--space-2);
+  min-width: 0;
 }
 @media (max-width: 600px) {
-  .tp-shelf--feed .tp-shelf__grid { --tp-cols: 2; gap: var(--space-2); }
-  .tp-shelf--feed { padding: var(--space-3); }
+  .tp-shelf--feed .tp-shelf__grid { --tp-cols: 2; }
+  .tp-shelf--feed { padding: var(--space-3) var(--space-2); }
 }
+
+/* The phone / tablet CAROUSEL (Owner, 2026-12-22): [‹] grid [›] — the arrows sit on either side of the cards,
+   vertically centred on them, so paging never needs a scroll to the bottom of the section. The side columns are
+   always there (an empty one on a single page), so the grid keeps one width. */
+.tp-shelf__carousel {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 4px;
+  touch-action: pan-y;            /* vertical scrolling stays the browser's; a sideways swipe pages (ProductShelf.tsx) */
+}
+.tp-shelf__side { display: flex; justify-content: center; }
+.tp-shelf__carousel .tp-shelf__nav-btn { width: 32px; height: 44px; border-radius: var(--radius-full); }
+.tp-shelf__carousel .tp-shelf__nav-btn:disabled { opacity: 0.25; }
+.tp-shelf__pages { display: flex; justify-content: flex-end; margin-top: calc(-1 * var(--space-2)); }
+.tp-shelf__pages .tp-shelf__page { min-width: 0; font-size: var(--text-2xs); }
+/* In the carousel the picture is 4:3, so a page of three rows fits one phone screen with its arrows level with it. */
+.tp-shelf--feed .tp-card .tp-card__media { aspect-ratio: 4 / 3; }
 
 /* Skeleton cards: the real card's box (square media + the fixed body below), no content. */
 .tp-card--skeleton { box-shadow: none; }
@@ -102,27 +122,34 @@
 }
 .tp-shelf__nav-btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
-/* ── the card (storefront .st-card, compacted for a shelf) ── */
-.tp-card { content-visibility: visible; contain-intrinsic-size: none; }
+/* ── the card (storefront .st-card, compacted for a shelf) ──
+   Owner, 2026-12-22: the cards read squeezed — type too big for the card and too much padding inside. A shelf card
+   is now a tile of the Markets grid's scale: a smaller radius, 4 px around the picture, 6 / 8 px inside the body, the
+   title at 12 px, the price at 14 px and a 28 px button. */
+.tp-card { content-visibility: visible; contain-intrinsic-size: none; border-radius: var(--radius-md); }
+.tp-card .tp-card__media { border-radius: calc(var(--radius-md) - 4px); }
 .tp-card__open { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; text-align: inherit; color: inherit; }
 .tp-card__open:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: -2px; border-radius: var(--radius-xl); }
-.tp-card__media { display: block; aspect-ratio: 1 / 1; margin: 6px 6px 0; }
+.tp-card__media { display: block; aspect-ratio: 1 / 1; margin: 4px 4px 0; }
 .tp-card__badge { display: inline-flex; align-items: center; gap: 3px; top: 8px; left: 8px; }
 /* A FIXED body height (title, meta, price, button) so every card — and its skeleton — has the same height. */
-.tp-card__body { gap: 4px; padding: var(--space-2) var(--space-3) var(--space-3); height: 132px; box-sizing: border-box; flex: none; overflow: hidden; }
-.tp-card__title {
-  font-size: var(--text-sm);
+.tp-card .tp-card__body { gap: 2px; padding: 6px var(--space-2) var(--space-2); height: 96px; box-sizing: border-box; flex: none; overflow: hidden; }
+.tp-card .tp-card__title {
+  font-size: var(--text-xs);
+  line-height: 1.3;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .tp-card__meta { margin: 0; font-size: var(--text-2xs); font-weight: 600; color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tp-card__foot { flex-direction: column; align-items: stretch; gap: 6px; padding-top: 4px; }
-.tp-card__foot .st-price { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
-.tp-card__foot .st-price strong { font-size: var(--text-base); }
-.tp-card__buy { justify-content: center; height: 34px; padding: 0 var(--space-3); font-size: var(--text-xs); }
-.tp-card__foot .st-stepper { justify-content: space-between; height: 34px; }
-.tp-card__foot .st-stepper button { width: 28px; height: 28px; }
+.tp-card .tp-card__foot { flex-direction: column; align-items: stretch; gap: 4px; padding-top: 2px; }
+.tp-card__foot .st-price { flex-wrap: nowrap; white-space: nowrap; overflow: hidden; gap: 4px; }
+.tp-card__foot .st-price strong { font-size: var(--text-sm); }
+.tp-card__foot .st-price s { font-size: var(--text-2xs); }
+.tp-card__buy { justify-content: center; gap: 4px; height: 28px; padding: 0 var(--space-2); font-size: var(--text-2xs); }
+.tp-card__foot .st-stepper { justify-content: space-between; height: 28px; }
+.tp-card__foot .st-stepper button { width: 24px; height: 24px; font-size: 14px; }
+.tp-card__foot .st-stepper output { min-width: 18px; font-size: var(--text-xs); }
 
 @media (prefers-reduced-motion: reduce) {
   .tp-shelf__nav-btn, .tp-shelf__icon-btn { transition: none; }

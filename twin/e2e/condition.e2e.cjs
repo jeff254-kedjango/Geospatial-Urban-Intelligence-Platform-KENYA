@@ -26,6 +26,24 @@ async function authority(path, data) {
 const token = async (sub, role) => (await authority('/__test/token', { sub, role })).token;
 const attestation = async (sub) => (await authority('/__test/ownership-attestation', { sub, wsp: M.wsp_id })).attestation;
 
+// M15 (AC-15H-4): no text may assert structural safety, except inside the existing negated disclaimer phrases
+const NEGATED_DISCLAIMERS = [
+  'not a safety guarantee',
+  'not a safety certification, and never proof by itself that a building is structurally safe or unsafe',
+  'not a safety certification',
+  'never proof that a building is safe or unsafe',
+  "never 'stable' or 'safe'",
+  'never "safe" from the absence of a report',
+  "never 'good' or 'safe'",
+  'never good, stable or safe',
+  'not a structural-safety certification',
+];
+function safetyClaims(text) {
+  let t = text.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ');
+  for (const phrase of NEGATED_DISCLAIMERS) t = t.split(phrase).join(' ');
+  return ['safe', 'sound', 'certified', 'structurally'].filter((w) => t.includes(w));
+}
+
 async function open(page, tok) {
   await page.goto(`/?view=3d&ref=${encodeURIComponent(M.wsp_id)}&wt=${encodeURIComponent(tok)}`);
   // the deep link selects the building once its tile is in view: bring the camera to it (the e2e hooks of the dev client)
@@ -76,7 +94,28 @@ test('the owner submits condition statements and an IFC file, then reviews them 
     data: Buffer.from('this is not an IFC file'),
   });
   expect(junk.status()).toBe(422);
-  expect((await junk.json()).error.details.bim.status).toBe('quarantined');
+  const junkBim = (await junk.json()).error.details.bim;
+  expect(junkBim.status).toBe('quarantined');
+  expect(junkBim.stages.find((s) => s.stage === 'format_detection').outcome).toBe('quarantined');
+  // M15: a well-formed file outside the profile (its CRS is on another datum) is REJECTED at its own stage, and the
+  // stage record is kept; the accepted file carries all eight stages and a georeference that is measured, not claimed
+  const otherDatum = Buffer.from(ifc.toString('latin1').replace(/EPSG:3273[67]/, 'EPSG:21037'), 'latin1');
+  const refused = await api.post('/v1/condition/bim', {
+    headers: { 'X-Weespas-Ownership-Attestation': await attestation(OWNER), 'Content-Type': 'application/x-step', 'BIM-Declaration': declaration },
+    data: otherDatum,
+  });
+  expect(refused.status()).toBe(422);
+  const refusedBim = (await refused.json()).error.details.bim;
+  expect(refusedBim.status).toBe('rejected');
+  expect(refusedBim.stages.map((s) => [s.stage, s.outcome])).toEqual([
+    ['intake', 'passed'], ['profiling', 'passed'], ['format_detection', 'passed'], ['parsing', 'passed'], ['geometry', 'passed'],
+    ['georeferencing', 'failed'], ['product', 'not_run'], ['persistence', 'passed']]);
+  expect([refusedBim.uploaded, refusedBim.imported, refusedBim.converted]).toEqual([true, false, false]);
+  expect(product.stages.map((s) => s.outcome)).toEqual(Array(8).fill('passed'));
+  expect([product.uploaded, product.imported, product.converted]).toEqual([true, true, true]);
+  expect(product.georeference.status).toBe('residuals_measured');
+  expect(product.georeference.accuracy_claim).toBe('none');
+  expect(product.georeference.residuals.label).toContain('not an accuracy claim');
 
   // ---- the browser ----
   const panel = await open(page, tok);
@@ -100,6 +139,27 @@ test('the owner submits condition statements and an IFC file, then reviews them 
   await expect(page.getByTestId('bim-limitations')).toContainText('not surveyed');
   await expect(page.getByTestId('bim-development-data')).toBeVisible();
   await expect(page.locator('[data-testid="bim-product"][data-status="quarantined"]')).toHaveCount(1);
+  // M15: the stage ledger, uploaded vs imported, the residual line — and a refused upload names its failed stage
+  const current = page.getByTestId('bim-current');
+  await expect(current.getByTestId('bim-stage')).toHaveCount(8);
+  await expect(current.locator('[data-testid="bim-stage"][data-outcome="passed"]')).toHaveCount(8);
+  await expect(current.getByTestId('bim-pipeline-state')).toContainText('Uploaded · imported · converted to 3D Tiles');
+  await expect(current.getByTestId('bim-georeference')).toHaveAttribute('data-status', 'residuals_measured');
+  await expect(current.getByTestId('bim-georeference')).toHaveAttribute('data-accuracy-claim', 'none');
+  await expect(current.getByTestId('bim-residuals')).toContainText('measured against the registered footprint — not an accuracy claim');
+  const refusedItem = page.locator('[data-testid="bim-product"][data-status="rejected"]');
+  await expect(refusedItem).toHaveCount(1);
+  await expect(refusedItem.getByTestId('bim-stages')).toHaveAttribute('data-failed-stage', 'georeferencing');
+  await expect(refusedItem.locator('[data-testid="bim-stage"][data-stage="georeferencing"]')).toHaveAttribute('data-outcome', 'failed');
+  await expect(refusedItem.locator('[data-testid="bim-stage"][data-stage="georeferencing"] [data-testid="bim-stage-reason"]')).toContainText('EPSG:21037');
+  await expect(refusedItem.getByTestId('bim-pipeline-state')).toContainText('Uploaded · not imported · not converted');
+  const quarantinedItem = page.locator('[data-testid="bim-product"][data-status="quarantined"]');
+  await expect(quarantinedItem.getByTestId('bim-stages')).toHaveAttribute('data-failed-stage', 'format_detection');
+  // no text of the condition panel (the BIM block included) asserts structural safety
+  const panelText = await panel.innerText();
+  expect(panelText.length).toBeGreaterThan(500);
+  expect(safetyClaims(panelText)).toEqual([]);
+  await testInfo.attach('owner-bim-stages.png', { body: await page.getByTestId('bim-block').screenshot(), contentType: 'image/png' });
   await page.getByTestId('bim-show-model').click();
   await expect(page.getByTestId('bim-preview-svg')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('bim-model-label')).toContainText('owner-only');

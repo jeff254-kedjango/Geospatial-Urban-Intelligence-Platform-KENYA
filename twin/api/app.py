@@ -46,11 +46,14 @@ from . import condition
 from . import inspection
 from .auth import Principal, authenticate, reviewer
 from .errors import ApiError
+from PE.twin import history as HIST
+from PE.twin import risk as RISK
 from .session_authority import SessionAuthority
 
 logger = logging.getLogger("twin.api")
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 _SOURCE_ID = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+\Z")
+_LAYER_ID = re.compile(r"^[a-z][a-z0-9_]{0,62}\Z")      # M15: a coverage layer identifier (coverage_record.layer)
 
 
 # ---- request / response models (the OpenAPI contract) --------------------------------------------------------------
@@ -869,6 +872,77 @@ def create_app(env=None, *, read_engine=None, review_engine=None, authority=None
                 "restricted_relations": "included" if include_restricted else "not_disclosed",
                 "as_of": {"valid_at": valid_at, "known_at": known_at},
                 "note": "relations state structure only: no ownership, title, tenure or occupant is recorded"}
+
+    # ---- M15: the 4D twin — history, the state at an instant, comparison, layer state, integrated risk ----------------
+    # 02 §7.3 / 04 §6 through twin 0030 (PE.twin.history); M15-REQ-2 through PE.twin.risk. Read credential only: the
+    # database's row-level security decides what every instant shows. A dwelling (restricted record) is not served by
+    # these routes for anyone — its audited reviewer sections stay the only door (twin 0018 / 0021).
+    def _m15_asset(cur, wsp_id: str, p: Principal, action: str) -> dict:
+        if _restricted_id(wsp_id):
+            raise ApiError(404, "not_found", "No asset has this identifier",
+                           audit=None if p.is_reviewer else {"reason": "restricted_record_not_disclosed", "action": action})
+        return _asset_or_404(cur, wsp_id)
+
+    def _now() -> dt.datetime:
+        return dt.datetime.now(dt.timezone.utc)
+
+    @app.get("/v1/assets/{wsp_id}/history", tags=["history"], responses=_ERRORS,
+             summary="Every recorded change of an asset by record time, each with the period it describes (M15)")
+    def asset_history(wsp_id: str, p: Principal = Depends(authenticate),
+                      since: Optional[dt.datetime] = Query(None, description="record time from (inclusive)"),
+                      until: Optional[dt.datetime] = Query(None, description="record time to (inclusive)"),
+                      limit: Optional[int] = Query(None, ge=1, le=HIST.HISTORY_MAX)):
+        aware = lambda x: None if x is None else (x if x.tzinfo else x.replace(tzinfo=dt.timezone.utc))   # noqa: E731
+        s_, u_ = aware(since), aware(until)
+        if s_ and u_ and s_ > u_:
+            raise ApiError(422, "invalid_input", "since is after until")
+        with reading() as cur:
+            a = _m15_asset(cur, wsp_id, p, "history.read")
+            return {"wsp_id": wsp_id, **HIST.history(cur, a["asset_uid"], since=s_, until=u_, limit=limit or HIST.HISTORY_MAX)}
+
+    @app.get("/v1/assets/{wsp_id}/state", tags=["history"], responses=_ERRORS,
+             summary="What the twin believed at known_at about valid_at: identity, geometry and attributes (M15)")
+    def asset_state(wsp_id: str, p: Principal = Depends(authenticate),
+                    valid_at: Optional[dt.datetime] = Query(None, description="the instant the facts describe (default now)"),
+                    known_at: Optional[dt.datetime] = Query(None, description="the instant of belief (default now)")):
+        v, k = HIST.instants(valid_at, known_at, _now())
+        with reading() as cur:
+            a = _m15_asset(cur, wsp_id, p, "state.read")
+            return {"wsp_id": wsp_id, **HIST.state(cur, a["asset_uid"], v, k)}
+
+    @app.get("/v1/assets/{wsp_id}/compare", tags=["history"], responses=_ERRORS,
+             summary="The difference between two valid instants, computed from the stored versions — never interpolated (M15)")
+    def asset_compare(wsp_id: str, p: Principal = Depends(authenticate),
+                      from_valid_at: dt.datetime = Query(..., description="the earlier instant"),
+                      to_valid_at: dt.datetime = Query(..., description="the later instant"),
+                      known_at: Optional[dt.datetime] = Query(None, description="the instant of belief (default now)")):
+        a_, k = HIST.instants(from_valid_at, known_at, _now())
+        b_, _k = HIST.instants(to_valid_at, known_at, _now())
+        with reading() as cur:
+            a = _m15_asset(cur, wsp_id, p, "compare.read")
+            return {"wsp_id": wsp_id, **HIST.compare(cur, a["asset_uid"], a_, b_, k)}
+
+    @app.get("/v1/layers/{layer}/state", tags=["history"], responses=_ERRORS,
+             summary="The coverage of a layer per admin unit and dimension, as believed at known_at about valid_at (M15)")
+    def layer_state(layer: str, p: Principal = Depends(authenticate),
+                    valid_at: Optional[dt.datetime] = Query(None), known_at: Optional[dt.datetime] = Query(None)):
+        if not _LAYER_ID.fullmatch(layer):
+            raise ApiError(422, "invalid_input", "layer is a coverage layer identifier")
+        v, k = HIST.instants(valid_at, known_at, _now())
+        with reading() as cur:
+            rows = HIST.layer_state(cur, layer, v, k)
+        return {"contract": HIST.CONTRACT, "layer": layer, "as_of": {"valid_at": v, "known_at": k}, "coverage": rows,
+                "note": "a unit without a record at this instant has no recorded coverage — that is not a low value"}
+
+    @app.get("/v1/assets/{wsp_id}/integrated-risk", tags=["history"], responses=_ERRORS,
+             summary="Integrated risk of a building with coverage-aware composition: a state and its inputs — never a "
+                     "score, never 'safe' from missing inputs (M15-REQ-2)")
+    def asset_integrated_risk(wsp_id: str, p: Principal = Depends(authenticate)):
+        with reading() as cur:
+            a = _m15_asset(cur, wsp_id, p, "integrated_risk.read")
+            if a.get("kind") not in (None, "building"):
+                raise ApiError(422, "invalid_input", "integrated risk is assessed for a building")
+            return {"wsp_id": wsp_id, **RISK.assess(cur, a["asset_uid"], development=not settings.production)}
 
     @app.get("/v1/xrefs/resolve", tags=["assets"], responses=_ERRORS,
              summary="The building asset(s) an external identifier refers to (source records today; native InSAR / "

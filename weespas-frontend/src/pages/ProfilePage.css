@@ -30,7 +30,7 @@
 }
 
 .profile-logo {
-  font-family: var(--font-heading);
+  font-family: var(--font-logo);
   font-size: var(--text-2xl);
   font-weight: var(--weight-bold);
   color: var(--color-primary-text);

@@ -25,7 +25,7 @@ Status vocabulary:
 | [ADR-0001](ADR-0001-postgis-operational-duckdb-analytical.md) | PostGIS for operational spatial data; DuckDB + GeoParquet for batch analytics | Recommended — awaiting validation (M2 benchmarks P-01–P-05) |
 | [ADR-0002](ADR-0002-crs-and-spatial-indexing.md) | CRS roles and spatial indexing | Recommended — awaiting validation |
 | [ADR-0003](ADR-0003-permanent-weespas-identity.md) | Permanent Weespas asset identity with external cross-references | Recommended — awaiting validation (M5) |
-| [ADR-0004](ADR-0004-provenance-and-confidence-envelope.md) | Provenance, confidence and bi-temporal assertions | Recommended — awaiting validation |
+| [ADR-0004](ADR-0004-provenance-and-confidence-envelope.md) | Provenance, confidence and bi-temporal assertions | Agreed — validated as implemented (OD-57, 2026-12-22) |
 | [ADR-0005](ADR-0005-object-storage-cog-stac.md) | S3-compatible object storage, COG rasters and a STAC catalogue | Recommended — provider open (Q-02) |
 | [ADR-0006](ADR-0006-job-orchestration.md) | Retain Celery + Redis for pipeline orchestration | Recommended — awaiting validation (P-11) |
 | [ADR-0007](ADR-0007-frontend-maplibre-deckgl-extend.md) | Extend the MapLibre GL + deck.gl client; defer CesiumJS to an M6 benchmark | Recommended — awaiting validation (M6 benchmark) |

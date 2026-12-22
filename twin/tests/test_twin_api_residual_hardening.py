@@ -201,7 +201,20 @@ SESSION_ROUTES = {("GET", "/v1/me"), ("GET", "/v1/assets"), ("POST", "/v1/assets
                   ("GET", "/v1/assets/{wsp_id}/condition"), ("POST", "/v1/assets/{wsp_id}/condition/owner-link"),
                   ("POST", "/v1/assets/{wsp_id}/condition/submissions"), ("GET", "/v1/assets/{wsp_id}/bim"),
                   ("POST", "/v1/condition/bim"), ("POST", "/v1/assets/{wsp_id}/bim/{product_uid}/withdrawal"),
-                  ("GET", "/v1/assets/{wsp_id}/bim/tiles/{name}")}
+                  ("GET", "/v1/assets/{wsp_id}/bim/tiles/{name}"),
+                  # M13 (2026-12-21): professional credentials, assignments, inspections and evidence files — a session; the
+                  # DATABASE decides who may do what (twin 0029). (Not added to this pin when M13 landed; found 2026-12-22.)
+                  ("GET", "/v1/assets/{wsp_id}/inspections"), ("GET", "/v1/evidence/{file_uid}"),
+                  ("GET", "/v1/professional/me"), ("GET", "/v1/professional/review-queue"),
+                  ("POST", "/v1/professional/credentials"), ("POST", "/v1/professional/credentials/{credential_uid}/reviews"),
+                  ("POST", "/v1/assets/{wsp_id}/inspection-assignments"), ("POST", "/v1/inspections"),
+                  ("POST", "/v1/inspections/{inspection_uid}/transitions"),
+                  # M14 (2026-12-20): the places licence gate's status (same omission)
+                  ("GET", "/v1/places/status"),
+                  # M15 (2026-12-22): the 4D twin and integrated risk — read credential, a session
+                  ("GET", "/v1/assets/{wsp_id}/history"), ("GET", "/v1/assets/{wsp_id}/state"),
+                  ("GET", "/v1/assets/{wsp_id}/compare"), ("GET", "/v1/layers/{layer}/state"),
+                  ("GET", "/v1/assets/{wsp_id}/integrated-risk")}
 OPEN_ROUTES = {("GET", "/healthz"), ("GET", "/readyz")}
 
 
@@ -226,6 +239,8 @@ def test_the_route_inventory_is_exactly_this_and_every_data_route_requires_a_ses
     still 3 POST. (41 before M11.)
     Since M12 (2026-12-17): 58 application routes — 56 under /v1: 42 for any session (the 9 building-condition and
     BIM routes added); 7 POST. (49 before M12.)
+    Since M15 (2026-12-22): 73 application routes — the 9 M13 professional-verification routes and the M14 places
+    status (both missing from this pin until 2026-12-22) and the 5 M15 history / integrated-risk routes; 12 POST. (58 before.)
     Development adds 4 framework routes (the contract and its pages). Nothing is mounted: the 3D tiles are served by
     routes with the session dependency, not by a static mount. A route added without a session dependency fails here."""
     from fastapi.routing import APIRoute
@@ -236,7 +251,7 @@ def test_the_route_inventory_is_exactly_this_and_every_data_route_requires_a_ses
         if isinstance(r, APIRoute):
             for m in r.methods:
                 found[(m, r.path)] = _dependencies(r.dependant)
-    assert set(found) == REVIEWER_ROUTES | SESSION_ROUTES | CONTRIBUTOR_ROUTES | OPEN_ROUTES and len(found) == 58
+    assert set(found) == REVIEWER_ROUTES | SESSION_ROUTES | CONTRIBUTOR_ROUTES | OPEN_ROUTES and len(found) == 73
     for key in REVIEWER_ROUTES:
         assert {"reviewer", "authenticate"} <= found[key], key
     for key in CONTRIBUTOR_ROUTES:
@@ -253,7 +268,7 @@ def test_no_method_reaches_a_data_route_without_a_session_and_no_other_method_ex
     wsp, uid = "wsp:bld:01ARZ3NDEKTSV4RRFFQ69G5FAV", "00000000-0000-4000-8000-000000000000"
     fill = {"{wsp_id}": wsp, "{proposal_uid}": uid, "{request_uid}": uid, "{processing_run_id}": "m4run-0123456789abcdef",
             "{candidate_id}": "c-1", "{path:path}": "nairobi/tiles/r.glb", "{z}": "12", "{x}": "2466", "{y}": "2062",
-            "{submission_uid}": uid}
+            "{submission_uid}": uid, "{file_uid}": uid, "{inspection_uid}": uid, "{credential_uid}": uid, "{layer}": "flood_x"}
     for method, template in sorted(REVIEWER_ROUTES | SESSION_ROUTES | CONTRIBUTOR_ROUTES):
         path = template
         for k, v in fill.items():

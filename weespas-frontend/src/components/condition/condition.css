@@ -447,6 +447,36 @@
   margin: 0 0 var(--space-2);
 }
 
+/* ── M15: BIM pipeline stages and the measured georeference ── */
+.cond-stages__list {
+  margin: var(--space-1) 0 var(--space-3);
+  padding-left: var(--space-5);
+  font-size: var(--text-sm);
+}
+
+.cond-stages__list li {
+  margin: 0 0 var(--space-1);
+}
+
+.cond-stages__reason {
+  color: var(--color-text-secondary);
+}
+
+.cond-tag--stage-failed,
+.cond-tag--stage-quarantined {
+  border-color: var(--color-error);
+  color: var(--color-error);
+}
+
+.cond-tag--stage-not_run,
+.cond-tag--stage-skipped {
+  color: var(--color-text-secondary);
+}
+
+.cond-georef {
+  margin: var(--space-2) 0;
+}
+
 @media (max-width: 600px) {
   .cond-kv__row {
     grid-template-columns: 1fr;

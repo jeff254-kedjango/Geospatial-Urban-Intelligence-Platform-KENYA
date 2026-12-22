@@ -26,6 +26,22 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF sy
 const EICAR_PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   Buffer.from('X5O!P%@AP[4\\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!' + '$H+H*')]);
 
+// M15 (AC-15H-4): no text may assert structural safety, except inside the existing negated disclaimer phrases
+const NEGATED_DISCLAIMERS = [
+  'not a safety guarantee',
+  'not a safety certification, and never proof by itself that a building is structurally safe or unsafe',
+  'not a safety certification',
+  'never proof that a building is safe or unsafe',
+  "never 'stable' or 'safe'",
+  'never "safe" from the absence of a report',
+  "never 'good' or 'safe'",
+];
+function safetyClaims(text) {
+  let t = text.toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s+/g, ' ');
+  for (const phrase of NEGATED_DISCLAIMERS) t = t.split(phrase).join(' ');
+  return ['safe', 'sound', 'certified', 'structurally'].filter((w) => t.includes(w));
+}
+
 function twinSide(args) {
   return execFileSync(process.env.E2E_TWIN_PYTHON, ['-m', 'PE.twin.e2e.m12_twin_side', ...args],
     { encoding: 'utf8', env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -137,6 +153,12 @@ test('the owner submits and reviews condition statements and a BIM model; a stra
   await expect(outcome).toHaveAttribute('data-status', 'rejected', { timeout: 120_000 });
   await expect(page.getByTestId('bim-reason').first()).toHaveAttribute('data-code', 'bim.unsupported_schema');
   await expect(page.getByTestId('bim-reason').first()).toContainText('IFC');
+  // M15: the refused upload names its failed stage; it was uploaded, not imported, not converted
+  await expect(outcome.getByTestId('bim-stages')).toHaveAttribute('data-failed-stage', 'format_detection');
+  await expect(outcome.locator('[data-testid="bim-stage"][data-stage="format_detection"]')).toHaveAttribute('data-outcome', 'failed');
+  await expect(outcome.locator('[data-testid="bim-stage"][data-stage="format_detection"] [data-testid="bim-stage-reason"]')).toContainText('FILE_SCHEMA');
+  await expect(outcome.locator('[data-testid="bim-stage"][data-stage="product"]')).toHaveAttribute('data-outcome', 'not_run');
+  await expect(outcome.getByTestId('bim-pipeline-state')).toContainText('Uploaded · not imported · not converted');
   await page.getByTestId('bim-upload-input').setInputFiles(STATE.ifc_path);
   await page.getByTestId('bim-upload-submit').click();
   await expect(outcome).toHaveAttribute('data-status', 'accepted', { timeout: 120_000 });
@@ -145,6 +167,20 @@ test('the owner submits and reviews condition statements and a BIM model; a stra
   await expect(page.getByTestId('bim-fact-schema')).toContainText('IFC4');
   await expect(page.getByTestId('bim-private-note')).toBeVisible();
   await expect(page.getByTestId('bim-limitations')).toContainText('not surveyed');
+  // M15: the owner sees every stage, uploaded vs imported, and the residual line (measured, not an accuracy claim)
+  await expect(product.getByTestId('bim-stage')).toHaveCount(8);
+  await expect(product.locator('[data-testid="bim-stage"][data-outcome="passed"]')).toHaveCount(8);
+  await expect(product.getByTestId('bim-pipeline-state')).toContainText('Uploaded · imported · converted to 3D Tiles');
+  await expect(product.getByTestId('bim-georeference')).toHaveAttribute('data-status', 'residuals_measured');
+  await expect(product.getByTestId('bim-georeference')).toHaveAttribute('data-accuracy-claim', 'none');
+  await expect(product.getByTestId('bim-residuals')).toContainText('measured against the registered footprint — not an accuracy claim');
+  const refusedItem = page.locator('li.cond-submission', { has: page.locator('[data-status="rejected"]') });
+  await expect(refusedItem).toHaveCount(1);
+  await expect(refusedItem.getByTestId('bim-stages')).toHaveAttribute('data-failed-stage', 'format_detection');
+  // no text of the page asserts structural safety (the existing negated disclaimers aside)
+  const pageText = await page.locator('.cond-page').innerText();
+  expect(pageText.length).toBeGreaterThan(500);
+  expect(safetyClaims(pageText)).toEqual([]);
   await testInfo.attach('owner-condition-and-bim.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
 
   // ---- the twin database: the assertion with its provenance, the evidence reference, the product ----
@@ -159,6 +195,13 @@ test('the owner submits and reviews condition statements and a BIM model; a stra
   const products = twinRows(`SELECT b.status, b.provenance_uid IS NOT NULL FROM bim_product b JOIN asset a USING (asset_uid)
                               WHERE a.wsp_id = :w AND b.subject = :o ORDER BY b.recorded_at`, { w: STATE.wsp_id, o: owner.id });
   expect(products).toEqual([['rejected', false], ['accepted', true]]);
+  // M15: the per-stage record is stored with each submission in the twin
+  const ledgers = twinRows(`SELECT b.status, jsonb_path_query_array(b.facts, '$.pipeline.stages[*].outcome')
+                              FROM bim_product b JOIN asset a USING (asset_uid)
+                             WHERE a.wsp_id = :w AND b.subject = :o ORDER BY b.recorded_at`, { w: STATE.wsp_id, o: owner.id });
+  expect(ledgers).toEqual([
+    ['rejected', ['passed', 'passed', 'failed', 'not_run', 'not_run', 'not_run', 'not_run', 'passed']],
+    ['accepted', ['passed', 'passed', 'passed', 'passed', 'passed', 'passed', 'passed', 'passed']]]);
 
   // ---- a second signed-in agent who does not own the property: the refusal, and no hint that records exist ----
   const other = await browser.newContext();

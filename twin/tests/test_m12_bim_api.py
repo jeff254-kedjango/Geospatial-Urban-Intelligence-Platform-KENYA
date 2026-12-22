@@ -208,10 +208,11 @@ def test_m12_bim_5_reprocessing_is_idempotent_and_the_previous_product_stays_unt
     assert products_on_disk(bim_root) == [first["product_uid"]]
     assert api.ops.scalar("SELECT count(*) FROM bim_product") == 1
     # a new submission that FAILS conversion / output validation: nothing is published, the previous product still serves
-    def broken(validation, out_dir, *, product_id):
-        raise bim.ConversionFailed([{"code": "test", "message": "synthetic validator failure"}])
+    # (M15: conversion runs in the pipeline's worker process, so the failure is injected through the worker's test-only
+    # hook — the product stage raises, as bim.convert raising ConversionFailed did in-process in M12)
+    from PE.twin.bim import worker
     with monkeypatch.context() as mp:
-        mp.setattr(bim, "convert", broken)
+        mp.setattr(worker, "TEST_HOOK", {"stage": "product", "action": "conversion_failed"})
         other = F.ifc_at_lonlat(building["lon"] + 0.00002, building["lat"])      # another valid file for the same footprint
         r = upload(api, w, other)
         assert r.status_code == 422 and [x["code"] for x in details(r)["reasons"]] == ["bim.conversion_failed"] and details(r)["published"] is False

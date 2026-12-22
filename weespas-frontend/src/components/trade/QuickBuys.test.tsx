@@ -40,7 +40,7 @@ function renderQB(onSelect = vi.fn()) {
 }
 
 beforeEach(() => { vi.clearAllMocks(); });
-afterEach(() => { vi.resetAllMocks(); vi.restoreAllMocks(); });
+afterEach(() => { vi.resetAllMocks(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('QuickBuys', () => {
   it('renders the section header "Quick Buys" and a filter button', () => {
@@ -183,16 +183,17 @@ describe('QuickBuys', () => {
 });
 
 describe('QuickBuys — the phone / tablet placement (2026-12-20)', () => {
-  it('shows a page of 12 (two columns × six rows on a phone) and pages with prev / next', () => {
+  // Owner, 2026-12-22: six a page (two columns × three rows on a phone) — was 12 (two × six).
+  it('shows a page of 6 (two columns × three rows on a phone) and pages with prev / next', () => {
     setSlate(mkItems(30));
     render(<QuickBuys session={SESSION} lat={-1.29} lng={36.82} onSelectSeller={vi.fn()} variant="feed" testId="qb" />);
     const grid = screen.getByTestId('qb-grid');
-    expect(within(grid).getAllByTestId('quick-buy-card')).toHaveLength(12);
-    expect(screen.getByTestId('qb-page')).toHaveTextContent('1 / 3');
+    expect(within(grid).getAllByTestId('quick-buy-card')).toHaveLength(6);
+    expect(screen.getByTestId('qb-page')).toHaveTextContent('1 / 5');
     fireEvent.click(screen.getByTestId('qb-next'));
-    expect(screen.getByTestId('qb-page')).toHaveTextContent('2 / 3');
-    expect(within(screen.getByTestId('qb-grid')).getAllByTestId('quick-buy-card')[0]).toHaveAttribute('data-item-id', 'l12');
-    fireEvent.click(screen.getByTestId('qb-next'));
+    expect(screen.getByTestId('qb-page')).toHaveTextContent('2 / 5');
+    expect(within(screen.getByTestId('qb-grid')).getAllByTestId('quick-buy-card')[0]).toHaveAttribute('data-item-id', 'l6');
+    for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByTestId('qb-next'));
     expect(within(screen.getByTestId('qb-grid')).getAllByTestId('quick-buy-card')).toHaveLength(6);
     expect(screen.getByTestId('qb-next')).toBeDisabled();
   });
@@ -200,6 +201,53 @@ describe('QuickBuys — the phone / tablet placement (2026-12-20)', () => {
   it('a repeat further down the timeline starts on a later page', () => {
     setSlate(mkItems(30));
     render(<QuickBuys session={SESSION} lat={-1.29} lng={36.82} onSelectSeller={vi.fn()} variant="feed" testId="qb" startPage={1} />);
+    expect(screen.getByTestId('qb-page')).toHaveTextContent('2 / 5');
+  });
+
+  // Owner, 2026-12-22: on a phone / tablet Quick Buys is a carousel of six cards a page with its arrows on EITHER SIDE.
+  it('feed: six cards a page, the arrows flank the grid (prev before it, next after it), never below it', () => {
+    setSlate(mkItems(14));
+    render(<QuickBuys session={SESSION} lat={-1.29} lng={36.82} onSelectSeller={vi.fn()} variant="feed" testId="qb" />);
+    const grid = screen.getByTestId('qb-grid');
+    expect(within(grid).getAllByTestId('quick-buy-card')).toHaveLength(6);
+    expect(screen.getByTestId('qb-page')).toHaveTextContent('1 / 3');
+    const prev = screen.getByTestId('qb-prev');
+    const next = screen.getByTestId('qb-next');
+    const row = grid.parentElement as HTMLElement;
+    expect(row).toHaveClass('tp-shelf__carousel');
+    const kids = Array.from(row.children);
+    expect(kids.indexOf(prev.parentElement as Element)).toBe(0);
+    expect(kids.indexOf(grid)).toBe(1);
+    expect(kids.indexOf(next.parentElement as Element)).toBe(2);
+    expect(screen.getByTestId('qb').querySelector('.tp-shelf__nav')).toBeNull();   // no pager row under the grid
+    fireEvent.click(next);
     expect(screen.getByTestId('qb-page')).toHaveTextContent('2 / 3');
+    fireEvent.click(next);
+    expect(within(screen.getByTestId('qb-grid')).getAllByTestId('quick-buy-card')).toHaveLength(2);
+    expect(next).toBeDisabled();
+  });
+
+  it('feed: a sideways swipe pages the carousel; a vertical move or a mouse drag does not', () => {
+    // jsdom has no PointerEvent: a MouseEvent that carries pointerType stands in for it (React reads both from it)
+    class FakePointerEvent extends MouseEvent {
+      pointerType: string;
+      constructor(type: string, init: PointerEventInit = {}) { super(type, init); this.pointerType = init.pointerType ?? 'mouse'; }
+    }
+    vi.stubGlobal('PointerEvent', FakePointerEvent);
+    setSlate(mkItems(14));
+    render(<QuickBuys session={SESSION} lat={-1.29} lng={36.82} onSelectSeller={vi.fn()} variant="feed" testId="qb" />);
+    const row = screen.getByTestId('qb-grid').parentElement as HTMLElement;
+    fireEvent.pointerDown(row, { pointerType: 'touch', clientX: 300, clientY: 100 });
+    fireEvent.pointerUp(row, { pointerType: 'touch', clientX: 200, clientY: 110 });
+    expect(screen.getByTestId('qb-page')).toHaveTextContent('2 / 3');
+    fireEvent.pointerDown(row, { pointerType: 'touch', clientX: 200, clientY: 100 });
+    fireEvent.pointerUp(row, { pointerType: 'touch', clientX: 150, clientY: 260 });     // mostly vertical: a scroll
+    expect(screen.getByTestId('qb-page')).toHaveTextContent('2 / 3');
+    fireEvent.pointerDown(row, { pointerType: 'mouse', clientX: 300, clientY: 100 });
+    fireEvent.pointerUp(row, { pointerType: 'mouse', clientX: 100, clientY: 100 });     // a mouse drag is not a swipe
+    expect(screen.getByTestId('qb-page')).toHaveTextContent('2 / 3');
+    fireEvent.pointerDown(row, { pointerType: 'touch', clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(row, { pointerType: 'touch', clientX: 220, clientY: 100 });
+    expect(screen.getByTestId('qb-page')).toHaveTextContent('1 / 3');
   });
 });

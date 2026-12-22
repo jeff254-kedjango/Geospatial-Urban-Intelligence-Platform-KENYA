@@ -241,3 +241,10 @@ one `.log` / `.junit.xml` / `.meta` per requirement and database), 0 skipped eve
 
 **Privacy half: still NOT all PASS — two of seven rows wait for the Owner (OD-25), and only the Owner can close or waive
 them.** AC-C13-5 therefore cannot be met by engineering; it is not reclassified, and no waiver is recorded.
+
+**Update 2026-12-22 — OD-25 decided (derived by engineering under the Owner's direction of 2026-12-22).** PRIV-SHOP-07:
+option (a), the explicit setting (default off, enforced at Weespas) is the rule. PRIV-SHOP-04: a listing publishes
+exactly the written field list (`test_weesstock_market.py::TestPublishedFieldList`) to signed-in users, by the seller's
+opt-in, and the seller's card says so. Both rows are IMPLEMENTED in the privacy register
+([decision](../insar-city-digital-twin/m5-2/owner-decision-register.md#update-2026-12-22-decisions-derived-by-engineering)).
+**Privacy half: every PRIV-SHOP requirement is IMPLEMENTED; AC-C13-5 is a current PASS** (STATUS.md).

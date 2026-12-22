@@ -78,13 +78,41 @@ def _settings(env) -> dict:
                                        BIM routes answer 503 — nothing is converted or served.
         TWIN_CONDITION_OWNER_LINK_S    how long a verified ownership attestation keeps the owner link in force
                                        (60 … 86400 s, default 3600). The database caps it at 24 h.
+        TWIN_BIM_STAGE_TIMEOUTS, TWIN_BIM_TOTAL_TIMEOUT_S, TWIN_BIM_MEMORY_MB, TWIN_BIM_OUTPUT_MAX_BYTES
+                                       M15 limits of the BIM pipeline worker (twin/bim/worker.py; derived defaults in
+                                       twin/bim/FIXTURES.md). A nonsense value is refused here, at start-up.
     """
+    from PE.twin.bim.worker import Limits
     root = (env.get("TWIN_BIM_ROOT") or "").strip()
     try:
         link_s = int((env.get("TWIN_CONDITION_OWNER_LINK_S") or "3600").strip())
     except ValueError:
         link_s = 3600
-    return {"bim_root": Path(root) if root else None, "owner_link_s": min(86400, max(60, link_s))}
+    return {"bim_root": Path(root) if root else None, "owner_link_s": min(86400, max(60, link_s)),
+            "bim_limits": Limits.from_env(env)}
+
+
+def _vocabulary(status: str, ledger: Optional[list], facts: dict, *, stored: bool) -> dict:
+    """M15 payload vocabulary (both screens): an upload is never reported as an import, a conversion never as a correct
+    georeference. uploaded: bytes were received; imported: accepted AND stored; converted: the product stage passed."""
+    from PE.twin.bim import stages as BS
+    by = {s.get("stage"): s for s in (ledger or []) if isinstance(s, dict)}
+    product = by.get("product")
+    converted = (product.get("outcome") == "passed") if product else (status == "accepted" and not ledger)
+    return {"uploaded": status != "withdrawn", "imported": status == "accepted" and stored,
+            "converted": bool(converted), "withdrawn": status == "withdrawn",
+            "georeference": BS.georeference_view(facts, ledger)}
+
+
+def _ledger_intact(ledger: Optional[list]) -> Optional[bool]:
+    """The persistence stage records the digest of the stage records before it; re-checked on every read."""
+    from PE.twin.bim import stages as BS
+    if not ledger:
+        return None
+    persistence = next((s for s in ledger if isinstance(s, dict) and s.get("stage") == "persistence"), None)
+    if persistence is None:
+        return False
+    return persistence.get("input_sha256") == BS.ledger_sha256(ledger)
 
 
 def register(app, settings, *, env, reading, review_engine, rid, audit_fields, json_response, responses=None) -> None:
@@ -174,15 +202,24 @@ def register(app, settings, *, env, reading, review_engine, rid, audit_fields, j
         return doc
 
     def _bim_view(doc: dict) -> dict:
+        from PE.twin.bim import stages as BS
         data = doc["data"] or {}
         products = []
         for b in data.get("products") or []:
             raw = b.pop("provenance", None)
             prov = S.shape_provenance(raw) if b["status"] == "accepted" else None
-            products.append({**b, "provenance": prov,
+            facts = dict(b.get("facts") or {})
+            pipeline = facts.pop("pipeline", None)
+            ledger = (pipeline or {}).get("stages") if isinstance(pipeline, dict) else None
+            products.append({**b, "facts": facts, "provenance": prov,
                              "provenance_state": None if prov is None else prov["state"],
                              "original_retained": b["status"] in ("accepted", "quarantined", "withdrawn"),
-                             "published": bool(b.get("current"))})
+                             "published": bool(b.get("current")),
+                             **_vocabulary(b["status"], ledger, facts, stored=True),
+                             "pipeline": None if not pipeline else {k: v for k, v in pipeline.items() if k != "stages"},
+                             "stages": ledger,
+                             "ledger_intact": _ledger_intact(ledger),
+                             "ledger_note": None if ledger else "no stage record: recorded before the M15 staged pipeline"})
         current = next((b for b in products if b.get("current")), None)
         return {"contract": V.BIM_CONTRACT, "current_product_uid": data.get("current_product_uid"), "current": current,
                 "products": products,
@@ -305,61 +342,113 @@ def register(app, settings, *, env, reading, review_engine, rid, audit_fields, j
             raise ApiError(400, "invalid_request", "BIM-Declaration names wsp_id and original_ref")
         return doc
 
-    def _position_reasons(asset_uid: str, facts: dict) -> list[dict]:
-        """The identity reference of a BIM file is WHERE it is: the model must stand on the registered footprint."""
+    def _position_check(asset_uid: str, facts: dict) -> tuple[list[dict], dict]:
+        """The identity reference of a BIM file is WHERE it is: the model must stand on the registered footprint
+        (centre of the model's bounding box within POSITION_TOLERANCE_M of it). -> (reasons, check facts)."""
         box = facts.get("footprint_lonlat_bbox")
         if not (isinstance(box, (list, tuple)) and len(box) == 4):
-            return [{"code": "bim.identity_position_unknown", "message": "The position of the model could not be determined, so it cannot be tied to this building."}]
+            return [{"code": "bim.identity_position_unknown", "message": "The position of the model could not be determined, so it cannot be tied to this building."}], {}
         lon, lat = (box[0] + box[2]) / 2.0, (box[1] + box[3]) / 2.0
         with reading() as cur:
             cur.execute("""SELECT ST_Distance(v.geom::geography, ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography)
                              FROM asset_geometry_version v WHERE v.asset_uid = %s AND v.superseded_at IS NULL""", (lon, lat, asset_uid))
             row = cur.fetchone()
         if row is None or row[0] is None:
-            return [{"code": "bim.identity_no_registered_footprint", "message": "This building has no registered footprint to check the model against."}]
-        if float(row[0]) > POSITION_TOLERANCE_M:
+            return [{"code": "bim.identity_no_registered_footprint", "message": "This building has no registered footprint to check the model against."}], \
+                {"registered_footprint_check": {"registered_footprint": False}}
+        distance = float(row[0])
+        check = {"registered_footprint": True, "distance_m": round(distance, 3), "tolerance_m": POSITION_TOLERANCE_M,
+                 "within_tolerance": distance <= POSITION_TOLERANCE_M,
+                 "method": "distance from the centre of the model's bounding box to the registered footprint (geodesic)"}
+        if distance > POSITION_TOLERANCE_M:
             return [{"code": "bim.identity_position_mismatch",
-                     "message": f"The model is georeferenced {float(row[0]):.0f} m from the registered footprint of this building "
+                     "message": f"The model is georeferenced {distance:.0f} m from the registered footprint of this building "
                                 f"(tolerance {POSITION_TOLERANCE_M:.0f} m). Check IfcMapConversion / IfcProjectedCRS or IfcSite RefLatitude / "
-                                "RefLongitude, and that the file is for this building."}]
-        return []
+                                "RefLongitude, and that the file is for this building."}], {"registered_footprint_check": check}
+        return [], {"registered_footprint_check": check}
+
+    def _residuals(asset_uid: str, facts: dict) -> Optional[dict]:
+        """AC-15H-3: the residuals of the model's ground outline against the REGISTERED footprint, measured by PostGIS
+        in the metric UTM zone of the building — reported, never an accuracy claim (OD-61 option (a))."""
+        from PE.twin.bim.stages import RESIDUAL_LABEL as BS_RESIDUAL_LABEL
+        outline = facts.get("footprint_outline_lonlat")
+        if not (isinstance(outline, list) and len(outline) >= 3):
+            return None
+        ring = [(float(x), float(y)) for x, y in outline] + [(float(outline[0][0]), float(outline[0][1]))]
+        wkt = "POLYGON((" + ",".join(f"{x!r} {y!r}" for x, y in ring) + "))"
+        srid = 32736 if ring[0][0] < 36.0 else 32737
+        with reading() as cur:
+            cur.execute("""WITH f AS (SELECT ST_Transform(v.geom, %(srid)s) AS g FROM asset_geometry_version v
+                                       WHERE v.asset_uid = %(a)s AND v.superseded_at IS NULL LIMIT 1),
+                                m AS (SELECT ST_Transform(ST_SetSRID(ST_GeomFromText(%(wkt)s), 4326), %(srid)s) AS g)
+                           SELECT ST_Distance(ST_Centroid(f.g), ST_Centroid(m.g)),
+                                  ST_HausdorffDistance(CASE WHEN ST_Dimension(f.g) = 2 THEN ST_Boundary(f.g) ELSE f.g END,
+                                                       ST_Boundary(m.g), 0.1),
+                                  ST_Area(f.g), ST_Area(m.g),
+                                  CASE WHEN ST_Dimension(f.g) = 2 THEN ST_Area(ST_Intersection(f.g, m.g)) END
+                             FROM f, m""", {"srid": srid, "a": asset_uid, "wkt": wkt})
+            row = cur.fetchone()
+        if row is None or row[0] is None:
+            return None
+        centroid, hausdorff, area_reg, area_model, overlap = row
+        return {"centroid_offset_m": round(float(centroid), 3), "hausdorff_m": round(float(hausdorff), 3),
+                "registered_area_m2": round(float(area_reg), 2), "model_outline_area_m2": round(float(area_model), 2),
+                "overlap_area_m2": None if overlap is None else round(float(overlap), 2),
+                "crs": f"EPSG:{srid}", "against": "the registered footprint (asset_geometry_version, current version)",
+                "model_outline": "convex hull of the model's vertices projected to the ground",
+                "method": "PostGIS ST_Distance of the centroids; ST_HausdorffDistance of the outlines (densify 0.1)",
+                "label": BS_RESIDUAL_LABEL}
+
+    def _georeference_check(asset_uid: str, facts: dict) -> tuple[list[dict], dict]:
+        reasons, extra = _position_check(asset_uid, facts)
+        residuals = _residuals(asset_uid, facts)
+        if residuals is not None:
+            extra["residuals"] = residuals
+        return reasons, extra
 
     def _ingest(p: Principal, request: Request, declaration: dict, content: bytes, declared_sha: Optional[str]) -> dict:
         from PE.twin import bim
+        from PE.twin.bim import stages as BS
+        from PE.twin.bim import worker
         root = _bim_root()
         wsp_id = declaration["wsp_id"]
         _attest(p, request, wsp_id, request.headers.get(AT.HEADER), required=True)
         with reading() as cur:
             a, _verdict = _building(cur, wsp_id)
-        validation = bim.validate(content, declared_sha256=declared_sha, filename=declaration.get("filename"), max_bytes=bim.MAX_BYTES)
-        status, reasons = validation.status, list(validation.reasons)
+        limits = cfg["bim_limits"]
+        # the upload's filename only classifies the file (profiling); storage is named by the product uid alone
+        product_uid = str(uuid.uuid4())
+        out_dir = root / product_uid
+        res = worker.run(content, declared_sha256=declared_sha, filename=declaration.get("filename"), max_bytes=bim.MAX_BYTES,
+                         limits=limits, position=lambda f: _georeference_check(a["asset_uid"], f), out_dir=out_dir,
+                         product_id=product_uid)
+        status, reasons = res.status, list(res.reasons)
+        if any(r.get("code") == "bim.conversion_failed" for r in reasons):
+            logger.warning("twin.api.bim_conversion_failed request_id=%s", rid(request))
+        if any(r.get("code") in BS.LIMIT_CODES for r in reasons):
+            logger.warning("twin.api.bim_limit request_id=%s code=%s stage=%s", rid(request), reasons[0].get("code"), reasons[0].get("stage"))
         # what an author typed (names, the authoring system, the header description) is never recorded or returned
-        facts = {k: v for k, v in (validation.facts or {}).items() if k not in _PRIVATE_FACTS}
+        facts = {k: v for k, v in (res.facts or {}).items() if k not in _PRIVATE_FACTS and k != "footprint_outline_lonlat"}
         profile = bim.describe_profile()
         converter = profile.get("converter") or {}
-        product_uid, product, out_dir = str(uuid.uuid4()), None, None
-        if status == "accepted":
-            reasons = _position_reasons(a["asset_uid"], facts)
-            if reasons:
-                status = "rejected"
-        if status == "accepted":
-            out_dir = root / product_uid
-            try:
-                product = bim.convert(validation, out_dir, product_id=product_uid)
-            except Exception as exc:                                   # the converter or the validator refused the output
-                shutil.rmtree(out_dir, ignore_errors=True)
-                logger.warning("twin.api.bim_conversion_failed request_id=%s kind=%s", rid(request), type(exc).__name__)
-                status, product, out_dir = "rejected", None, None
-                reasons = [{"code": "bim.conversion_failed",
-                            "message": "The file passed the profile checks but its 3D Tiles output did not validate, so nothing was published. "
-                                       "Simplify the geometry to the supported profile and submit again."}]
-        document = {"product_uid": product_uid, "status": status, "reasons": reasons, "ifc_sha256": validation.sha256,
-                    "ifc_bytes": validation.bytes, "profile": bim.PROFILE_ID, "converter": converter.get("name", "PE.twin.bim"),
-                    "converter_version": str(converter.get("version", "unknown")), "facts": facts,
+        product = res.product if status == "accepted" else None
+        if status == "accepted" and product is None:                    # never an accepted record without its product
+            status, reasons = "rejected", [{"code": "bim.conversion_failed", "message": "The 3D Tiles output was not produced, so nothing was published."}]
+        out_dir = res.out_dir if product is not None else None
+        ledger = list(res.stages)
+        ledger_sha = BS.ledger_sha256(ledger)
+        persistence = BS.record("persistence", "passed", started_at=BS.now_iso(), input_sha256=ledger_sha, facts={
+            "function": "twin_bim_record", "ledger_sha256": ledger_sha,
+            "atomic": "the stage records are written in the same transaction as the product record and its provenance"})
+        pipeline = {"id": BS.PIPELINE_ID, "stages": ledger + [persistence], "limits": limits.describe(),
+                    "worker": {"peak_rss_mib": res.peak_rss_mib, "isolated_process": True}}
+        document = {"product_uid": product_uid, "status": status, "reasons": reasons, "ifc_sha256": res.sha256,
+                    "ifc_bytes": res.bytes, "profile": bim.PROFILE_ID, "converter": converter.get("name", "PE.twin.bim"),
+                    "converter_version": str(converter.get("version", "unknown")), "facts": {**facts, "pipeline": pipeline},
                     "original_ref": declaration["original_ref"] if status != "rejected" else "not_retained"}
         if product is not None:
-            document.update(product_manifest_sha256=product.manifest_sha256, product_files=product.files,
-                            limitations=list(product.manifest.get("limitations") or []))
+            document.update(product_manifest_sha256=product["manifest_sha256"], product_files=product["files"],
+                            limitations=list(product.get("limitations") or []))
         try:
             done = S.bim_record(_owner_engine(p), p.db_assertion, wsp_id=wsp_id, document=document, request_id=rid(request))
         except Exception as exc:
@@ -368,15 +457,23 @@ def register(app, settings, *, env, reading, review_engine, rid, audit_fields, j
             if isinstance(exc, S.OwnerPathRefused):
                 raise _refused(exc, "bim.record") from None
             raise
-        if done["replay"] and out_dir is not None:
-            shutil.rmtree(out_dir, ignore_errors=True)                 # the recorded product stays; this copy is not needed
+        if done["replay"]:
+            if out_dir is not None:
+                shutil.rmtree(out_dir, ignore_errors=True)             # the recorded product stays; this copy is not needed
+            persistence = BS.record("persistence", "skipped", started_at=persistence["started_at"], input_sha256=ledger_sha, facts={
+                "function": "twin_bim_record", "replay": True, "recorded_product_uid": done["product_uid"],
+                "note": "the same bytes, converted by the same converter version, are already the current product; nothing new was recorded"})
+        stages_out = ledger + [persistence]
         return {"contract": V.BIM_CONTRACT, "wsp_id": wsp_id, "product_uid": done["product_uid"], "status": done["status"],
-                "replay": done["replay"], "reasons": reasons, "ifc_sha256": validation.sha256, "ifc_bytes": validation.bytes,
+                "replay": done["replay"], "reasons": reasons, "ifc_sha256": res.sha256, "ifc_bytes": res.bytes,
                 "profile": bim.PROFILE_ID, "facts": facts, "published": done["status"] == "accepted",
                 "original_retained": status != "rejected", "provenance_uid": done.get("provenance_uid"),
                 "development_data": bool(done["development_data"]),
                 "development_label": V.DEVELOPMENT_LABEL if done["development_data"] else None,
-                "limitations": document.get("limitations", []), "disclaimer": V.DISCLAIMER}
+                "limitations": document.get("limitations", []), "disclaimer": V.DISCLAIMER,
+                **_vocabulary(done["status"], stages_out, facts, stored=True),
+                "stages": stages_out, "ledger_intact": _ledger_intact(stages_out),
+                "pipeline": {k: v for k, v in pipeline.items() if k != "stages"}}
 
     @app.post(BIM_PATH, tags=["condition"], responses=responses, status_code=201,
               summary="[ownership attestation] Submit an IFC file for a building: validated, converted to OGC 3D Tiles and recorded — or rejected / quarantined")

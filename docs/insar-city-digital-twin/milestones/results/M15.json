@@ -1,0 +1,427 @@
+{
+  "criteria": {
+    "AC-15H-1": {
+      "changed_paths": 80,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-1-060209.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-1-060209.junit.xml tests/test_m15_bim_pipeline.py::test_an_accepted_file_passes_six_separate_recorded_stages_with_chained_hashes tests/test_m15_bim_pipeline.py::test_the_same_bytes_give_the_same_stage_hashes tests/test_m15_bim_pipeline.py::test_every_reason_code_is_reported_by_its_own_stage_and_later_stages_did_not_run tests/test_m15_bim_pipeline.py::test_an_upload_is_never_an_import_and_a_conversion_is_never_a_correct_georeference tests/test_m15_bim_api.py::test_an_accepted_upload_records_every_stage_and_its_owner_reads_the_same_record_back tests/test_m15_bim_api.py::test_rejected_and_quarantined_uploads_keep_their_stage_record_and_name_the_failed_stage tests/test_m12_bim_validate.py tests/test_m12_bim_api.py",
+      "counts": {
+        "collected": 164,
+        "failed": 0,
+        "passed": 164,
+        "skipped": 0
+      },
+      "date": "2026-12-22T06:02:09+03:00",
+      "duration_s": 77.8,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-1-060209.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-1-060209.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-1-060209.meta"
+      ],
+      "exit_code": 0,
+      "files": 14,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "limitations": "SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.",
+      "paths_sha256": "b77da88133cbabae24cc9ba03d47e400c5b9375fd1bebb53bcca66aa98e1fdba",
+      "seal": "4598d9e26aed5074731325e799bd26643c578cd1780da505edbfe09883c696c1",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
+    },
+    "AC-15H-2": {
+      "changed_paths": 80,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-2-060327.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-2-060327.junit.xml tests/test_m15_bim_limits.py tests/test_m15_bim_pipeline.py::test_every_external_reference_is_refused_by_name_and_never_fetched tests/test_m15_bim_pipeline.py::test_a_header_that_names_external_files_is_refused tests/test_m15_bim_pipeline.py::test_lookalikes_without_a_location_or_url_are_not_external tests/test_m15_bim_pipeline.py::test_a_step_reference_section_is_not_read tests/test_m15_bim_pipeline.py::test_archives_are_quarantined_unopened_and_nothing_is_written tests/test_m15_bim_pipeline.py::test_the_archive_fixtures_really_are_hostile tests/test_m15_bim_api.py::test_a_stage_over_its_time_limit_is_quarantined_through_the_api_and_nothing_is_stored_or_left_running tests/test_m15_bim_api.py::test_archives_are_quarantined_unopened_and_nothing_is_written_under_the_bim_root tests/test_m15_bim_api.py::test_the_upload_filename_never_names_anything_on_disk tests/test_m12_bim_step.py",
+      "counts": {
+        "collected": 86,
+        "failed": 0,
+        "passed": 86,
+        "skipped": 0
+      },
+      "date": "2026-12-22T06:03:27+03:00",
+      "duration_s": 136.4,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-2-060327.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-2-060327.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-2-060327.meta"
+      ],
+      "exit_code": 0,
+      "files": 14,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "limitations": "SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.",
+      "paths_sha256": "c44e0fc6791ea3f5eb21b787868def0d09e62a92a4c7a3e3692f02725052d639",
+      "seal": "28a5259d180cf1f4c7a61d7624dafa1a5cb44f87061874ba86cd420d69c764e4",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
+    },
+    "AC-15H-3": {
+      "changed_paths": 80,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-3-060543.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-3-060543.junit.xml tests/test_m15_bim_pipeline.py::test_an_unresolved_spatial_reference_fails_explicitly_in_its_stage tests/test_m15_bim_pipeline.py::test_the_units_and_crs_used_are_stated_in_the_stage_record tests/test_m15_bim_pipeline.py::test_map_conversion_control_point_residuals_are_measured_against_known_truth tests/test_m15_bim_pipeline.py::test_site_reference_control_point_residuals_are_measured_against_known_truth tests/test_m15_bim_api.py::test_a_model_elsewhere_fails_georeferencing_with_its_residuals_measured tests/test_m15_bim_api.py::test_residuals_against_the_registered_footprint_are_measured_on_fixtures_with_known_truth",
+      "counts": {
+        "collected": 22,
+        "failed": 0,
+        "passed": 22,
+        "skipped": 0
+      },
+      "date": "2026-12-22T06:05:43+03:00",
+      "duration_s": 20.3,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-3-060543.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-3-060543.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-3-060543.meta"
+      ],
+      "exit_code": 0,
+      "files": 12,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "limitations": "SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.",
+      "paths_sha256": "87b8d24c161b8779c905d39c706893346e6b22e4ae6d193768c1af6b7c31b90f",
+      "seal": "c9979ab2e44af22da05dcbc5fb952bc1a7ba8371fdb56b8ae7b64f9983b8bd48",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
+    },
+    "AC-15H-4": {
+      "changed_paths": 80,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-provenance-and-retrieval.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-provenance-and-retrieval.junit.xml tests/test_m15_bim_api.py::test_an_accepted_upload_records_every_stage_and_its_owner_reads_the_same_record_back tests/test_m15_bim_api.py::test_a_tampered_stage_record_is_detected_when_read tests/test_m12_bim_convert.py tests/test_m12_condition_database.py",
+          "counts": {
+            "collected": 49,
+            "failed": 0,
+            "passed": 49,
+            "skipped": 0
+          },
+          "duration_s": 29.7,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-provenance-and-retrieval.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-provenance-and-retrieval.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-provenance-and-retrieval.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "provenance-and-retrieval",
+          "note": "SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "pytest"
+        },
+        {
+          "command": "npx --no-install vitest run src/components/condition/BimBlock.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-screens.junit.xml",
+          "counts": {
+            "collected": 5,
+            "failed": 0,
+            "passed": 5,
+            "skipped": 0
+          },
+          "duration_s": 2.9,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-screens.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-screens.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-screens.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "screens",
+          "note": "SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "vitest"
+        },
+        {
+          "command": "npx --no-install vitest run src/components/condition/BimSection.stages.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-weespas-screens.junit.xml",
+          "counts": {
+            "collected": 4,
+            "failed": 0,
+            "passed": 4,
+            "skipped": 0
+          },
+          "duration_s": 3.2,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-weespas-screens.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-weespas-screens.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-weespas-screens.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "weespas-screens",
+          "note": "SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "vitest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh twin-e2e /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-twin.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-twin.playwright.json - condition.e2e.cjs",
+          "counts": {
+            "collected": 2,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          },
+          "duration_s": 48.4,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-twin.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-twin.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-twin.meta"
+          ],
+          "evidence_class": "BROWSER — real browser against real services on a disposable stack",
+          "exit_code": 0,
+          "id": "browser-twin",
+          "note": "SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "browser"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-weespas.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-weespas.playwright.json pr property-condition.e2e.cjs",
+          "counts": {
+            "collected": 1,
+            "failed": 0,
+            "passed": 1,
+            "skipped": 0
+          },
+          "duration_s": 80.5,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-weespas.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-weespas.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-weespas.meta"
+          ],
+          "evidence_class": "BROWSER — real browser against real services on a disposable stack",
+          "exit_code": 0,
+          "id": "browser-weespas",
+          "note": "SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "browser"
+        }
+      ],
+      "counts": {
+        "collected": 61,
+        "failed": 0,
+        "passed": 61,
+        "skipped": 0
+      },
+      "date": "2026-12-22T06:06:03+03:00",
+      "duration_s": 164.7,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-provenance-and-retrieval.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-provenance-and-retrieval.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-provenance-and-retrieval.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-screens.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-screens.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-screens.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-weespas-screens.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-weespas-screens.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-weespas-screens.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-twin.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-twin.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-twin.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-weespas.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-weespas.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/AC-15H-4-060603-browser-weespas.meta"
+      ],
+      "exit_code": 0,
+      "files": 17,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "limitations": "[provenance-and-retrieval] PASS WITH LIMITATIONS: SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.; [screens] PASS WITH LIMITATIONS: SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.; [weespas-screens] PASS WITH LIMITATIONS: SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.; [browser-twin] PASS WITH LIMITATIONS: SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.; [browser-weespas] PASS WITH LIMITATIONS: SYNTHETIC fixtures only (twin/bim/FIXTURES.md): no genuine owner IFC file has been processed (M12-BIM-7, OD-56); the georeferencing tolerance is OD-61 (b), real data. Stage limits are derived from measurements on the development host (90 s total = the Weespas client's 120 s wait minus 30 s; FIXTURES.md): at the size limit the heavy stages hold only about 1.8× their measured time, so a loaded host may quarantine a file at the limit with bim.time_limit.",
+      "paths_sha256": "9960f1252a1dcf26899379333b2d27d12877207d60e3eb97281d606d817a6c92",
+      "seal": "47c2645340d915f16c4195f0eb4e039448a072125e046c59919fa6d73ca855a7",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
+    },
+    "M15-REQ-1": {
+      "changed_paths": 79,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-database-and-api.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-database-and-api.junit.xml tests/test_m15_bitemporal.py::test_the_belief_answers_what_was_believed_at_k_about_v tests/test_m15_bitemporal.py::test_the_current_value_is_the_belief_now_for_every_asset_and_every_reader tests/test_m15_bitemporal.py::test_a_value_valid_only_from_the_future_is_not_current tests/test_m15_bitemporal.py::test_geometry_a_refinement_and_a_correction_as_the_registry_records_them tests/test_m15_bitemporal.py::test_the_coverage_of_a_layer_at_an_instant tests/test_m15_bitemporal.py::test_an_owners_private_assertions_are_invisible_through_every_instant tests/test_m15_bitemporal.py::test_history_state_and_compare_through_the_api tests/test_m15_bitemporal.py::test_the_m15_routes_need_a_session_and_never_serve_a_dwelling tests/test_m15_bitemporal.py::test_the_bitemporal_reads_are_inlined_and_their_latency_is_measured tests/test_m12_migration_0028.py tests/test_m12_condition_database.py",
+          "counts": {
+            "collected": 55,
+            "failed": 0,
+            "passed": 55,
+            "skipped": 0
+          },
+          "duration_s": 100.0,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-database-and-api.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-database-and-api.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-database-and-api.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "database-and-api",
+          "note": "Development pathway: the history checked is SYNTHETIC (simulated assertions, a development identity). Two stored facts are not bi-temporal in the schema and are said so in every payload: asset.status / valid_to (read through the append-only lineage events known at the instant) and asset_xref (valid time only). P-03 latency is measured on the development host for information only — the P-03 claim needs the reference environment (SRV-REF).",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "pytest"
+        },
+        {
+          "command": "npx --no-install vitest run src/components/history/History.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-twin-client-component.junit.xml",
+          "counts": {
+            "collected": 4,
+            "failed": 0,
+            "passed": 4,
+            "skipped": 0
+          },
+          "duration_s": 3.3,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-twin-client-component.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-twin-client-component.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-twin-client-component.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "twin-client-component",
+          "note": "Development pathway: the history checked is SYNTHETIC (simulated assertions, a development identity). Two stored facts are not bi-temporal in the schema and are said so in every payload: asset.status / valid_to (read through the append-only lineage events known at the instant) and asset_xref (valid time only). P-03 latency is measured on the development host for information only — the P-03 claim needs the reference environment (SRV-REF).",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "vitest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh twin-e2e /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-browser.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-browser.playwright.json - history.e2e.cjs",
+          "counts": {
+            "collected": 2,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          },
+          "duration_s": 54.1,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-browser.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-browser.meta"
+          ],
+          "evidence_class": "BROWSER — real browser against real services on a disposable stack",
+          "exit_code": 0,
+          "id": "browser",
+          "note": "Development pathway: the history checked is SYNTHETIC (simulated assertions, a development identity). Two stored facts are not bi-temporal in the schema and are said so in every payload: asset.status / valid_to (read through the append-only lineage events known at the instant) and asset_xref (valid time only). P-03 latency is measured on the development host for information only — the P-03 claim needs the reference environment (SRV-REF).",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "browser"
+        }
+      ],
+      "counts": {
+        "collected": 61,
+        "failed": 0,
+        "passed": 61,
+        "skipped": 0
+      },
+      "date": "2026-12-22T05:58:14+03:00",
+      "duration_s": 157.4,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-database-and-api.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-database-and-api.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-database-and-api.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-twin-client-component.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-twin-client-component.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-twin-client-component.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-browser.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-1-055814-browser.meta"
+      ],
+      "exit_code": 0,
+      "files": 11,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "limitations": "[database-and-api] PASS WITH LIMITATIONS: Development pathway: the history checked is SYNTHETIC (simulated assertions, a development identity). Two stored facts are not bi-temporal in the schema and are said so in every payload: asset.status / valid_to (read through the append-only lineage events known at the instant) and asset_xref (valid time only). P-03 latency is measured on the development host for information only — the P-03 claim needs the reference environment (SRV-REF).; [twin-client-component] PASS WITH LIMITATIONS: Development pathway: the history checked is SYNTHETIC (simulated assertions, a development identity). Two stored facts are not bi-temporal in the schema and are said so in every payload: asset.status / valid_to (read through the append-only lineage events known at the instant) and asset_xref (valid time only). P-03 latency is measured on the development host for information only — the P-03 claim needs the reference environment (SRV-REF).; [browser] PASS WITH LIMITATIONS: Development pathway: the history checked is SYNTHETIC (simulated assertions, a development identity). Two stored facts are not bi-temporal in the schema and are said so in every payload: asset.status / valid_to (read through the append-only lineage events known at the instant) and asset_xref (valid time only). P-03 latency is measured on the development host for information only — the P-03 claim needs the reference environment (SRV-REF).",
+      "paths_sha256": "80e87d1b936d12c0def9f232856a465fc3844b100192ea98234fa6732b56a49b",
+      "seal": "73f33d597e81f7ec41d962961eefbbbfb99636ae6f0cec8e6a776aaa08a299b3",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
+    },
+    "M15-REQ-2": {
+      "changed_paths": 80,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-database-and-api.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-database-and-api.junit.xml tests/test_m15_bitemporal.py::test_integrated_risk_through_the_api_is_a_state_never_a_score_and_never_safe tests/test_m15_bitemporal.py::test_the_composition_rule_over_every_combination_of_input_states tests/test_m15_bitemporal.py::test_the_risk_module_composes_from_a_cursor_with_nothing_validated",
+          "counts": {
+            "collected": 3,
+            "failed": 0,
+            "passed": 3,
+            "skipped": 0
+          },
+          "duration_s": 22.5,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-database-and-api.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-database-and-api.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-database-and-api.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "database-and-api",
+          "note": "Development pathway: no input is validated in any development database (InSAR at most processed_awaiting_qc; flood and landslide values are never served per building), so every building answers not_assessable — the correct answer, labelled development data. The assessed / screening_complete path is proven by the property test, not by data. The composition rule is the derived decision M15-RISK (owner-decision register, 2026-12-22): a state, no score, no weighting.",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "pytest"
+        },
+        {
+          "command": "npx --no-install vitest run src/components/history/History.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-twin-client-component.junit.xml",
+          "counts": {
+            "collected": 4,
+            "failed": 0,
+            "passed": 4,
+            "skipped": 0
+          },
+          "duration_s": 3.7,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-twin-client-component.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-twin-client-component.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-twin-client-component.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "twin-client-component",
+          "note": "Development pathway: no input is validated in any development database (InSAR at most processed_awaiting_qc; flood and landslide values are never served per building), so every building answers not_assessable — the correct answer, labelled development data. The assessed / screening_complete path is proven by the property test, not by data. The composition rule is the derived decision M15-RISK (owner-decision register, 2026-12-22): a state, no score, no weighting.",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "vitest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh twin-e2e /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-browser.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-browser.playwright.json - history.e2e.cjs",
+          "counts": {
+            "collected": 2,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          },
+          "duration_s": 50.9,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-browser.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-browser.meta"
+          ],
+          "evidence_class": "BROWSER — real browser against real services on a disposable stack",
+          "exit_code": 0,
+          "id": "browser",
+          "note": "Development pathway: no input is validated in any development database (InSAR at most processed_awaiting_qc; flood and landslide values are never served per building), so every building answers not_assessable — the correct answer, labelled development data. The assessed / screening_complete path is proven by the property test, not by data. The composition rule is the derived decision M15-RISK (owner-decision register, 2026-12-22): a state, no score, no weighting.",
+          "status": "PASS WITH LIMITATIONS",
+          "type": "browser"
+        }
+      ],
+      "counts": {
+        "collected": 9,
+        "failed": 0,
+        "passed": 9,
+        "skipped": 0
+      },
+      "date": "2026-12-22T06:00:52+03:00",
+      "duration_s": 77.1,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-database-and-api.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-database-and-api.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-database-and-api.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-twin-client-component.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-twin-client-component.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-twin-client-component.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-browser.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M15/M15-REQ-2-060052-browser.meta"
+      ],
+      "exit_code": 0,
+      "files": 11,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "limitations": "[database-and-api] PASS WITH LIMITATIONS: Development pathway: no input is validated in any development database (InSAR at most processed_awaiting_qc; flood and landslide values are never served per building), so every building answers not_assessable — the correct answer, labelled development data. The assessed / screening_complete path is proven by the property test, not by data. The composition rule is the derived decision M15-RISK (owner-decision register, 2026-12-22): a state, no score, no weighting.; [twin-client-component] PASS WITH LIMITATIONS: Development pathway: no input is validated in any development database (InSAR at most processed_awaiting_qc; flood and landslide values are never served per building), so every building answers not_assessable — the correct answer, labelled development data. The assessed / screening_complete path is proven by the property test, not by data. The composition rule is the derived decision M15-RISK (owner-decision register, 2026-12-22): a state, no score, no weighting.; [browser] PASS WITH LIMITATIONS: Development pathway: no input is validated in any development database (InSAR at most processed_awaiting_qc; flood and landslide values are never served per building), so every building answers not_assessable — the correct answer, labelled development data. The assessed / screening_complete path is proven by the property test, not by data. The composition rule is the derived decision M15-RISK (owner-decision register, 2026-12-22): a state, no score, no weighting.",
+      "paths_sha256": "a238a31c7e9f937fed030585bddd18db942c6e4640ad63a5e05d0567ff53ed4b",
+      "seal": "260a7cdd002d5f61c6dd218526da779cb7da858c7cd181a8b5c8e797a3f4aaa6",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
+    },
+    "OD-61": {
+      "changed_paths": 59,
+      "date": "2026-12-22T05:03:31+03:00",
+      "evidence": [
+        "docs/insar-city-digital-twin/m5-2/owner-decision-register.md#update-2026-12-22-decisions-derived-by-engineering"
+      ],
+      "files": 0,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "b7fa010dce3919f57cbaa18cb0632d1abe650898d0876c7ac4486dc556c6427d",
+      "seal": "893923deac10a7fd40cac292db19de5f823bf1b5e429dd8299b752d1e3b4c1e1",
+      "source": "record",
+      "status": "PASS"
+    }
+  },
+  "milestone": "M15",
+  "schema": "pe-audit-result/1"
+}

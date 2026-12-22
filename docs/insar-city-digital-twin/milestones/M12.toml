@@ -518,7 +518,7 @@ owner_decision = "OD-25"
 safe_default = "No phone / contact disclosure from browsing or following, enforced at Weespas."
 [criteria.check]
 type = "evidence"
-threshold = "NEEDS OWNER DECISION"
+threshold = "the decision recorded in the owner-decision register (Update — 2026-12-22): \"OD-25 DECIDED (derived — Owner direction 2026-12-22)\": the phone is shared only by the customer's explicit setting, default off, enforced at Weespas; following is not consent (PRIV-SHOP-07). A result only through `pe-audit record` with that record as evidence"
 
 [[criteria]]
 id = "M12-EXT-REALTIME"
@@ -543,7 +543,7 @@ gate = "release_gate"
 safe_default = "The assertion model is implemented as proposed in ADR-0004; nothing is marked validated or approved."
 [criteria.check]
 type = "evidence"
-threshold = "NEEDS OWNER DECISION"
+threshold = "the decision recorded in the owner-decision register (Update — 2026-12-22): \"OD-57 DECIDED (derived)\": ADR-0004 validated as implemented, with M12-D4 answered (tier 4); the P-03 measurement stays separate. A result only through `pe-audit record` with that record as evidence"
 
 [[criteria]]
 id = "M12-RD-M5-IDENTITY"

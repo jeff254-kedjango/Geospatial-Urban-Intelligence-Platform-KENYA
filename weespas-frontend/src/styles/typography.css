@@ -1,7 +1,7 @@
 /* ==========================================================================
    TYPOGRAPHY
-   Font imports and type scale. Plus Jakarta Sans for headings,
-   (one family app-wide since the 2026-12 refresh — the only one index.html loads).
+   Type scale. Nunito for headings and body (--font-heading / --font-body); Plus Jakarta Sans is the LOGO's face
+   only (--font-logo, Owner 2026-12-22): no heading or title may look like the wordmark. index.html loads both.
    ========================================================================== */
 
 /* Heading styles */

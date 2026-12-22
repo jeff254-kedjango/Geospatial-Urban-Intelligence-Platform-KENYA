@@ -209,8 +209,14 @@ def test_describe_profile_is_machine_readable_and_matches_the_code():
 # structure, identity, units
 # ---------------------------------------------------------------------------------------------------------------------
 def test_several_structural_reasons_are_reported_together():
-    v = bim.validate(F.synthetic_ifc4(n_buildings=0, georef_method=None))
-    assert v.status == "rejected" and set(codes(v)) == {"bim.no_building", "bim.georeferencing_missing"}
+    # M15 (H15.1, AC-15H-1): the pipeline runs as separate stages and a stage after a failed one is recorded as
+    # not_run. Reasons are still reported together WITHIN a stage (here: parsing / normalisation — structure and units);
+    # the georeferencing stage, which in the M12 single pass also reported bim.georeferencing_missing for this file,
+    # did not run (bim.georeferencing_missing alone: tests/test_m15_bim_pipeline.py).
+    v = bim.validate(F.synthetic_ifc4(n_buildings=0, georef_method=None, length_unit=None))
+    assert v.status == "rejected" and set(codes(v)) == {"bim.no_building", "bim.units_missing"}
+    assert [(s["stage"], s["outcome"]) for s in v.stages][3:] == [("parsing", "failed"), ("geometry", "not_run"),
+                                                                  ("georeferencing", "not_run")]
 
 
 def test_two_projects_and_bad_project_identity():

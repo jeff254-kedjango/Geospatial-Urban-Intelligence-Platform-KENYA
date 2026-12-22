@@ -84,7 +84,7 @@ def test_every_route_needs_a_session_and_the_vocabulary_says_what_a_record_is_no
     assert voc["contract"] == "pe-m12-condition/1" and len(voc["attributes"]) == 12
     assert "not a professional certification" in voc["disclaimer"] and "not a safety guarantee" in voc["disclaimer"]
     assert voc["professional_verification"]["available"] is False and "M13" in voc["professional_verification"]["reason"]
-    assert [p["tier"] for p in voc["precedence"]] == [1, 2, 3, 4, 5] and voc["unknown_confidence"] == "unknown"
+    assert [p["tier"] for p in voc["precedence"]] == [1, 2, 3, 4, 5, 6] and voc["unknown_confidence"] == "unknown"   # M12-D4 (2026-12-22): + owner declaration
     assert voc["evidence_states"]["submitted"] == "Submitted — not verified" and voc["provenance_missing_label"] == "PROVENANCE MISSING"
     assert all(a["unit"] and a["basis"] for a in voc["attributes"])
 
@@ -117,7 +117,7 @@ def test_m12_cond_7_owner_submission_and_review_journey_end_to_end(api, building
     # M12-COND-5: the assertion carries identity, attribute, value + unit, provenance, confidence, evidence state, both times
     assert cur["assertion_uid"] and cur["recorded_at"] and cur["superseded_at"] is None and "valid_from" in cur and "valid_to" in cur
     assert (cur["confidence"], cur["confidence_label"]) == (None, "unknown")   # unknown stays unknown
-    assert (cur["evidence_state"], cur["verified"], cur["source_category"], cur["precedence_tier"]) == ("submitted", False, "owner_submitted", 2)
+    assert (cur["evidence_state"], cur["verified"], cur["source_category"], cur["precedence_tier"]) == ("submitted", False, "owner_submitted", 4) # M12-D4 (2026-12-22): owner declaration tier 4, simulated 6
     prov = cur["provenance"]
     assert prov["state"] == "present" and prov["source_id"] == "owner.property_condition" and prov["access_class"] == "owner"
     assert prov["source_version"] == out["submission"]["submission_uid"] and "basis: document" in prov["method"]
@@ -315,6 +315,6 @@ def test_m12_insar_1_public_answer_labels_simulated_insar_and_never_calls_it_evi
     finally:
         wk.dispose()
     cur = api.get(f"/v1/assets/{w}/condition", headers=api.user()).json()["attributes"][0]["current"]
-    assert (cur["value"], cur["unit"], cur["source_category"], cur["precedence_tier"], cur["verified"]) == (-6.5, "mm/yr", "simulated", 5, False)
+    assert (cur["value"], cur["unit"], cur["source_category"], cur["precedence_tier"], cur["verified"]) == (-6.5, "mm/yr", "simulated", 6, False) # M12-D4 (2026-12-22): owner declaration tier 4, simulated 6
     assert cur["provenance"]["rests_on_simulation"] is True and cur["confidence_label"] == "unknown"
     assert "not an observation of the real world" in cur["source_category_label"]

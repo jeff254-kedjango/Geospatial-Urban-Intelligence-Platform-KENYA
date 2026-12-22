@@ -159,24 +159,24 @@
       "status": "PASS WITH LIMITATIONS"
     },
     "CW-C9-UI": {
-      "changed_paths": 25,
+      "changed_paths": 86,
       "counts": {
         "collected": 27,
         "failed": 0,
         "passed": 27,
         "skipped": 0
       },
-      "date": "2026-12-21T23:54:26+03:00",
+      "date": "2026-12-22T07:34:36+03:00",
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-m13-completion/browser/c9-ui-233948.log",
-        "~/.local/share/pe-evidence/2026-12-21-m13-completion/browser/c9-ui-233948.playwright.json",
-        "~/.local/share/pe-evidence/2026-12-21-m13-completion/browser/c9-ui-233948.meta"
+        "~/.local/share/pe-evidence/2026-12-22-m15-s29254865/browser/final3-c9-ui-073015.log",
+        "~/.local/share/pe-evidence/2026-12-22-m15-s29254865/browser/final3-c9-ui-073015.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-22-m15-s29254865/browser/final3-c9-ui-073015.meta"
       ],
       "files": 40,
-      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
-      "limitations": "ci/test-e2e.sh pr team-governance.e2e.cjs team-od30.e2e.cjs basket-orders.e2e.cjs shop-operations.e2e.cjs — 27/27 first time, 0 skipped, 0 flaky, Chromium desktop only, disposable stack, synthetic accounts. Run inside a private loopback-only network namespace because the shared host's network address flaps (the previous run, c9-ui-230236, failed 3 of 27: one blank page from net::ERR_NETWORK_CHANGED, one real layout defect of the order panel and one refusal regression of the workspace shell — both fixed in this tree before this run).",
-      "paths_sha256": "8b5053fbcfe37d8bc96c54d12e7cd6cd4f8b958379218c332e879c8320c9a9c1",
-      "seal": "9cf8f8168891ec7c30513081fef70cf9a2cfcb9aa01ae5eb51e9ea27f6661e79",
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "limitations": "ci/test-e2e.sh pr team-governance.e2e.cjs team-od30.e2e.cjs basket-orders.e2e.cjs shop-operations.e2e.cjs (with trade-mobile.e2e.cjs in the same run) — the four CW-C9-UI specs 27/27 first time, 0 skipped, 0 flaky; Chromium desktop only; disposable stack, synthetic accounts; run in a private network namespace (loopback + a dummy interface, no route out) because the shared host's address flaps. Final tree of 2026-12-22.",
+      "paths_sha256": "405f6738e77ced3bb35fc6772fca09a5a55401acf01e9596288b487078e1f809",
+      "seal": "4691b8e0027ab35a1e33863f4885a17b94b9a6f8c8217a8953881dbd085ff387",
       "source": "record",
       "status": "PASS WITH LIMITATIONS"
     },

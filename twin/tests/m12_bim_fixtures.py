@@ -449,5 +449,134 @@ def invalid_variants() -> dict:
         "bim.geometry_invalid": (synthetic_ifc4(extra=_zero_depth), {}, r),
         "bim.no_geometry": (synthetic_ifc4(with_geometry=False), {}, r),
         "bim.no_exterior_shell": (synthetic_ifc4(with_shell=False), {}, r),
+        "bim.external_reference": (external_reference_ifc("IFCDOCUMENTREFERENCE"), {}, r),
     }
     return {code: {"content": c, "kwargs": k, "status": s} for code, (c, k, s) in v.items()}
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# M15 (H15-BIM) fixtures: the largest accepted file at the structural limits, external references, archives
+# ---------------------------------------------------------------------------------------------------------------------
+LARGE_TARGET_BYTES = 31 * 1024 * 1024          # just under bim.MAX_BYTES (32 MiB): the size limit binds first
+
+
+def large_ifc(target_bytes: int = LARGE_TARGET_BYTES, *, k: int = 12, lon=None, lat=None) -> bytes:
+    """SYNTHETIC: the largest ACCEPTED file at the structural limits — the standard building plus as many tessellated
+    IfcRoof elements (a k x k grid of points each: k*k vertices, 2(k-1)^2 triangles) as fit in `target_bytes`. Used to
+    MEASURE the per-stage time and the worker's peak memory from which the M15 limits are derived (twin/bim/FIXTURES.md).
+    Deterministic. The elements stand on a 60 m x 60 m patch around the model origin (extent and offset limits hold)."""
+    pts = [(i * 0.1, j * 0.1, ((i * 7 + j * 3) % 5) * 0.01) for j in range(k) for i in range(k)]
+    tris = []
+    for j in range(k - 1):
+        for i in range(k - 1):
+            a, b, c, d = j * k + i, j * k + i + 1, (j + 1) * k + i + 1, (j + 1) * k + i
+            tris += [(a, b, c), (a, c, d)]
+
+    def add(w, n):
+        x, y = (n % 50) * 1.2 - 30.0, (n // 50) * 0.5 - 30.0
+        w.element("IFCROOF", [w.triangulated([(px + x, py + y, pz) for px, py, pz in pts], tris)], storey=1,
+                  origin=(0.0, 0.0, 3.2), rep_type="Tessellation", name="r")
+
+    kw = {}
+    if lon is not None and lat is not None:
+        zone = 37 if lon >= 36.0 else 36
+        e, nn = georef.utm_south_forward(lon, lat, f"EPSG:327{zone}")
+        kw = {"easting": float(e), "northing": float(nn), "zone": zone}
+    base = len(synthetic_ifc4(**kw))
+    probe = len(synthetic_ifc4(extra=lambda w: [add(w, n) for n in range(10)], **kw))
+    per_element = (probe - base) / 10.0
+    count = max(1, int((target_bytes - base) / per_element))
+    while True:                                  # entity ids grow longer: correct the estimate until it fits
+        data = synthetic_ifc4(extra=lambda w: [add(w, n) for n in range(count)], **kw)
+        if len(data) <= target_bytes:
+            return data
+        count -= max(1, int((len(data) - target_bytes) / per_element) + 1)
+
+
+# external references (M15 AC-15H-2): each is refused by name (bim.external_reference), never fetched. The URLs use the
+# reserved .invalid top-level domain: nothing could be fetched even by mistake.
+EXTERNAL_URL = "https://example.invalid/pe-m15-synthetic/never-fetched"
+EXTERNAL_ENTITIES = {
+    "IFCDOCUMENTREFERENCE": f"IFCDOCUMENTREFERENCE('{EXTERNAL_URL}/spec.pdf','A-1','synthetic spec',$,$)",
+    "IFCLIBRARYREFERENCE": f"IFCLIBRARYREFERENCE('{EXTERNAL_URL}/lib','L-1','synthetic library',$,$,$)",
+    "IFCCLASSIFICATIONREFERENCE": f"IFCCLASSIFICATIONREFERENCE('{EXTERNAL_URL}/class','C-1','synthetic class',$,$,$)",
+    "IFCEXTERNALREFERENCE": f"IFCEXTERNALREFERENCE('{EXTERNAL_URL}/x','X-1','synthetic')",
+    "IFCIMAGETEXTURE": f"IFCIMAGETEXTURE(.T.,.T.,$,$,$,'{EXTERNAL_URL}/texture.png')",
+    "IFCEXTERNALLYDEFINEDHATCHSTYLE": f"IFCEXTERNALLYDEFINEDHATCHSTYLE('{EXTERNAL_URL}/hatch','H-1','hatch')",
+    "IFCEXTERNALLYDEFINEDSURFACESTYLE": f"IFCEXTERNALLYDEFINEDSURFACESTYLE('{EXTERNAL_URL}/surface','S-1','surface')",
+    "IFCEXTERNALLYDEFINEDTEXTFONT": f"IFCEXTERNALLYDEFINEDTEXTFONT('{EXTERNAL_URL}/font','F-1','font')",
+    "IFCDOCUMENTINFORMATION": f"IFCDOCUMENTINFORMATION('D-1','synthetic document',$,'{EXTERNAL_URL}/doc',$,$,$,$,$,$,$,$,$,$,$,$,$)",
+}
+# NOT external: a classification reference without a Location, an image texture without a URL
+INTERNAL_LOOKALIKES = {
+    "IFCCLASSIFICATIONREFERENCE": "IFCCLASSIFICATIONREFERENCE($,'C-2','synthetic class without location',$,$,$)",
+    "IFCIMAGETEXTURE": "IFCIMAGETEXTURE(.T.,.T.,$,$,$,'')",
+}
+
+
+def external_reference_ifc(entity: str = "IFCDOCUMENTREFERENCE", *, body: str | None = None) -> bytes:
+    """SYNTHETIC: the valid IFC4 fixture plus one entity that refers to something outside the file."""
+    text = body or EXTERNAL_ENTITIES[entity]
+    return synthetic_ifc4(extra=lambda w: w.add(text))
+
+
+def schema_population_ifc() -> bytes:
+    """SYNTHETIC: a STEP header (ISO 10303-21 ed. 3) SCHEMA_POPULATION naming external data files."""
+    data = synthetic_ifc4()
+    return data.replace(b"FILE_SCHEMA(('IFC4'));", b"FILE_SCHEMA(('IFC4'));\nSCHEMA_POPULATION(('external-part.ifc'));", 1)
+
+
+def zip_bytes(members: list) -> bytes:
+    """A zip archive built in memory. `members`: (name, data, symlink: bool). Never extracted by anything here."""
+    import io
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data, link in members:
+            info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            if link:
+                info.create_system = 3
+                info.external_attr = (0o120777 << 16)
+            z.writestr(info, data)
+    return buf.getvalue()
+
+
+def archive_variants() -> dict:
+    """SYNTHETIC negative archive fixtures (M15 AC-15H-2): name -> (bytes, filename). Every one must be quarantined
+    UNOPENED (bim.unsupported_container): nothing in it is ever read or written."""
+    import gzip
+    good = synthetic_ifc4()
+    return {
+        "zip_path_traversal": (zip_bytes([("../../etc/x.ifc", good, False), ("../../../tmp/pe-m15-traversal.ifc", good, False)]),
+                               "model.ifc"),
+        "zip_symlink_member": (zip_bytes([("model.ifc", "/etc/passwd", True), ("real.ifc", good, False)]), "model.ifc"),
+        "ifczip": (zip_bytes([("model.ifc", good, False)]), "model.ifczip"),
+        "gzip": (gzip.compress(good, mtime=0), "model.ifc"),
+    }
+
+
+def footprint_ifc(ring_lonlat, *, shift=(0.0, 0.0), origin=None) -> bytes:
+    """SYNTHETIC (M15 residual known truth): an IFC4 model whose BASESLAB outline is exactly `ring_lonlat` (a polygon
+    ring, lon / lat, e.g. a registered footprint), placed through IfcMapConversion in the UTM zone of its first vertex —
+    moved by `shift` = (east, north) metres in the grid. Known truth: residuals 0 (convex ring) / the shift."""
+    pts = [(float(x), float(y)) for x, y in ring_lonlat]
+    if len(pts) > 1 and pts[0] == pts[-1]:
+        pts = pts[:-1]
+    zone = 37 if pts[0][0] >= 36.0 else 36
+    crs = f"EPSG:327{zone}"
+    lon0, lat0 = origin or (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+    e0, n0 = (float(v) for v in georef.utm_south_forward(lon0, lat0, crs))
+    local = []
+    for lon, lat in pts:
+        e, n = georef.utm_south_forward(lon, lat, crs)
+        local.append((round(float(e) - e0, 4), round(float(n) - n0, 4)))
+    area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(local, local[1:] + local[:1]))
+    if area < 0:
+        local = local[::-1]
+
+    def slab(w):
+        w.element("IFCSLAB", [w.extrusion(w.poly_profile(local), 0.3)], storey=0, origin=(0.0, 0.0, -0.3),
+                  predefined="BASESLAB", name="slab")
+        w.element("IFCROOF", [w.extrusion(w.poly_profile(local), 0.2)], storey=1, origin=(0.0, 0.0, 3.0),
+                  rep_type="SweptSolid", name="roof")
+    return synthetic_ifc4(easting=e0 + shift[0], northing=n0 + shift[1], zone=zone, with_geometry=False, extra=slab)

@@ -256,7 +256,8 @@ class _Parser:
             cur = parent
             need_value = after_comma = False
 
-    def run(self) -> StepFile:
+    def header(self) -> dict:
+        """The HEADER section (the parser stops after its ENDSEC)."""
         text = self.text
         if not text.startswith(MAGIC):
             raise StepError("bim.not_step", "the file does not start with 'ISO-10303-21;'")
@@ -276,6 +277,11 @@ class _Parser:
             self.expect(";")
             if len(header) > 64:
                 self.fail("too many header entities", code="bim.limits_exceeded")
+        return header
+
+    def run(self) -> StepFile:
+        text = self.text
+        header = self.header()
         self.expect("kw", "DATA")
         self.expect(";")
         entities: dict = {}
@@ -339,6 +345,12 @@ def parse(text: str, *, max_entities: int = MAX_ENTITIES, max_depth: int = MAX_D
     """`text`: the whole file, starting at 'ISO-10303-21;'. Raises StepError (code bim.not_step / bim.parse_error /
     bim.limits_exceeded)."""
     return _Parser(text, max_entities, max_depth, max_string).run()
+
+
+def parse_header(text: str, *, max_depth: int = MAX_DEPTH, max_string: int = MAX_STRING) -> dict:
+    """The HEADER section only (M15 format-detection stage): {name: params}. Raises StepError like `parse`; the DATA
+    section is not read (a damaged DATA section is found by `parse`, in the parsing stage)."""
+    return _Parser(text, MAX_ENTITIES, max_depth, max_string).header()
 
 
 def iter_refs(args):

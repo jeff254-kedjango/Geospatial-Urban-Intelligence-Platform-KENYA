@@ -15,7 +15,7 @@
 
 ### Design System (90% Complete)
 - **Color palette**: Midnight Emerald (`#022C22`), Soft Sand (`#F5F5F4`), Electric Lime (`#BFFF00`) — all defined in `variables.css`
-- **Typography**: Plus Jakarta Sans (headings) + Nunito (body) loaded via Google Fonts
+- **Typography**: Plus Jakarta Sans for the logo wordmark only (`--font-logo`); Nunito for headings and body (2026-12-22, Owner: a header must never look like the logo) — loaded via Google Fonts
 - **Spacing, shadows, border-radius, z-index**: Full token system in `variables.css`
 - **Animations**: heartPop, fadeIn, slideUp, shimmer, pulse — all in `animations.css`
 - **CSS reset & utilities**: Complete in `reset.css` and `utilities.css`
@@ -674,7 +674,7 @@ Defined in `weespas/services/auth_service.py`:
 - **Primary:** Midnight Emerald `#022C22`
 - **Background:** Soft Sand `#F5F5F4`
 - **CTA:** Electric Lime `#BFFF00`
-- **Fonts:** Plus Jakarta Sans (headers), Nunito (body)
+- **Fonts:** Plus Jakarta Sans (logo wordmark only), Nunito (headings and body) — 2026-12-22
 
 ### Key Recommendations Still Pending
 - "Quick View" interaction (hover/long-press)

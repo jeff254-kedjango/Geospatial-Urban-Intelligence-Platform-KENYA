@@ -1086,3 +1086,68 @@ exercised with stand-in registry answers only. Inventory findings F-1 … F-5 ar
   Owner's authorisation to acquire; registration of the dataset by a reviewed change.
 - Genuine linked-shop discovery — DATA-BLOCKED on real-data building admissions (M5 / M13).
 - Owner acceptance is not recorded by engineering. M15 is not started by this workstream.
+
+## 19. M13 — PROCEED and M15 — PROCEED (2026-12-22; tree `a74dd93` + uncommitted changes) — engineering record, not Owner acceptance
+
+The engineering threshold is not Owner acceptance and is not real-world validation. Development-pathway (synthetic /
+fixture) evidence satisfies engineering criteria only. Evidence: `~/.local/share/pe-evidence/2026-12-22-audit/M12 … M15/`
+(the audit tool's runs) and `~/.local/share/pe-evidence/2026-12-22-m15-s29254865/` (`final/` — gates, sync, sequences;
+`m15-core/`, `bim/`, `browser/`, `frontend/`, `privacy/` of the preceding round). Browser runs were made inside a private
+network namespace (loopback + a dummy interface, no route out): the shared host's network address flaps every 10 – 40 s.
+
+### 19.1 Gates (verbatim, `dev/audit/pe-audit gate`, `final/gate-M1*-*.log`)
+
+| Milestone | Decision |
+|---|---|
+| M12 | `PROCEED — 23/23 blocking engineering criteria pass on the current tree` |
+| M13 | `PROCEED — 23/23 blocking engineering criteria pass on the current tree` |
+| M14 | `PROCEED — 4/4 blocking engineering criteria pass on the current tree` |
+| M15 | `PROCEED — 6/6 blocking engineering criteria pass on the current tree` |
+
+`dev/audit/pe-audit sync`: CLEAN. M13 closed with AC-C13-5 (OD-25 decided, all PRIV-SHOP rows IMPLEMENTED) and AC-C13-4
+(55 / 55 features: 28 PASS, 27 PASS WITH LIMITATIONS, 0 waived). AC-C13-3 stays PASS WITH LIMITATIONS (9 / 9).
+
+### 19.2 M15 — what was built (record: [m15/m15-implementation-record.md](m15/m15-implementation-record.md))
+
+| Criterion | Result | Counts (final run) |
+|---|---|---|
+| M15-REQ-1 bi-temporal correctness | PASS WITH LIMITATIONS | database / API 55 / 55; component 4 / 4; browser 2 / 2 |
+| M15-REQ-2 never "safe" from missing inputs | PASS WITH LIMITATIONS | 3 / 3; component 4 / 4; browser 2 / 2 |
+| AC-15H-1 BIM stages | PASS WITH LIMITATIONS | 164 / 164 |
+| AC-15H-2 limits, archives, external references | PASS WITH LIMITATIONS | 86 / 86 |
+| AC-15H-3 units, CRS, residuals | PASS WITH LIMITATIONS | 22 / 22 |
+| AC-15H-4 provenance, retrieval, owner review | PASS WITH LIMITATIONS | 49 / 49; components 5 / 5 + 4 / 4; browser Twin 2 / 2, Weespas 1 / 1 |
+| OD-61 | PASS (decision recorded: derived 2026-12-22) | — |
+
+### 19.3 Decisions taken by engineering (Owner direction 2026-12-22; register "Update — 2026-12-22")
+
+OD-25, OD-57 (ADR-0004 Agreed), M12-D4, OD-61, M15-RISK, M15-BIM-LIMITS — each with the passages it rests on.
+
+### 19.4 Existing tests edited (each stated; none removed, skipped or loosened)
+
+- Latest-migration pins extended by 0030: `test_infrastructure_migration_0027.py`, `test_infrastructure_database.py`,
+  `test_m12_migration_0028.py`, `test_m13_migration_0029.py`, `test_verified_reviewer_identity.py`.
+- M12-D4 tier numbers (decided): `test_m12_condition_database.py`, `test_m12_api.py`; the 27 → 30 upgrade test asserts
+  the documented renumbering instead of equality.
+- Inventory pins never extended for M12 / M13 / M14: the route inventory (58 → 73 routes, every one proven to need a
+  session) and the role model's restricted tables and definer functions (`test_twin_api_residual_hardening.py`,
+  `test_twin_api_hardening.py`).
+- BIM (agent of this round): `test_m12_bim_validate.py::test_several_structural_reasons_are_reported_together` (stages
+  report per stage), `test_m12_bim_api.py::test_m12_bim_5` (failure injected in the worker).
+- Browser: `trade-mobile.e2e.cjs` to the Owner's new Quick Buys layout (2 × 3, side arrows);
+  `shop-floor.e2e.cjs` dock check measures the VISIBLE part of an element (a message clipped by its own thread is not on
+  screen); `inspection.e2e.cjs` (2026-12-21).
+- Defect fixed in the browser launcher: `run-auth-e2e.sh` passes the generated introspection secret as `--flag=VALUE`
+  (a secret beginning with "-" — 1 in 64 — stopped the Twin side from starting).
+
+### 19.5 What stays open (real data or a real external party only)
+
+- **Real-world validation of professional credentials and inspections** (M13): a genuine registration document, an
+  authoritative register (DS-PRO-005), a real credential-reviewer designation, a genuine admitted building identity, a
+  real inspection — none exists.
+- **M15:** P-03 latency on the reference environment (SRV-REF; development host p95 ≈ 14 ms for information only);
+  validated InSAR / flood / landslide products (every development building correctly answers `not_assessable`);
+  OD-61 (b) — a georeferencing tolerance from genuine owner IFC files.
+- **M12 release gates not processed in this round:** AC-C12-8 (DPIA), OD-24, OD-35, OD-36, OD-37.
+- **M15's dependencies** (shown, not enforced): M6 – M10 are HARDEN on their own criteria (mostly HISTORICAL or STALE
+  non-Commerce criteria not re-run in this round).

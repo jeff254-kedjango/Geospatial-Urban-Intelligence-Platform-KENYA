@@ -1,7 +1,8 @@
 """IFC semantics of the M12 BIM profile (`pe-bim-ifc-profile/1`) on top of the STEP reader: units, spatial structure,
 georeferencing, placements, tessellation of the supported geometry, exterior-shell classification.
 
-`analyse(step, schema)` -> (facts, reasons, model). Any reason means the file is REJECTED (all or nothing: an element
+`analyse(step, schema)` -> an `Analysis` run in three gated phases (normalise, geometry, georeference — M15 pipeline
+stages); `.run()` -> (facts, reasons, model). Any reason means the file is REJECTED (all or nothing: an element
 whose geometry is outside the profile is named, never dropped). Entity attribute positions are those common to
 IFC2X3 TC1 and IFC4 ADD2 for every entity read here (an IfcProduct's ObjectPlacement / Representation are attributes
 6 / 7 in both).
@@ -732,230 +733,331 @@ def _to_scene(geo: dict, world: np.ndarray):
     return georef.frame_to_ecef(enu, frame), frame
 
 
-def analyse(step: StepFile, schema: str) -> tuple:
-    """-> (facts, reasons, Model or None)."""
-    E = step.entities
-    facts: dict = {"unsupported": []}
-    reasons: list = []
-    by_type = defaultdict(list)
-    for i in sorted(E):
-        by_type[E[i].type].append(E[i])
-    an = _Analysis(step, schema)
+class Analysis:
+    """The model analysis of the profile in three GATED phases (M15 H15.1 — each is one pipeline stage):
 
-    def global_id(ent):
+        normalise()     spatial structure, identity, the explicit length / angle units, storeys   (stage "parsing")
+        geometry()      tessellation of every element, shell / interior class, extent limits      (stage "geometry")
+        georeference()  map conversion / site reference, CRS, placement on the Earth, footprint   (stage "georeferencing")
+
+    Each returns the reasons it found (also appended to `reasons`); a phase is only run after the previous one found
+    none. `facts` accumulates what was read (the same keys as M12); `model` is set by a passing georeference()."""
+
+    def __init__(self, step: StepFile, schema: str):
+        self.E = step.entities
+        self.schema = schema
+        self.facts: dict = {"unsupported": []}
+        self.reasons: list = []
+        self.model = None
+        self.by_type = defaultdict(list)
+        for i in sorted(self.E):
+            self.by_type[self.E[i].type].append(self.E[i])
+        self.an = _Analysis(step, schema)
+        self.project = None
+        self.storey_index: dict = {}
+        self.n_storeys = 0
+        self.meshes: list = []
+        self.elements: list = []
+        self.world = self.tris = self.feature = None
+        self.extent = 0.0
+        self.done: list = []
+
+    def _global_id(self, ent):
         g = _text(_arg(ent, 0))
         return g if g is not None and _GLOBAL_ID.match(g) else None
 
-    projects, buildings = by_type.get("IFCPROJECT", []), by_type.get("IFCBUILDING", [])
-    project = projects[0] if len(projects) == 1 else None
-    if project is None:
-        reasons.append({"code": "bim.no_project", "message": f"the file has {len(projects)} IfcProject entities; "
-                                                             f"export exactly one project per file"})
-    elif global_id(project) is None:
-        reasons.append({"code": "bim.identity_invalid", "message": "the IfcProject has no valid 22-character GlobalId; "
-                                                                   "re-export from the authoring tool",
-                        "entity": label(project)})
-    else:
-        facts["project_global_id"] = global_id(project)
-    if not buildings:
-        reasons.append({"code": "bim.no_building", "message": "the file has no IfcBuilding; export the building with "
-                                                              "its spatial structure (IfcProject > IfcSite > "
-                                                              "IfcBuilding > IfcBuildingStorey)"})
-    elif len(buildings) > 1:
-        reasons.append({"code": "bim.multiple_buildings",
-                        "message": f"the file has {len(buildings)} IfcBuilding entities; upload one file per building",
-                        "entity": label(buildings[1])})
-    elif global_id(buildings[0]) is None:
-        reasons.append({"code": "bim.identity_invalid", "message": "the IfcBuilding has no valid 22-character "
-                                                                   "GlobalId; re-export from the authoring tool",
-                        "entity": label(buildings[0])})
-    else:
-        facts["building_global_id"] = global_id(buildings[0])
-        name = _text(_arg(buildings[0], 2))
-        facts["building_name"] = _clip(name, 200) if name else None
+    # ---- phase 1: structure, identity, units ------------------------------------------------------------------
+    def normalise(self) -> list:
+        facts, reasons, by_type, an = self.facts, [], self.by_type, self.an
+        global_id = self._global_id
+        projects, buildings = by_type.get("IFCPROJECT", []), by_type.get("IFCBUILDING", [])
+        project = projects[0] if len(projects) == 1 else None
+        if project is None:
+            reasons.append({"code": "bim.no_project", "message": f"the file has {len(projects)} IfcProject entities; "
+                                                                 f"export exactly one project per file"})
+        elif global_id(project) is None:
+            reasons.append({"code": "bim.identity_invalid", "message": "the IfcProject has no valid 22-character "
+                                                                       "GlobalId; re-export from the authoring tool",
+                            "entity": label(project)})
+        else:
+            facts["project_global_id"] = global_id(project)
+        if not buildings:
+            reasons.append({"code": "bim.no_building", "message": "the file has no IfcBuilding; export the building "
+                                                                  "with its spatial structure (IfcProject > IfcSite > "
+                                                                  "IfcBuilding > IfcBuildingStorey)"})
+        elif len(buildings) > 1:
+            reasons.append({"code": "bim.multiple_buildings",
+                            "message": f"the file has {len(buildings)} IfcBuilding entities; upload one file per "
+                                       f"building", "entity": label(buildings[1])})
+        elif global_id(buildings[0]) is None:
+            reasons.append({"code": "bim.identity_invalid", "message": "the IfcBuilding has no valid 22-character "
+                                                                       "GlobalId; re-export from the authoring tool",
+                            "entity": label(buildings[0])})
+        else:
+            facts["building_global_id"] = global_id(buildings[0])
+            name = _text(_arg(buildings[0], 2))
+            facts["building_name"] = _clip(name, 200) if name else None
+        self.project = project
+        units_ok = project is not None and _units(an, project, facts, reasons)
+        storeys = sorted(by_type.get("IFCBUILDINGSTOREY", []),
+                         key=lambda s: (_arg(s, 9) if isinstance(_arg(s, 9), (int, float)) else math.inf, s.id))
+        self.storey_index = {s.id: k for k, s in enumerate(storeys)}
+        self.n_storeys = len(storeys)
+        if units_ok:
+            facts["storeys"] = [{"global_id": global_id(s), "name": (_clip(_text(_arg(s, 2)), 200)
+                                                                     if _text(_arg(s, 2)) else None),
+                                 "elevation_m": (float(_arg(s, 9)) * an.scale
+                                                 if isinstance(_arg(s, 9), (int, float))
+                                                 and not isinstance(_arg(s, 9), bool) else None)} for s in storeys]
+        return self._close("normalise", reasons)
 
-    units_ok = project is not None and _units(an, project, facts, reasons)
-    geo = _georeference(an, project, by_type, facts, reasons) if units_ok else None
+    def _close(self, phase: str, reasons: list) -> list:
+        self.reasons.extend(reasons)
+        self.done.append(phase)
+        return reasons
 
-    storeys = sorted(by_type.get("IFCBUILDINGSTOREY", []),
-                     key=lambda s: (_arg(s, 9) if isinstance(_arg(s, 9), (int, float)) else math.inf, s.id))
-    storey_index = {s.id: k for k, s in enumerate(storeys)}
-    if units_ok:
-        facts["storeys"] = [{"global_id": global_id(s), "name": (_clip(_text(_arg(s, 2)), 200)
-                                                                 if _text(_arg(s, 2)) else None),
-                             "elevation_m": (float(_arg(s, 9)) * an.scale
-                                             if isinstance(_arg(s, 9), (int, float)) and not isinstance(_arg(s, 9), bool)
-                                             else None)} for s in storeys]
-
-    # ---- products that bear geometry: every entity whose 7th attribute is an IfcProductDefinitionShape -----------
-    products = [e for i in sorted(E) for e in (E[i],)
-                if len(e.args) >= 7 and isinstance(e.args[6], Ref) and E[e.args[6].id].type == "IFCPRODUCTDEFINITIONSHAPE"]
-    geometry_reasons: list = []
-    for kind in ("IFCOPENINGELEMENT", "IFCRELVOIDSELEMENT"):
-        for e in by_type.get(kind, [])[:1]:
-            n = len(by_type[kind])
-            geometry_reasons.append({"code": "bim.geometry_unsupported", "entity": label(e),
-                                     "message": f"the file has {n} {kind} entit{'y' if n == 1 else 'ies'}: openings "
-                                                f"are not subtracted by this converter, so the element would be drawn "
-                                                f"without its voids; export with openings already cut into the element "
-                                                f"geometry (tessellated or faceted-BREP bodies, no IfcOpeningElement)"})
-    seen_ids: dict = {}
-    meshes: list = []
-    aborted = None
-    if len(products) > MAX_ELEMENTS:
-        geometry_reasons.append({"code": "bim.geometry_invalid",
-                                 "message": f"the file has more than {MAX_ELEMENTS} elements with geometry; export a "
-                                            f"simplified model"})
-        products = []
-    for e in products if units_ok else []:
-        try:
-            if e.type == "IFCOPENINGELEMENT":
-                continue                                           # reported once above
-            if e.type in SPATIAL_TYPES:
-                raise Reject("bim.geometry_unsupported",
-                             f"geometry attached to an {e.type} (terrain or site surfaces, building or storey "
-                             f"outlines) is outside the supported profile; export building elements only", e)
-            if e.type not in ELEMENT_TYPES:
-                raise Reject("bim.geometry_unsupported",
-                             f"elements of type {e.type} are outside the supported profile (supported: "
-                             f"{', '.join(ELEMENT_TYPES)}); exclude them from the export or export them as "
-                             f"IfcBuildingElementProxy", e)
-            gid = global_id(e)
-            if gid is None or gid in seen_ids:
-                raise Reject("bim.identity_invalid",
-                             "the element has no valid GlobalId" if gid is None else
-                             f"the element has the same GlobalId as #{seen_ids[gid]}; GlobalIds must be unique — "
-                             f"re-export from the authoring tool", e)
-            seen_ids[gid] = e.id
-            meshes.append((e, *an.element_mesh(e)))
-        except Reject as exc:
-            # the entity named is the ELEMENT; the offending item is in the message
-            where = f" [{label(exc.entity)}]" if exc.entity is not None and exc.entity is not e else ""
-            geometry_reasons.append({"code": exc.code, "message": f"{exc.message}{where}", "entity": label(e)})
-        except _Abort as stop:
-            aborted = stop.reason
-            break
-    if aborted:
-        geometry_reasons.append(aborted)
-    if len(geometry_reasons) > MAX_REASON_ENTITIES:
-        extra = len(geometry_reasons) - MAX_REASON_ENTITIES
-        geometry_reasons = geometry_reasons[:MAX_REASON_ENTITIES] + [{
-            "code": geometry_reasons[MAX_REASON_ENTITIES]["code"],
-            "message": f"{extra} further element(s) have problems that are not listed here; fix the listed ones and "
-                       f"upload again to see the rest"}]
-    reasons.extend(geometry_reasons)
-    facts["unsupported"] = [{"entity": r["entity"], "code": r["code"]} for r in geometry_reasons if "entity" in r]
-    if units_ok and not products and not geometry_reasons:
-        reasons.append({"code": "bim.no_geometry", "message": "no building element in the file has a shape "
-                                                              "representation; export the model with 'Body' geometry"})
-
-    # ---- storey and exterior classification (fail closed: unknown is interior) -------------------------------------
-    contained, parent = {}, {}
-    for rel in by_type.get("IFCRELCONTAINEDINSPATIALSTRUCTURE", []):
-        if isinstance(_arg(rel, 4), list) and isinstance(_arg(rel, 5), Ref):
-            for r in _arg(rel, 4):
-                if isinstance(r, Ref):
-                    contained.setdefault(r.id, _arg(rel, 5).id)
-    for rel in by_type.get("IFCRELAGGREGATES", []):
-        if isinstance(_arg(rel, 5), list) and isinstance(_arg(rel, 4), Ref):
-            for r in _arg(rel, 5):
-                if isinstance(r, Ref):
-                    parent.setdefault(r.id, _arg(rel, 4).id)
-    external: dict = defaultdict(set)
-    for rel in by_type.get("IFCRELDEFINESBYPROPERTIES", []):
-        pdef = _arg(rel, 5)
-        if not isinstance(pdef, Ref) or E[pdef.id].type != "IFCPROPERTYSET" or not isinstance(_arg(rel, 4), list):
-            continue
-        pset = E[pdef.id]
-        if not _COMMON_PSET.match(_text(_arg(pset, 2)) or "") or not isinstance(_arg(pset, 4), list):
-            continue
-        for pr in _arg(pset, 4):
-            prop = E[pr.id] if isinstance(pr, Ref) else None
-            if prop is None or prop.type != "IFCPROPERTYSINGLEVALUE" or _text(_arg(prop, 0)) != "IsExternal":
-                continue
-            v = _arg(prop, 2)
-            value = (v.value == "T") if isinstance(v, Typed) and v.type == "IFCBOOLEAN" and v.value in ("T", "F") else None
-            for r in _arg(rel, 4):
-                if isinstance(r, Ref):
-                    external[r.id].add(value)
-
-    def storey_of(eid: int) -> int:
-        cur = eid
-        for _ in range(32):
-            if cur in storey_index:
-                return storey_index[cur]
-            cur = contained.get(cur, parent.get(cur))
-            if cur is None:
+    # ---- phase 2: geometry ------------------------------------------------------------------------------------
+    def geometry(self) -> list:
+        if self.reasons:
+            raise RuntimeError("geometry() after a phase that found reasons")
+        E, facts, by_type, an = self.E, self.facts, self.by_type, self.an
+        global_id = self._global_id
+        # ---- products that bear geometry: every entity whose 7th attribute is an IfcProductDefinitionShape ------
+        products = [e for i in sorted(E) for e in (E[i],)
+                    if len(e.args) >= 7 and isinstance(e.args[6], Ref)
+                    and E[e.args[6].id].type == "IFCPRODUCTDEFINITIONSHAPE"]
+        geometry_reasons: list = []
+        for kind in ("IFCOPENINGELEMENT", "IFCRELVOIDSELEMENT"):
+            for e in by_type.get(kind, [])[:1]:
+                n = len(by_type[kind])
+                geometry_reasons.append({"code": "bim.geometry_unsupported", "entity": label(e),
+                                         "message": f"the file has {n} {kind} entit{'y' if n == 1 else 'ies'}: "
+                                                    f"openings are not subtracted by this converter, so the element "
+                                                    f"would be drawn without its voids; export with openings already "
+                                                    f"cut into the element geometry (tessellated or faceted-BREP "
+                                                    f"bodies, no IfcOpeningElement)"})
+        seen_ids: dict = {}
+        meshes: list = []
+        aborted = None
+        if len(products) > MAX_ELEMENTS:
+            geometry_reasons.append({"code": "bim.geometry_invalid",
+                                     "message": f"the file has more than {MAX_ELEMENTS} elements with geometry; export "
+                                                f"a simplified model"})
+            products = []
+        for e in products:
+            try:
+                if e.type == "IFCOPENINGELEMENT":
+                    continue                                           # reported once above
+                if e.type in SPATIAL_TYPES:
+                    raise Reject("bim.geometry_unsupported",
+                                 f"geometry attached to an {e.type} (terrain or site surfaces, building or storey "
+                                 f"outlines) is outside the supported profile; export building elements only", e)
+                if e.type not in ELEMENT_TYPES:
+                    raise Reject("bim.geometry_unsupported",
+                                 f"elements of type {e.type} are outside the supported profile (supported: "
+                                 f"{', '.join(ELEMENT_TYPES)}); exclude them from the export or export them as "
+                                 f"IfcBuildingElementProxy", e)
+                gid = global_id(e)
+                if gid is None or gid in seen_ids:
+                    raise Reject("bim.identity_invalid",
+                                 "the element has no valid GlobalId" if gid is None else
+                                 f"the element has the same GlobalId as #{seen_ids[gid]}; GlobalIds must be unique — "
+                                 f"re-export from the authoring tool", e)
+                seen_ids[gid] = e.id
+                meshes.append((e, *an.element_mesh(e)))
+            except Reject as exc:
+                # the entity named is the ELEMENT; the offending item is in the message
+                where = f" [{label(exc.entity)}]" if exc.entity is not None and exc.entity is not e else ""
+                geometry_reasons.append({"code": exc.code, "message": f"{exc.message}{where}", "entity": label(e)})
+            except _Abort as stop:
+                aborted = stop.reason
                 break
-        return -1
+        if aborted:
+            geometry_reasons.append(aborted)
+        if len(geometry_reasons) > MAX_REASON_ENTITIES:
+            extra = len(geometry_reasons) - MAX_REASON_ENTITIES
+            geometry_reasons = geometry_reasons[:MAX_REASON_ENTITIES] + [{
+                "code": geometry_reasons[MAX_REASON_ENTITIES]["code"],
+                "message": f"{extra} further element(s) have problems that are not listed here; fix the listed ones "
+                           f"and upload again to see the rest"}]
+        reasons = list(geometry_reasons)
+        facts["unsupported"] = [{"entity": r["entity"], "code": r["code"]} for r in geometry_reasons if "entity" in r]
+        if not products and not geometry_reasons:
+            reasons.append({"code": "bim.no_geometry", "message": "no building element in the file has a shape "
+                                                                  "representation; export the model with 'Body' "
+                                                                  "geometry"})
 
-    def is_shell(e: Entity) -> bool:
-        if e.type in SHELL_ALWAYS:
-            return True
-        if e.type == "IFCSLAB" and isinstance(_arg(e, 8), Enum) and _arg(e, 8) in SHELL_SLAB_TYPES:
-            return True
-        return e.type in SHELL_IF_EXTERNAL and external.get(e.id) == {True}
+        # ---- storey and exterior classification (fail closed: unknown is interior) ---------------------------------
+        contained, parent = {}, {}
+        for rel in by_type.get("IFCRELCONTAINEDINSPATIALSTRUCTURE", []):
+            if isinstance(_arg(rel, 4), list) and isinstance(_arg(rel, 5), Ref):
+                for r in _arg(rel, 4):
+                    if isinstance(r, Ref):
+                        contained.setdefault(r.id, _arg(rel, 5).id)
+        for rel in by_type.get("IFCRELAGGREGATES", []):
+            if isinstance(_arg(rel, 5), list) and isinstance(_arg(rel, 4), Ref):
+                for r in _arg(rel, 5):
+                    if isinstance(r, Ref):
+                        parent.setdefault(r.id, _arg(rel, 4).id)
+        external: dict = defaultdict(set)
+        for rel in by_type.get("IFCRELDEFINESBYPROPERTIES", []):
+            pdef = _arg(rel, 5)
+            if not isinstance(pdef, Ref) or E[pdef.id].type != "IFCPROPERTYSET" or not isinstance(_arg(rel, 4), list):
+                continue
+            pset = E[pdef.id]
+            if not _COMMON_PSET.match(_text(_arg(pset, 2)) or "") or not isinstance(_arg(pset, 4), list):
+                continue
+            for pr in _arg(pset, 4):
+                prop = E[pr.id] if isinstance(pr, Ref) else None
+                if prop is None or prop.type != "IFCPROPERTYSINGLEVALUE" or _text(_arg(prop, 0)) != "IsExternal":
+                    continue
+                v = _arg(prop, 2)
+                value = ((v.value == "T") if isinstance(v, Typed) and v.type == "IFCBOOLEAN" and v.value in ("T", "F")
+                         else None)
+                for r in _arg(rel, 4):
+                    if isinstance(r, Ref):
+                        external[r.id].add(value)
+        storey_index = self.storey_index
 
-    counts: dict = defaultdict(int)
-    elements = []
-    for k, (e, _v, _t) in enumerate(meshes):
-        counts[e.type] += 1
-        elements.append({"index": k, "ifc_type": e.type, "storey_index": storey_of(e.id),
-                         "class": "shell" if is_shell(e) else "interior"})
-    facts["element_counts"] = dict(sorted(counts.items()))
-    facts["exterior_elements"] = sum(1 for x in elements if x["class"] == "shell")
-    facts["interior_elements"] = len(elements) - facts["exterior_elements"]
-    if meshes and not reasons and facts["exterior_elements"] == 0:
-        reasons.append({"code": "bim.no_exterior_shell",
-                        "message": "no element is identified as part of the exterior shell, so nothing could be shown "
-                                   "as the building's outline: set IsExternal = TRUE in Pset_WallCommon / "
-                                   "Pset_SlabCommon / … on the external walls, slabs, columns and beams, or model the "
-                                   "roof as IfcRoof or an IfcSlab with PredefinedType ROOF, and re-export"})
-    if reasons or geo is None or not meshes:
-        return facts, reasons, None
+        def storey_of(eid: int) -> int:
+            cur = eid
+            for _ in range(32):
+                if cur in storey_index:
+                    return storey_index[cur]
+                cur = contained.get(cur, parent.get(cur))
+                if cur is None:
+                    break
+            return -1
 
-    # ---- scene placement and whole-model numerics -----------------------------------------------------------------
-    world = np.vstack([v for _e, v, _t in meshes])
-    sizes = [len(v) for _e, v, _t in meshes]
-    offsets = np.cumsum([0] + sizes[:-1])
-    tris = np.vstack([t + o for (_e, _v, t), o in zip(meshes, offsets)])
-    feature = np.repeat(np.arange(len(meshes)), sizes)
-    lo, hi = world.min(axis=0), world.max(axis=0)
-    extent = float(np.linalg.norm(hi - lo))
-    if extent > MAX_EXTENT_M or float(np.abs(world).max()) > MAX_OFFSET_M:
-        reasons.append({"code": "bim.geometry_invalid",
-                        "message": f"the model spans {extent:.0f} m and reaches {float(np.abs(world).max()):.0f} m from "
-                                   f"its origin; a single building must fit in {MAX_EXTENT_M:.0f} m and lie within "
-                                   f"{MAX_OFFSET_M:.0f} m of the georeferenced model origin — move the survey / project "
-                                   f"base point to the building (do not model in map coordinates) and re-export"})
-        return facts, reasons, None
-    ecef, frame = _to_scene(geo, world)
-    local = georef.ecef_to_frame(ecef, frame)
-    positions = np.ascontiguousarray((local @ tmesh.TO_GLTF.T).astype("<f4"))
-    _g, altitude = tmesh.triangle_measures(positions, tris)
-    flat = altitude <= DEGENERATE_ALTITUDE_M
-    if not np.isfinite(positions).all() or flat.any():
-        for k in sorted(set(feature[tris[flat][:, 0]].tolist()))[:MAX_REASON_ENTITIES]:
-            reasons.append({"code": "bim.geometry_invalid", "entity": label(meshes[k][0]),
-                            "message": "the element has a triangle that collapses to zero area at the precision of "
-                                       "the output (sub-0.1 mm slivers); simplify the geometry and re-export"})
-        if not reasons:
-            reasons.append({"code": "bim.geometry_invalid", "message": "the model has a non-finite coordinate"})
-        return facts, reasons, None
-    # what the tiles will hold: the stored float32 values, taken back to geographic coordinates
-    stored = np.stack([positions[:, 0], -positions[:, 2], positions[:, 1]], axis=1).astype(np.float64)
-    lon, lat, h = geodesy.ecef_to_geodetic(georef.frame_to_ecef(stored, frame))
-    anchor = {"lon": geo["lon"], "lat": geo["lat"], "height_m": geo["h0"],
-              "height_reference": "ifc_declared_unverified"}
-    facts["anchor"] = anchor
-    facts["footprint_lonlat_bbox"] = [float(lon.min()), float(lat.min()), float(lon.max()), float(lat.max())]
-    facts["height_range_m"] = [float(h.min() - geo["h0"]), float(h.max() - geo["h0"])]
-    facts["triangle_count"], facts["vertex_count"] = int(len(tris)), int(len(positions))
-    model = Model()
-    model.schema, model.anchor, model.frame, model.elements = schema, anchor, frame, elements
-    model.positions, model.feature, model.triangles = positions, feature.astype(np.int64), tris.astype(np.int64)
-    model.storeys = len(storeys)
-    model.region = [float(lon.min()), float(lat.min()), float(lon.max()), float(lat.max()), float(h.min()),
-                    float(h.max())]
-    model.extent_m = extent
-    return facts, reasons, model
+        def is_shell(e: Entity) -> bool:
+            if e.type in SHELL_ALWAYS:
+                return True
+            if e.type == "IFCSLAB" and isinstance(_arg(e, 8), Enum) and _arg(e, 8) in SHELL_SLAB_TYPES:
+                return True
+            return e.type in SHELL_IF_EXTERNAL and external.get(e.id) == {True}
+
+        counts: dict = defaultdict(int)
+        elements = []
+        for k, (e, _v, _t) in enumerate(meshes):
+            counts[e.type] += 1
+            elements.append({"index": k, "ifc_type": e.type, "storey_index": storey_of(e.id),
+                             "class": "shell" if is_shell(e) else "interior"})
+        facts["element_counts"] = dict(sorted(counts.items()))
+        facts["exterior_elements"] = sum(1 for x in elements if x["class"] == "shell")
+        facts["interior_elements"] = len(elements) - facts["exterior_elements"]
+        if meshes and not reasons and facts["exterior_elements"] == 0:
+            reasons.append({"code": "bim.no_exterior_shell",
+                            "message": "no element is identified as part of the exterior shell, so nothing could be "
+                                       "shown as the building's outline: set IsExternal = TRUE in Pset_WallCommon / "
+                                       "Pset_SlabCommon / … on the external walls, slabs, columns and beams, or model "
+                                       "the roof as IfcRoof or an IfcSlab with PredefinedType ROOF, and re-export"})
+        if reasons or not meshes:
+            return self._close("geometry", reasons)
+
+        # ---- whole-model numerics in model metres (before any placement on the Earth) -----------------------------
+        world = np.vstack([v for _e, v, _t in meshes])
+        sizes = [len(v) for _e, v, _t in meshes]
+        offsets = np.cumsum([0] + sizes[:-1])
+        tris = np.vstack([t + o for (_e, _v, t), o in zip(meshes, offsets)])
+        feature = np.repeat(np.arange(len(meshes)), sizes)
+        lo, hi = world.min(axis=0), world.max(axis=0)
+        extent = float(np.linalg.norm(hi - lo))
+        if extent > MAX_EXTENT_M or float(np.abs(world).max()) > MAX_OFFSET_M:
+            reasons.append({"code": "bim.geometry_invalid",
+                            "message": f"the model spans {extent:.0f} m and reaches {float(np.abs(world).max()):.0f} m "
+                                       f"from its origin; a single building must fit in {MAX_EXTENT_M:.0f} m and lie "
+                                       f"within {MAX_OFFSET_M:.0f} m of the georeferenced model origin — move the "
+                                       f"survey / project base point to the building (do not model in map "
+                                       f"coordinates) and re-export"})
+            return self._close("geometry", reasons)
+        self.meshes, self.elements = meshes, elements
+        self.world, self.tris, self.feature, self.extent = world, tris, feature, extent
+        return self._close("geometry", reasons)
+
+    # ---- phase 3: georeferencing and placement on the Earth ---------------------------------------------------
+    def georeference(self) -> list:
+        if self.reasons or self.world is None:
+            raise RuntimeError("georeference() before a passing geometry()")
+        facts, an, meshes = self.facts, self.an, self.meshes
+        reasons: list = []
+        geo = _georeference(an, self.project, self.by_type, facts, reasons)
+        if geo is None:
+            return self._close("georeference", reasons)
+        world, tris, feature = self.world, self.tris, self.feature
+        ecef, frame = _to_scene(geo, world)
+        local = georef.ecef_to_frame(ecef, frame)
+        positions = np.ascontiguousarray((local @ tmesh.TO_GLTF.T).astype("<f4"))
+        _g, altitude = tmesh.triangle_measures(positions, tris)
+        flat = altitude <= DEGENERATE_ALTITUDE_M
+        if not np.isfinite(positions).all() or flat.any():
+            for k in sorted(set(feature[tris[flat][:, 0]].tolist()))[:MAX_REASON_ENTITIES]:
+                reasons.append({"code": "bim.geometry_invalid", "entity": label(meshes[k][0]),
+                                "message": "the element has a triangle that collapses to zero area at the precision "
+                                           "of the output (sub-0.1 mm slivers); simplify the geometry and re-export"})
+            if not reasons:
+                reasons.append({"code": "bim.geometry_invalid", "message": "the model has a non-finite coordinate"})
+            return self._close("georeference", reasons)
+        # what the tiles will hold: the stored float32 values, taken back to geographic coordinates
+        stored = np.stack([positions[:, 0], -positions[:, 2], positions[:, 1]], axis=1).astype(np.float64)
+        lon, lat, h = geodesy.ecef_to_geodetic(georef.frame_to_ecef(stored, frame))
+        anchor = {"lon": geo["lon"], "lat": geo["lat"], "height_m": geo["h0"],
+                  "height_reference": "ifc_declared_unverified"}
+        facts["anchor"] = anchor
+        facts["footprint_lonlat_bbox"] = [float(lon.min()), float(lat.min()), float(lon.max()), float(lat.max())]
+        facts["height_range_m"] = [float(h.min() - geo["h0"]), float(h.max() - geo["h0"])]
+        facts["triangle_count"], facts["vertex_count"] = int(len(tris)), int(len(positions))
+        # the model's ground outline (M15 residuals): convex hull of the stored vertices, east-north at the anchor
+        hull = convex_hull_2d(stored[:, :2])
+        hull_ecef = georef.frame_to_ecef(np.column_stack([hull, np.zeros(len(hull))]), frame)
+        hlon, hlat, _hh = geodesy.ecef_to_geodetic(hull_ecef)
+        facts["footprint_outline_lonlat"] = [[float(a), float(b)] for a, b in zip(np.atleast_1d(hlon),
+                                                                                    np.atleast_1d(hlat))]
+        model = Model()
+        model.schema, model.anchor, model.frame, model.elements = self.schema, anchor, frame, self.elements
+        model.positions, model.feature, model.triangles = positions, feature.astype(np.int64), tris.astype(np.int64)
+        model.storeys = self.n_storeys
+        model.region = [float(lon.min()), float(lat.min()), float(lon.max()), float(lat.max()), float(h.min()),
+                        float(h.max())]
+        model.extent_m = self.extent
+        self.model = model
+        return self._close("georeference", reasons)
+
+    def run(self) -> tuple:
+        """All phases, gated: -> (facts, reasons, model or None)."""
+        for phase in (self.normalise, self.geometry, self.georeference):
+            if phase():
+                break
+        return self.facts, self.reasons, self.model
+
+
+def convex_hull_2d(points: np.ndarray) -> np.ndarray:
+    """Convex hull (counter-clockwise, first point not repeated) of 2D points, by Andrew's monotone chain on the
+    points that can be on it (per distinct x at 1 mm: the lowest and the highest y)."""
+    p = np.round(np.asarray(points, dtype=np.float64), 3)
+    order = np.lexsort((p[:, 1], p[:, 0]))
+    p = p[order]
+    xs, first = np.unique(p[:, 0], return_index=True)
+    last = np.r_[first[1:] - 1, len(p) - 1]
+    cand = np.unique(np.vstack([p[first], p[last]]), axis=0)
+    pts = [tuple(x) for x in cand.tolist()]
+    if len(pts) <= 2:
+        return np.array(pts, dtype=np.float64)
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower, upper = [], []
+    for q in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], q) <= 0:
+            lower.pop()
+        lower.append(q)
+    for q in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], q) <= 0:
+            upper.pop()
+        upper.append(q)
+    return np.array(lower[:-1] + upper[:-1], dtype=np.float64)
+
+
+def analyse(step: StepFile, schema: str) -> Analysis:
+    """The staged model analysis of a parsed file (see `Analysis`). `analyse(...).run()` -> (facts, reasons, model)."""
+    return Analysis(step, schema)

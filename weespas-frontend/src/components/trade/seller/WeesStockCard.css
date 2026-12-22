@@ -333,3 +333,11 @@
   font-size: var(--fs-xs, 12px);
   color: var(--color-text-muted, #6b7280);
 }
+
+/* PRIV-SHOP-04 / OD-25: what a listing publishes, stated under the switch. */
+.weesstock-card__publishes {
+  margin: var(--space-2, 8px) 0 0;
+  font-size: var(--text-xs, 12px);
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}

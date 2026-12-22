@@ -102,7 +102,16 @@ async function chatLayout(page, root) {
       // only what is laid out ABOVE the dock in a fixed layer counts (page content scrolls past it by design)
       let fixed = false;
       for (let a = el; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).position === 'fixed') { fixed = true; break; }
-      if (fixed && r.bottom > top + 1) under.push({ el: el.dataset.testid, bottom: Math.round(r.bottom), dockTop: Math.round(top) });
+      // what is SEEN: the element's box clipped by every scrolling / clipping ancestor (a message scrolled out of the
+      // thread's view is not on screen). 2026-12-22: the box alone flagged a message clipped by its own thread, 27 px
+      // below the window's bottom — invisible — when the fallback font changed the heights; the rule is unchanged.
+      let seen = r.bottom;
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        const o = getComputedStyle(a);
+        if (/(auto|scroll|hidden|clip)/.test(o.overflowY + o.overflow)) seen = Math.min(seen, a.getBoundingClientRect().bottom);
+      }
+      if (seen <= r.top) continue;                                          // nothing of it is on screen
+      if (fixed && seen > top + 1) under.push({ el: el.dataset.testid, bottom: Math.round(seen), dockTop: Math.round(top) });
     }
     return { shown: !!shown, top: Math.round(top), under };
   }, root);

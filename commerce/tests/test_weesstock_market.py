@@ -270,3 +270,63 @@ class TestPayloadAndParity:
 
         names = [e["seller_name"] for e in client.get(_LIST_URL, headers=_auth()).json()["entries"]]
         assert names == ["Seller seller-strong", "Seller seller-weak"]
+
+
+# ── PRIV-SHOP-04 / OD-25 (decided 2026-12-22): the published field list of a WeeStock listing ──────────────────────
+# A listing is the seller's explicit, revocable opt-in (default off). It publishes, to signed-in users only, EXACTLY the
+# WeeStock performance profile below — the same shape the seller sees on its own card (no divergence) — and nothing
+# else: never a credit limit or credit status, an outstanding balance or exposure, a ledger or settlement line, a
+# buyer / customer / order / receipt identifier, a per-order line, supplier or procurement data (WD-22). These sets
+# are the written-down field list the decision requires; a new field fails here until the list is changed on purpose.
+_PUBLISHED_ENTRY = {"seller_id", "seller_name", "shop_name", "category", "score", "is_scoreable", "currency",
+                    "revenue_cents", "revenue_trend", "rating", "rating_count", "series"}
+_PUBLISHED_SERIES = {"series_cents", "bucket_days", "bucket_count", "window_days", "currency"}
+_PUBLISHED_DETAIL = {"seller", "profile", "series"}
+_PUBLISHED_SELLER = {"seller_id", "seller_name", "shop_name", "category"}
+_PUBLISHED_PROFILE = {"score", "is_scoreable", "missing_for_score", "orders_needed", "days_needed", "currency",
+                      "revenue_cents", "recent_revenue_cents", "avg_order_value_cents", "revenue_trend",
+                      "settled_orders", "failed_orders", "fulfilment_rate", "unique_buyers", "repeat_buyers",
+                      "repeat_rate", "rating", "rating_count", "inquiries", "tenure_days", "components",
+                      "window_days", "recent_window_days"}
+_PUBLISHED_COMPONENT = {"key", "label", "value", "weighted", "weight"}
+_NEVER_PUBLISHED = ("credit_limit", "credit_status", "balance", "outstanding", "exposure", "ledger", "settlement",
+                    "buyer_uuid", "customer", "order_id", "receipt", "supplier", "procurement", "phone", "email")
+
+
+class TestPublishedFieldList:
+    def _listed(self, db_session):
+        s, li = _seed_seller(db_session, listed=True)
+        for i in range(12):
+            _sell(db_session, s, li, buyer=f"buyer-uuid-{i}")
+        return s
+
+    def test_the_market_list_publishes_exactly_the_written_list(self, client, db_session):
+        self._listed(db_session)
+        body = client.get(_LIST_URL, headers=_auth()).json()
+        entry = body["entries"][0]
+        assert set(entry) == _PUBLISHED_ENTRY
+        assert set(entry["series"]) == _PUBLISHED_SERIES
+
+    def test_the_detail_publishes_exactly_the_written_list(self, client, db_session):
+        s = self._listed(db_session)
+        body = client.get(f"{_LIST_URL}/{s.id}", headers=_auth()).json()
+        assert set(body) == _PUBLISHED_DETAIL
+        assert set(body["seller"]) == _PUBLISHED_SELLER
+        assert set(body["profile"]) == _PUBLISHED_PROFILE
+        assert all(set(c) == _PUBLISHED_COMPONENT for c in body["profile"]["components"])
+        assert set(body["series"]) == _PUBLISHED_SERIES
+
+    def test_nothing_confidential_appears_anywhere_in_either_answer(self, client, db_session):
+        s = self._listed(db_session)
+        for raw in (client.get(_LIST_URL, headers=_auth()).text, client.get(f"{_LIST_URL}/{s.id}", headers=_auth()).text):
+            low = raw.lower()
+            assert "buyer-uuid-" not in low
+            for word in _NEVER_PUBLISHED:
+                assert word not in low, word
+
+    def test_unlisting_withdraws_the_publication_at_once(self, client, db_session):
+        s = self._listed(db_session)
+        seller = _auth(sub="seller-1", scopes=_SELLER_SCOPES)
+        assert client.post(_TOGGLE_URL, json={"listed": False}, headers=seller).status_code == 200
+        assert client.get(_LIST_URL, headers=_auth()).json()["entries"] == []
+        assert client.get(f"{_LIST_URL}/{s.id}", headers=_auth()).status_code == 404

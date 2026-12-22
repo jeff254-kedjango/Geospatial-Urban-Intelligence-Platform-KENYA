@@ -15,7 +15,7 @@
   flex-wrap: wrap;
 }
 .app-footer__logo {
-  font-family: var(--font-heading);
+  font-family: var(--font-logo);
   font-weight: 800;
   font-size: var(--text-lg);
   color: var(--brand-wordmark-color);

@@ -15,6 +15,7 @@ import json
 
 import pytest
 
+from PE.ops.db import privileges as P
 from PE.twin.api import app as api_app
 from PE.twin.api import config as api_config
 from PE.twin.api import queries as Q
@@ -525,9 +526,13 @@ def test_every_database_role_holds_exactly_what_the_role_model_gives_it(api):
             # (twin 0021: + the committed restricted-read requests)
             # (twin 0026, M10: + the Owner's grants to read C4 infrastructure and the committed requests of such reads)
             # (twin 0027, M10: + the verified Owner decisions and the dam-internal component links)
+            # (twin 0028, M12: + owner links, condition submissions, BIM products; twin 0029, M13: + the professional
+            # tables — not added to this pin when M12 / M13 landed; found 2026-12-22)
             assert m.restricted_read == ("contribution_original", "restricted_access_audit", "restricted_read_request",
                                          "infrastructure_access_grant", "infrastructure_read_request",
-                                         "twin_owner_decision", "infrastructure_component") \
+                                         "twin_owner_decision", "infrastructure_component",
+                                         "property_owner_link", "condition_submission", "bim_product",
+                                         *P.TWIN_PROFESSIONAL_TABLES) \
                 and all(ap[t] == set() for t in m.restricted_read)
             assert {frozenset(v) for t, v in ap.items() if t not in m.restricted_read} == {frozenset({"SELECT"})}
             assert {frozenset(v) for v in sequence_privs(api_role).values()} <= {frozenset({"SELECT"}), frozenset()}
@@ -574,8 +579,12 @@ def test_every_database_role_holds_exactly_what_the_role_model_gives_it(api):
                 (["twin_restricted_read", "twin_restricted_read"],)] or sorted(q("""SELECT p.proname::text FROM pg_proc p
                          JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.prosecdef
                           AND pg_get_userbyid(p.proowner) = %(o)s""", o=m.owner)) == [
-                # 0021: the request, then the read; 0026 (M10): the same pair for C4 infrastructure
-                ("twin_infrastructure_read",), ("twin_infrastructure_read_request",),
-                ("twin_restricted_read",), ("twin_restricted_read_request",)]
+                # 0021: the request, then the read; 0026 (M10): the same pair for C4 infrastructure; 0028 (M12) the audited
+                # owner path and 0029 (M13) the professional path — exactly the role model's declared definer functions
+                # (this pin listed only the 0021 / 0026 four until 2026-12-22; M12 and M13 had not extended it)
+                # + ONE definer GUARD: the deferred constraint trigger of 0029 (an inspection carries ≥ 1 evidence file; it
+                #   must see evidence_file whatever the caller's row security) — EXECUTE revoked from PUBLIC, search_path
+                #   pinned, declared in the role model's guards (ops/db/privileges.py)
+                *sorted({(f.split("(")[0],) for f, _roles in m.definer_functions} | {("twin_inspection_files_required",)})]
     finally:
         sup.dispose()

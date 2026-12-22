@@ -219,6 +219,30 @@ def m13_fixture(db, state: dict) -> dict:
             "note": "synthetic reviewer designation and development identity — no real professional, credential or building"}
 
 
+def m15_fixture(db, state: dict) -> dict:
+    """M15: a KNOWN history on the admitted development identity FAR — two SIMULATED values of a non-vocabulary attribute
+    (`m15_storeys`, so no condition journey sees it) with their own periods and record times in the past: 7 about
+    2010–2020 recorded 2024-01-01, then 9 about 2020 onwards recorded 2024-02-01. Written by the cluster superuser to
+    construct the past; the API reads it with its read credential. TEST FIXTURE — no real building, no real value."""
+    from sqlalchemy import text
+    from PE.twin.tests.helpers import simulated_provenance
+    eng = db.engine()
+    try:
+        with eng.begin() as c:
+            prov = simulated_provenance(c, label="m15-e2e-history")
+            for value, vf, vt, ra in ((7, "2010-01-01", "2020-01-01", "2024-01-01"), (9, "2020-01-01", None, "2024-02-01")):
+                c.execute(text("""INSERT INTO attribute_assertion (asset_uid, attribute, value, unit, provenance_uid, origin_class,
+                                                                   evidence_state, valid_from, valid_to, recorded_at)
+                                  SELECT asset_uid, 'm15_storeys', CAST(:v AS jsonb), '1', CAST(:p AS uuid), 'simulated', 'not_applicable',
+                                         CAST(:vf AS timestamptz), CAST(:vt AS timestamptz), CAST(:ra AS timestamptz)
+                                    FROM asset WHERE wsp_id = :w"""),
+                          {"v": str(value), "p": prov, "vf": vf, "vt": vt, "ra": ra, "w": state["assets"]["FAR"]})
+    finally:
+        eng.dispose()
+    return {"wsp_id": state["assets"]["FAR"], "lon": state["m12"]["lon"], "lat": state["m12"]["lat"], "attribute": "m15_storeys",
+            "values": {"2015": 7, "2022": 9}, "note": "SYNTHETIC history on a development (test) identity"}
+
+
 def content_3d(work: Path, db, state: dict, run_dir: Path) -> dict:
     """M6: LoD1 tiles of the synthetic run, with the identities of THIS disposable registry (identity scope 'test'),
     and a synthetic level terrain. Built with the real builder and checked with the real validator."""
@@ -352,6 +376,7 @@ def main(argv=None) -> int:
         evidence_root = work / "evidence-objects"
         evidence_root.mkdir()
         state["m13"] = m13_fixture(db, state)
+        state["m15"] = m15_fixture(db, state)
         spawn("twin-api", [py, "-m", "PE.twin.api", "--port", api_port],
               {**base, "TWIN_DATABASE_URL": db.url(db.model.readonly[0]), "TWIN_REVIEW_DATABASE_URL": db.url(db.model.submitter_roles[0]),
                "TWIN_JWT_PUBLIC_KEY_PATH": str(pub), "TWIN_JWT_SCOPE": SCOPE, "TWIN_WEESPAS_URL": authority,

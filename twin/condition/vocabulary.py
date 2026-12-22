@@ -30,14 +30,17 @@ PROFESSIONAL_VERIFICATION = {
 }
 UNKNOWN_CONFIDENCE = "unknown"
 
-# 04 §5 — the documented precedence, as implemented by v_attribute_current (twin 0009). Within a tier the most
-# recently RECORDED live assertion is the current value.
+# 04 §5 — the documented precedence, as implemented by v_attribute_current (twin 0009; since 0030 the belief at now —
+# twin_attribute_belief). Within a tier the most recently RECORDED live assertion is the current value. Tier 4 is
+# M12-D4 (DECIDED 2026-12-22, derived from 26 §10 with OD-57): an owner's unverified declaration ranks below measured
+# remote sensing; the tiers after it moved down by one.
 PRECEDENCE = (
     {"tier": 1, "name": "professionally verified", "rule": "evidence_state = professionally_verified (never on a condition assertion: M13 verification is an inspection record)"},
-    {"tier": 2, "name": "surveyed or authoritative source", "rule": "origin field_observation or external_reference"},
+    {"tier": 2, "name": "surveyed or authoritative source", "rule": "origin field_observation or external_reference, with public provenance"},
     {"tier": 3, "name": "measured remote sensing", "rule": "origin satellite_derived"},
-    {"tier": 4, "name": "model-derived", "rule": "origin derived"},
-    {"tier": 5, "name": "imputed or simulated", "rule": "every other origin (simulated)"},
+    {"tier": 4, "name": "owner declaration (not verified)", "rule": "origin field_observation or external_reference whose provenance is the owner's (access class owner)"},
+    {"tier": 5, "name": "model-derived", "rule": "origin derived"},
+    {"tier": 6, "name": "imputed or simulated", "rule": "every other origin (simulated)"},
 )
 RECENCY_RULE = "within a tier the most recently recorded live assertion is the current value; every other live value stays visible as a conflict"
 

@@ -5,8 +5,8 @@
 // returns the whole bounded slate; the shared ProductShelf pages over it locally (no per-page refetch).
 //
 // Two placements (2026-12-20): `variant="rail"` — the desktop right column, 3 × 3 per page (the server's page size);
-// `variant="feed"` — the phone / tablet timeline section, a page of 12 (two columns × six rows on a phone, three ×
-// four on a tablet) with prev / next buttons. "Buy" puts the item in its shop's basket (TradeProductCard).
+// `variant="feed"` — the phone / tablet timeline section, a carousel of six cards a page (two columns × three rows on
+// a phone, three × two on a tablet; Owner 2026-12-22) with the arrows on either side of the grid. "Buy" puts the item in its shop's basket (TradeProductCard).
 //
 // The header carries the title and a filter button (a LOCALIZED popover anchored to this section). Server-side
 // filters lift to local state on "Apply" → the hook refetches → paging resets. The title SEARCH narrows the fetched
@@ -21,8 +21,8 @@ import { useQuickBuys } from '../../hooks/useQuickBuys';
 import type { CommerceSession, QuickBuysFilters } from '../../api/commerce';
 import './QuickBuys.css';
 
-/** The phone / tablet page: two columns × six rows (three × four on a tablet). */
-const QUICK_BUYS_FEED_PAGE = 12;
+/** The phone / tablet page (Owner, 2026-12-22): two columns × three rows on a phone, three × two on a tablet. */
+const QUICK_BUYS_FEED_PAGE = 6;
 
 interface QuickBuysProps {
   session: CommerceSession | null;

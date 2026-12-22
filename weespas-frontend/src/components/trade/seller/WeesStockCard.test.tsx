@@ -251,6 +251,17 @@ describe('WeesStockCard market listing (opt-in)', () => {
     expect(mockGetListing).toHaveBeenCalledWith(SESSION);
   });
 
+  it('states exactly what a listing publishes, and what it never does (PRIV-SHOP-04 / OD-25)', async () => {
+    mockGetListing.mockResolvedValue({ listed: false });
+    renderCard();
+    const note = await screen.findByTestId('weesstock-publishes');
+    await waitFor(() => expect(note).toHaveTextContent('Listing is off. If you list'));
+    expect(note).toHaveTextContent('signed-in Weespas users');
+    expect(note).toHaveTextContent('score, verified revenue');
+    expect(note).toHaveTextContent('Never your customers, single orders, suppliers or any balance');
+    expect(note).toHaveTextContent('You can unlist at any time');
+  });
+
   it('checks the switch when the seller is already listed', async () => {
     mockGetListing.mockResolvedValue({ listed: true });
     renderCard();

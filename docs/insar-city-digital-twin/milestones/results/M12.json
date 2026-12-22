@@ -1,21 +1,21 @@
 {
   "criteria": {
     "AC-C12-1": {
-      "changed_paths": 313,
+      "changed_paths": 86,
       "checks": [
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-backend.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-backend.junit.xml tests/test_prompt_expiry.py",
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-backend.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-backend.junit.xml tests/test_prompt_expiry.py",
           "counts": {
             "collected": 5,
             "failed": 0,
             "passed": 5,
             "skipped": 0
           },
-          "duration_s": 27.0,
+          "duration_s": 29.9,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-backend.log",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-backend.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-backend.meta"
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-backend.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-backend.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-backend.meta"
           ],
           "evidence_class": "backend test (disposable database / services; fixtures)",
           "exit_code": 0,
@@ -24,18 +24,18 @@
           "type": "pytest"
         },
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-browser.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-browser.playwright.json pr shop-floor.e2e.cjs",
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-browser.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-browser.playwright.json pr shop-floor.e2e.cjs",
           "counts": {
             "collected": 1,
             "failed": 0,
             "passed": 1,
             "skipped": 0
           },
-          "duration_s": 281.9,
+          "duration_s": 146.3,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-browser.log",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-browser.playwright.json",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-browser.meta"
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-browser.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-browser.meta"
           ],
           "evidence_class": "BROWSER — real browser against real services on a disposable stack",
           "exit_code": 0,
@@ -50,21 +50,21 @@
         "passed": 6,
         "skipped": 0
       },
-      "date": "2026-12-21T09:47:30+03:00",
-      "duration_s": 308.9,
+      "date": "2026-12-22T07:21:24+03:00",
+      "duration_s": 176.2,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-backend.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-backend.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-backend.meta",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-browser.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-browser.playwright.json",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-1-094730-browser.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-backend.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-backend.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-backend.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-browser.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-1-072124-browser.meta"
       ],
       "exit_code": 0,
       "files": 34,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "5a747181573c797080e086f674761bd1a4a2e1853cdae71083d734d9be04f492",
-      "seal": "7f56af91f2a44435fae302ac44e4a550107b7ebfdf2eba80a9db4d5133a3eed6",
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "3a84488795d6cde3db385415d18457d5fbb2927c65d2e6b1e85872c5362552d5",
+      "seal": "b791dd4b03b0844643e83c8b483b5593b06b808cbb76f59c7f3c0bd7d8d84667",
       "source": "run",
       "status": "PASS"
     },
@@ -117,21 +117,21 @@
       "status": "PASS"
     },
     "AC-C12-4": {
-      "changed_paths": 313,
+      "changed_paths": 86,
       "checks": [
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-backend.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-backend.junit.xml tests/test_shop_floor_chat.py::test_location_needs_consent_for_every_message",
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-backend.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-backend.junit.xml tests/test_shop_floor_chat.py::test_location_needs_consent_for_every_message",
           "counts": {
             "collected": 1,
             "failed": 0,
             "passed": 1,
             "skipped": 0
           },
-          "duration_s": 5.8,
+          "duration_s": 6.1,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-backend.log",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-backend.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-backend.meta"
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-backend.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-backend.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-backend.meta"
           ],
           "evidence_class": "backend test (disposable database / services; fixtures)",
           "exit_code": 0,
@@ -140,18 +140,18 @@
           "type": "pytest"
         },
         {
-          "command": "npx --no-install vitest run src/components/shopfloor/ShopFloorChatWindow.test.tsx src/components/shopfloor/ShopFloorThread.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-component.junit.xml",
+          "command": "npx --no-install vitest run src/components/shopfloor/ShopFloorChatWindow.test.tsx src/components/shopfloor/ShopFloorThread.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-component.junit.xml",
           "counts": {
             "collected": 38,
             "failed": 0,
             "passed": 38,
             "skipped": 0
           },
-          "duration_s": 5.5,
+          "duration_s": 4.0,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-component.log",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-component.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-component.meta"
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-component.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-component.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-component.meta"
           ],
           "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
           "exit_code": 0,
@@ -160,18 +160,18 @@
           "type": "vitest"
         },
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-browser.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-browser.playwright.json pr shop-floor.e2e.cjs",
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-browser.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-browser.playwright.json pr shop-floor.e2e.cjs",
           "counts": {
             "collected": 1,
             "failed": 0,
             "passed": 1,
             "skipped": 0
           },
-          "duration_s": 303.3,
+          "duration_s": 148.7,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-browser.log",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-browser.playwright.json",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-browser.meta"
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-browser.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-browser.meta"
           ],
           "evidence_class": "BROWSER — real browser against real services on a disposable stack",
           "exit_code": 0,
@@ -186,24 +186,24 @@
         "passed": 40,
         "skipped": 0
       },
-      "date": "2026-12-21T09:52:39+03:00",
-      "duration_s": 314.6,
+      "date": "2026-12-22T07:24:20+03:00",
+      "duration_s": 158.8,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-backend.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-backend.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-backend.meta",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-component.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-component.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-component.meta",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-browser.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-browser.playwright.json",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-4-095239-browser.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-backend.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-backend.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-backend.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-component.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-component.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-component.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-browser.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-4-072420-browser.meta"
       ],
       "exit_code": 0,
       "files": 34,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "d47be5f1f02f33ec51b39cb664806d638261c4b5d90bd6c775b78ff31ba09701",
-      "seal": "5e8d1163dfa047c17a1c0cbb22b783b593920cbc65df9d8d1f1f4fc4b8d13ab2",
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "561a631c9c80ddbb9ef2af6e7167afd07cd9cd3434b8f9997aa094b0db2542ce",
+      "seal": "e514459644eac127d0cbde8fc3897dcb12a2ca5466b59c0fc3ceea8fe850cf0c",
       "source": "run",
       "status": "PASS"
     },
@@ -232,21 +232,21 @@
       "status": "PASS"
     },
     "AC-C12-6": {
-      "changed_paths": 313,
+      "changed_paths": 86,
       "checks": [
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-backend.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-backend.junit.xml tests/test_shop_floor_calls.py tests/test_attachment_scanning.py::test_ac_c12_6_a_voice_note_needs_microphone_consent_and_is_playable_later_by_the_recipient_only",
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-backend.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-backend.junit.xml tests/test_shop_floor_calls.py tests/test_attachment_scanning.py::test_ac_c12_6_a_voice_note_needs_microphone_consent_and_is_playable_later_by_the_recipient_only",
           "counts": {
             "collected": 8,
             "failed": 0,
             "passed": 8,
             "skipped": 0
           },
-          "duration_s": 20.4,
+          "duration_s": 21.5,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-backend.log",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-backend.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-backend.meta"
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-backend.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-backend.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-backend.meta"
           ],
           "evidence_class": "backend test (disposable database / services; fixtures)",
           "exit_code": 0,
@@ -256,18 +256,18 @@
           "type": "pytest"
         },
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-browser.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-browser.playwright.json pr shop-floor.e2e.cjs",
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-browser.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-browser.playwright.json pr shop-floor.e2e.cjs",
           "counts": {
             "collected": 1,
             "failed": 0,
             "passed": 1,
             "skipped": 0
           },
-          "duration_s": 321.2,
+          "duration_s": 148.3,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-browser.log",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-browser.playwright.json",
-            "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-browser.meta"
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-browser.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-browser.meta"
           ],
           "evidence_class": "BROWSER — real browser against real services on a disposable stack",
           "exit_code": 0,
@@ -283,22 +283,22 @@
         "passed": 9,
         "skipped": 0
       },
-      "date": "2026-12-21T09:57:54+03:00",
-      "duration_s": 341.6,
+      "date": "2026-12-22T07:26:59+03:00",
+      "duration_s": 169.8,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-backend.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-backend.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-backend.meta",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-browser.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-browser.playwright.json",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/AC-C12-6-095754-browser.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-backend.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-backend.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-backend.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-browser.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/AC-C12-6-072659-browser.meta"
       ],
       "exit_code": 0,
       "files": 35,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
       "limitations": "[backend] PASS WITH LIMITATIONS: Development pathway: fake media devices and a fake / loopback TURN boundary; no production realtime, TURN or scanner infrastructure exists (M12-EXT-REALTIME).; [browser] PASS WITH LIMITATIONS: Development pathway: fake media devices and a fake / loopback TURN boundary; no production realtime, TURN or scanner infrastructure exists (M12-EXT-REALTIME).",
-      "paths_sha256": "5dc42224e5a631ff00bc424701c747bffab735243fe86e83cede1f059fddc435",
-      "seal": "5c49e4f93968b320f295c848d6cb0620dda30e10fa618559d6438cbc502ebf1b",
+      "paths_sha256": "8347cf086ea90e52faacafe798e911411455c9f679bd935fa24c9fa19dc2e9af",
+      "seal": "f82607cbe52c60884c702c7a826b796638ef74eba5102edf2facbdca3122d093",
       "source": "run",
       "status": "PASS WITH LIMITATIONS"
     },
@@ -327,358 +327,358 @@
       "status": "PASS"
     },
     "M12-ACC-1": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-ACC-1-094404.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-ACC-1-094404.junit.xml tests/test_m12_condition_database.py::test_owner_controlled_records_are_invisible_and_unwritable_to_every_other_credential tests/test_m12_condition_database.py::test_every_owner_read_and_change_is_attributed_to_the_verified_subject tests/test_m12_condition_database.py::test_production_refuses_a_development_identity_and_the_link_expires tests/test_m12_migration_0028.py::test_role_privileges_after_0028 tests/test_m12_api.py::test_m12_acc_1_only_the_attested_owner_reads_or_writes_owner_records tests/test_m12_api.py::test_the_production_tap_refuses_development_identities tests/test_m12_bim_api.py::test_m12_bim_3_an_accepted_file_becomes_validated_3d_tiles_for_the_right_building_and_only_its_owner_sees_it",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-ACC-1-062230.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-ACC-1-062230.junit.xml tests/test_m12_condition_database.py::test_owner_controlled_records_are_invisible_and_unwritable_to_every_other_credential tests/test_m12_condition_database.py::test_every_owner_read_and_change_is_attributed_to_the_verified_subject tests/test_m12_condition_database.py::test_production_refuses_a_development_identity_and_the_link_expires tests/test_m12_migration_0028.py::test_role_privileges_after_0028 tests/test_m12_api.py::test_m12_acc_1_only_the_attested_owner_reads_or_writes_owner_records tests/test_m12_api.py::test_the_production_tap_refuses_development_identities tests/test_m12_bim_api.py::test_m12_bim_3_an_accepted_file_becomes_validated_3d_tiles_for_the_right_building_and_only_its_owner_sees_it",
       "counts": {
         "collected": 7,
         "failed": 0,
         "passed": 7,
         "skipped": 0
       },
-      "date": "2026-12-21T09:44:04+03:00",
-      "duration_s": 44.8,
+      "date": "2026-12-22T06:22:30+03:00",
+      "duration_s": 45.5,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-ACC-1-094404.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-ACC-1-094404.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-ACC-1-094404.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-ACC-1-062230.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-ACC-1-062230.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-ACC-1-062230.meta"
       ],
       "exit_code": 0,
-      "files": 18,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "3cf306e50440f269aa6f8b844af46dd724940d913f69fbb029f6982264b84d8b",
-      "seal": "489c8076b47d8b22fe0e0be6edaea63e90f033ade212753a782fc79009f8ce2d",
+      "files": 21,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "c68250589227fafde995f317f341600c5a282d48c87cea357a8a89666c01e849",
+      "seal": "d775235f02a3354f7e391ceec2529998c19e8cd5ae25107180aeebea98fd756b",
       "source": "run",
       "status": "PASS"
     },
     "M12-BIM-1": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-1-094449.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-1-094449.junit.xml tests/test_m12_bim_validate.py tests/test_m12_bim_step.py tests/test_m12_bim_api.py::test_m12_bim_2_invalid_or_unsupported_files_are_refused_with_reasons_and_never_become_products tests/test_m12_bim_api.py::test_the_model_must_stand_on_the_registered_footprint_of_the_building_it_is_submitted_for tests/test_m12_bim_api.py::test_bim_ingestion_is_off_until_it_is_configured_and_the_file_is_bounded_before_it_is_read",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-1-062316.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-1-062316.junit.xml tests/test_m12_bim_validate.py tests/test_m12_bim_step.py tests/test_m12_bim_api.py::test_m12_bim_2_invalid_or_unsupported_files_are_refused_with_reasons_and_never_become_products tests/test_m12_bim_api.py::test_the_model_must_stand_on_the_registered_footprint_of_the_building_it_is_submitted_for tests/test_m12_bim_api.py::test_bim_ingestion_is_off_until_it_is_configured_and_the_file_is_bounded_before_it_is_read",
       "counts": {
-        "collected": 153,
+        "collected": 154,
         "failed": 0,
-        "passed": 153,
+        "passed": 154,
         "skipped": 0
       },
-      "date": "2026-12-21T09:44:49+03:00",
-      "duration_s": 28.9,
+      "date": "2026-12-22T06:23:16+03:00",
+      "duration_s": 36.4,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-1-094449.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-1-094449.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-1-094449.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-1-062316.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-1-062316.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-1-062316.meta"
       ],
       "exit_code": 0,
-      "files": 17,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "7330c6e4318701c881830b0be5f644260874125e76d345a593ced531926eed2d",
-      "seal": "8deba3151f9813a10df3e8a6f941f88b6b02dddecf4f636f1ba68edd0b14aad6",
+      "files": 20,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "e890ee41deb5da9a3e51b9a3e5cd38edcc3a9e17128905e653b1dff303830885",
+      "seal": "c8c20b49202b94d471f1719578e0cdce9df49697696529cd6d400464ffe25782",
       "source": "run",
       "status": "PASS"
     },
     "M12-BIM-2": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-2-094518.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-2-094518.junit.xml tests/test_m12_bim_validate.py::test_reason_code_and_outcome_class tests/test_m12_bim_validate.py::test_quarantine_never_reaches_the_parser_facts tests/test_m12_bim_validate.py::test_quarantine_cases tests/test_m12_bim_convert.py::test_convert_refuses_what_it_must_not_touch tests/test_m12_bim_api.py::test_m12_bim_2_invalid_or_unsupported_files_are_refused_with_reasons_and_never_become_products",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-2-062352.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-2-062352.junit.xml tests/test_m12_bim_validate.py::test_reason_code_and_outcome_class tests/test_m12_bim_validate.py::test_quarantine_never_reaches_the_parser_facts tests/test_m12_bim_validate.py::test_quarantine_cases tests/test_m12_bim_convert.py::test_convert_refuses_what_it_must_not_touch tests/test_m12_bim_api.py::test_m12_bim_2_invalid_or_unsupported_files_are_refused_with_reasons_and_never_become_products",
       "counts": {
-        "collected": 37,
+        "collected": 38,
         "failed": 0,
-        "passed": 37,
+        "passed": 38,
         "skipped": 0
       },
-      "date": "2026-12-21T09:45:18+03:00",
-      "duration_s": 21.7,
+      "date": "2026-12-22T06:23:52+03:00",
+      "duration_s": 28.9,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-2-094518.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-2-094518.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-2-094518.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-2-062352.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-2-062352.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-2-062352.meta"
       ],
       "exit_code": 0,
-      "files": 17,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "8dffbb41488aa823fe037c036058e37d3dc0a190dd456b7521244ae596fcb9c4",
-      "seal": "1d8717bbe1412e0da5571f4d7bca8359a5da1d2420c573ae6d08fd334b6d475e",
+      "files": 20,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "e79e1ec2f9493f91b9b07a0ba9efdea478689b2331b1022f31bc572dda769488",
+      "seal": "d6e7eaf44982d99ef1fe2c8075bddecf6e82c8f68f23f459d1b381ce9348d4f1",
       "source": "run",
       "status": "PASS"
     },
     "M12-BIM-3": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-3-094540.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-3-094540.junit.xml tests/test_m12_bim_convert.py::test_product_directory_and_manifest tests/test_m12_bim_convert.py::test_tileset_follows_the_tiles3d_conventions tests/test_m12_bim_convert.py::test_product_passes_the_project_validator tests/test_m12_bim_convert.py::test_glb_is_what_the_frontend_decoder_reads_except_for_the_format_name tests/test_m12_bim_convert.py::test_positions_are_where_the_file_says tests/test_m12_bim_convert.py::test_ifc2x3_millimetre_file_converts_and_verifies tests/test_m12_condition_database.py::test_the_bim_register_keeps_the_previous_product_until_a_new_one_is_accepted_and_is_idempotent tests/test_m12_bim_api.py::test_m12_bim_3_an_accepted_file_becomes_validated_3d_tiles_for_the_right_building_and_only_its_owner_sees_it",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-3-062421.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-3-062421.junit.xml tests/test_m12_bim_convert.py::test_product_directory_and_manifest tests/test_m12_bim_convert.py::test_tileset_follows_the_tiles3d_conventions tests/test_m12_bim_convert.py::test_product_passes_the_project_validator tests/test_m12_bim_convert.py::test_glb_is_what_the_frontend_decoder_reads_except_for_the_format_name tests/test_m12_bim_convert.py::test_positions_are_where_the_file_says tests/test_m12_bim_convert.py::test_ifc2x3_millimetre_file_converts_and_verifies tests/test_m12_condition_database.py::test_the_bim_register_keeps_the_previous_product_until_a_new_one_is_accepted_and_is_idempotent tests/test_m12_bim_api.py::test_m12_bim_3_an_accepted_file_becomes_validated_3d_tiles_for_the_right_building_and_only_its_owner_sees_it",
       "counts": {
         "collected": 8,
         "failed": 0,
         "passed": 8,
         "skipped": 0
       },
-      "date": "2026-12-21T09:45:40+03:00",
-      "duration_s": 20.0,
+      "date": "2026-12-22T06:24:21+03:00",
+      "duration_s": 21.3,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-3-094540.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-3-094540.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-3-094540.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-3-062421.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-3-062421.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-3-062421.meta"
       ],
       "exit_code": 0,
-      "files": 17,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "b24db396f4deee2ebde064191d8145ae72e1c1eeff95d81492b60c266d03ad66",
-      "seal": "e6b497b715f7fc157500221e612aeb78dc94da6bcc5ab79b40c200afa33497f7",
+      "files": 20,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "a791c66bbd9f0425ac8be8a9833118f5a71c0c8d6ba6175191cbf2750d4ce474",
+      "seal": "8cfae8ab6c03c0fc98fc02ea44634c3865063c6b7c8e65d845b97954928f7ce1",
       "source": "run",
       "status": "PASS"
     },
     "M12-BIM-4": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-4-094600.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-4-094600.junit.xml tests/test_m12_bim_convert.py::test_product_directory_and_manifest tests/test_m12_bim_convert.py::test_verify_detects_a_tampered_tile tests/test_m12_bim_convert.py::test_verify_detects_a_tampered_tileset_a_missing_and_a_stray_file tests/test_m12_bim_convert.py::test_verify_detects_a_missing_or_broken_manifest tests/test_m12_bim_convert.py::test_verify_runs_the_validator_even_when_the_hashes_were_recomputed tests/test_m12_bim_api.py::test_m12_bim_3_an_accepted_file_becomes_validated_3d_tiles_for_the_right_building_and_only_its_owner_sees_it",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-4-062442.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-4-062442.junit.xml tests/test_m12_bim_convert.py::test_product_directory_and_manifest tests/test_m12_bim_convert.py::test_verify_detects_a_tampered_tile tests/test_m12_bim_convert.py::test_verify_detects_a_tampered_tileset_a_missing_and_a_stray_file tests/test_m12_bim_convert.py::test_verify_detects_a_missing_or_broken_manifest tests/test_m12_bim_convert.py::test_verify_runs_the_validator_even_when_the_hashes_were_recomputed tests/test_m12_bim_api.py::test_m12_bim_3_an_accepted_file_becomes_validated_3d_tiles_for_the_right_building_and_only_its_owner_sees_it",
       "counts": {
         "collected": 6,
         "failed": 0,
         "passed": 6,
         "skipped": 0
       },
-      "date": "2026-12-21T09:46:00+03:00",
-      "duration_s": 18.5,
+      "date": "2026-12-22T06:24:42+03:00",
+      "duration_s": 19.1,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-4-094600.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-4-094600.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-4-094600.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-4-062442.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-4-062442.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-4-062442.meta"
       ],
       "exit_code": 0,
-      "files": 16,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "efa3283bd7aad31e5f57de496582ae238908ab5697bdbef0e6adae1fd69d3db6",
-      "seal": "8fe9ecc6ee434fed4231ef99564d97b98d7a0856064bb7151edb3f81fb344234",
+      "files": 19,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "007e9dccbabdd81ff4357266a489a3575a6ea19494c5157a7dce54b16d6138c6",
+      "seal": "431d69f696c47899466fa2ab3d62456dc5e6b1665f56c160ef06a437141f316a",
       "source": "run",
       "status": "PASS"
     },
     "M12-BIM-5": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-5-094618.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-5-094618.junit.xml tests/test_m12_condition_database.py::test_the_bim_register_keeps_the_previous_product_until_a_new_one_is_accepted_and_is_idempotent tests/test_m12_bim_convert.py::test_conversion_is_deterministic tests/test_m12_bim_convert.py::test_validation_is_deterministic tests/test_m12_bim_convert.py::test_a_failing_conversion_leaves_the_previous_product_intact tests/test_m12_bim_convert.py::test_a_fault_while_writing_leaves_the_previous_product_intact tests/test_m12_bim_api.py::test_m12_bim_5_reprocessing_is_idempotent_and_the_previous_product_stays_until_a_new_one_validates",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-5-062501.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-5-062501.junit.xml tests/test_m12_condition_database.py::test_the_bim_register_keeps_the_previous_product_until_a_new_one_is_accepted_and_is_idempotent tests/test_m12_bim_convert.py::test_conversion_is_deterministic tests/test_m12_bim_convert.py::test_validation_is_deterministic tests/test_m12_bim_convert.py::test_a_failing_conversion_leaves_the_previous_product_intact tests/test_m12_bim_convert.py::test_a_fault_while_writing_leaves_the_previous_product_intact tests/test_m12_bim_api.py::test_m12_bim_5_reprocessing_is_idempotent_and_the_previous_product_stays_until_a_new_one_validates",
       "counts": {
         "collected": 6,
         "failed": 0,
         "passed": 6,
         "skipped": 0
       },
-      "date": "2026-12-21T09:46:18+03:00",
-      "duration_s": 20.9,
+      "date": "2026-12-22T06:25:01+03:00",
+      "duration_s": 24.0,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-5-094618.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-5-094618.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-5-094618.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-5-062501.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-5-062501.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-5-062501.meta"
       ],
       "exit_code": 0,
-      "files": 17,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "f1d6dc374c5453b9782f89bbbf7fb071fe865f3d685272f909f0ac99a93ff138",
-      "seal": "d42453e776932f6eb0307b0fcbf176fc6cd954b322f0406a79a3b38e73e956b9",
+      "files": 20,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "fc1790aac55df7d214363890dc4c93354ce1795daae6ef42c186706be5b2c0c4",
+      "seal": "cea3763b2f87c609bb4fecdeb3538220ebbdaf4ffa4f76e81288370eb4c63593",
       "source": "run",
       "status": "PASS"
     },
     "M12-BIM-6": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-6-094639.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-6-094639.junit.xml tests/test_m12_bim_validate.py::test_shell_and_interior_classes_of_the_fixture tests/test_m12_bim_validate.py::test_exterior_is_never_assumed tests/test_m12_bim_validate.py::test_a_model_without_any_exterior_element_is_refused_with_advice tests/test_m12_bim_convert.py::test_shell_never_contains_interior_elements tests/test_m12_bim_convert.py::test_interior_file_is_omitted_when_there_is_no_interior_element tests/test_m12_bim_convert.py::test_no_name_label_author_or_identifier_reaches_the_product tests/test_m12_bim_convert.py::test_markers_planted_in_other_fields_do_not_reach_the_product_either tests/test_m12_bim_api.py::test_m12_bim_6_the_product_carries_no_private_text_and_keeps_interior_apart_from_the_shell tests/test_m12_bim_api.py::test_m12_bim_3_an_accepted_file_becomes_validated_3d_tiles_for_the_right_building_and_only_its_owner_sees_it",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-6-062526.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-6-062526.junit.xml tests/test_m12_bim_validate.py::test_shell_and_interior_classes_of_the_fixture tests/test_m12_bim_validate.py::test_exterior_is_never_assumed tests/test_m12_bim_validate.py::test_a_model_without_any_exterior_element_is_refused_with_advice tests/test_m12_bim_convert.py::test_shell_never_contains_interior_elements tests/test_m12_bim_convert.py::test_interior_file_is_omitted_when_there_is_no_interior_element tests/test_m12_bim_convert.py::test_no_name_label_author_or_identifier_reaches_the_product tests/test_m12_bim_convert.py::test_markers_planted_in_other_fields_do_not_reach_the_product_either tests/test_m12_bim_api.py::test_m12_bim_6_the_product_carries_no_private_text_and_keeps_interior_apart_from_the_shell tests/test_m12_bim_api.py::test_m12_bim_3_an_accepted_file_becomes_validated_3d_tiles_for_the_right_building_and_only_its_owner_sees_it",
       "counts": {
         "collected": 9,
         "failed": 0,
         "passed": 9,
         "skipped": 0
       },
-      "date": "2026-12-21T09:46:39+03:00",
-      "duration_s": 19.9,
+      "date": "2026-12-22T06:25:26+03:00",
+      "duration_s": 21.0,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-6-094639.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-6-094639.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-6-094639.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-6-062526.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-6-062526.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-6-062526.meta"
       ],
       "exit_code": 0,
-      "files": 17,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "6b1667a969330605146e36f1926a52501357dcc050472430a883d5c92bd2ec64",
-      "seal": "f1b669cc6df4443fc06d550e6aa2d240b9661809e80d5ff7ffe552f6e96ec6df",
+      "files": 20,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "494e126dfa8fa6971a1ddc051a68cc4269a5895b9f5b2f1a3fd42a947efce7b2",
+      "seal": "1c4ee6a2eab09a179c9b2f132ea210c5b8d7eefb1893687c05a0039d6d6e1593",
       "source": "run",
       "status": "PASS"
     },
     "M12-BIM-7": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-7-094659.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-7-094659.junit.xml tests/test_m12_bim_validate.py::test_describe_profile_is_machine_readable_and_matches_the_code tests/test_m12_bim_validate.py::test_every_reason_code_has_a_synthetic_invalid_file tests/test_m12_bim_api.py::test_the_supported_profile_is_published_and_states_what_is_rejected",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-7-062547.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-7-062547.junit.xml tests/test_m12_bim_validate.py::test_describe_profile_is_machine_readable_and_matches_the_code tests/test_m12_bim_validate.py::test_every_reason_code_has_a_synthetic_invalid_file tests/test_m12_bim_api.py::test_the_supported_profile_is_published_and_states_what_is_rejected",
       "counts": {
         "collected": 3,
         "failed": 0,
         "passed": 3,
         "skipped": 0
       },
-      "date": "2026-12-21T09:46:59+03:00",
-      "duration_s": 14.0,
+      "date": "2026-12-22T06:25:47+03:00",
+      "duration_s": 16.1,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-7-094659.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-7-094659.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-BIM-7-094659.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-7-062547.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-7-062547.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-BIM-7-062547.meta"
       ],
       "exit_code": 0,
-      "files": 16,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "files": 19,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
       "limitations": "Development pathway: the IFC fixtures are synthetic and labelled; no genuine owner BIM file has been processed, so real BIM verification is not claimed.",
-      "paths_sha256": "c039f2ead5df08b50bf95705ed7cad740d3dd994ade1bcb1609ab07399ecce91",
-      "seal": "61067836fb98b844650fb4025ee6cdaa38884ef421b77ae98408b08dad2f1d98",
+      "paths_sha256": "6719cc0b87c32e2ca068174f1920358acb9662e6c29d1b81789c243052ae671f",
+      "seal": "5dbb9543796d75eda4f984ba4f84562cce8610d0c638f8261ea098838a1d1db4",
       "source": "run",
       "status": "PASS WITH LIMITATIONS"
     },
     "M12-COND-1": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-1-093731.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-1-093731.junit.xml tests/test_m12_condition_database.py::test_one_hundred_percent_of_condition_assertions_have_valid_provenance tests/test_m12_condition_database.py::test_an_owner_submission_records_assertions_with_provenance_evidence_and_unknown_confidence",
+      "changed_paths": 80,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-1-061851.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-1-061851.junit.xml tests/test_m12_condition_database.py::test_one_hundred_percent_of_condition_assertions_have_valid_provenance tests/test_m12_condition_database.py::test_an_owner_submission_records_assertions_with_provenance_evidence_and_unknown_confidence",
       "counts": {
         "collected": 2,
         "failed": 0,
         "passed": 2,
         "skipped": 0
       },
-      "date": "2026-12-21T09:37:31+03:00",
-      "duration_s": 5.3,
+      "date": "2026-12-22T06:18:51+03:00",
+      "duration_s": 5.9,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-1-093731.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-1-093731.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-1-093731.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-1-061851.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-1-061851.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-1-061851.meta"
       ],
       "exit_code": 0,
-      "files": 14,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "0da55044d1541fc863062c5792b846105fc6fa7295c244fda195e1e8b2c64220",
-      "seal": "25ab58173e7ca1f0788ec918b041c8b60a3bff42411c5f6b3f59f20f4443a658",
+      "files": 17,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "e88aa0b7100c59e35e0e0bd4904f7e03c284b2a36044bead6fd193ad9b5b4091",
+      "seal": "d4341223ef2400c15585ca7f37cc727e52c79d92d6a4b1be3f2bef4860a5e755",
       "source": "run",
       "status": "PASS"
     },
     "M12-COND-2": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-2-093736.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-2-093736.junit.xml tests/test_m12_condition_database.py::test_history_and_conflicting_values_are_kept_and_exposed tests/test_m12_api.py::test_m12_cond_2_history_and_conflicts_are_exposed_never_dropped",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-2-061857.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-2-061857.junit.xml tests/test_m12_condition_database.py::test_history_and_conflicting_values_are_kept_and_exposed tests/test_m12_api.py::test_m12_cond_2_history_and_conflicts_are_exposed_never_dropped",
       "counts": {
         "collected": 2,
         "failed": 0,
         "passed": 2,
         "skipped": 0
       },
-      "date": "2026-12-21T09:37:36+03:00",
-      "duration_s": 16.6,
+      "date": "2026-12-22T06:18:57+03:00",
+      "duration_s": 19.1,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-2-093736.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-2-093736.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-2-093736.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-2-061857.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-2-061857.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-2-061857.meta"
       ],
       "exit_code": 0,
-      "files": 16,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "69986fa582020e2e50ff2ad18411df090894a51d63ffc28bd46c63f8ac33524b",
-      "seal": "f514a00aa7a529d76e3803beeab2342fe658580c84607fd05f62bc832bf39518",
+      "files": 19,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "0004df6154c8acd7616b342b0cacd687387ece17b1a54e931b409b372d4365f2",
+      "seal": "39a765933ab714c52457dfbb82526b2c1914231eb4d5c97ec97114b86f998466",
       "source": "run",
       "status": "PASS"
     },
     "M12-COND-3": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-3-093753.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-3-093753.junit.xml tests/test_m12_condition_database.py::test_precedence_is_deterministic_and_the_tier_function_equals_the_view",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-3-061916.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-3-061916.junit.xml tests/test_m12_condition_database.py::test_precedence_is_deterministic_and_the_tier_function_equals_the_view",
       "counts": {
         "collected": 1,
         "failed": 0,
         "passed": 1,
         "skipped": 0
       },
-      "date": "2026-12-21T09:37:53+03:00",
-      "duration_s": 5.3,
+      "date": "2026-12-22T06:19:16+03:00",
+      "duration_s": 5.7,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-3-093753.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-3-093753.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-3-093753.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-3-061916.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-3-061916.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-3-061916.meta"
       ],
       "exit_code": 0,
-      "files": 14,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "bb6c900505b2a1aece24dc6a4417a68eb9bc3db9c5157815d204fc7ae4babec8",
-      "seal": "4b6eb90dbae640144fe9e1d808066969bf30ea750d2e7ad0c6f7bb058eff6bce",
+      "files": 17,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "2711819c4aa6701ce53a953bf106cb040de9fef9df24e27e2f397597acab7ade",
+      "seal": "cb31265546e0743e72a2e0a16bd6201091e8aab29c6a09afa7f09ccfd666f210",
       "source": "run",
       "status": "PASS"
     },
     "M12-COND-4": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-4-093758.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-4-093758.junit.xml tests/test_m12_condition_database.py::test_an_owner_submission_records_assertions_with_provenance_evidence_and_unknown_confidence tests/test_m12_condition_database.py::test_one_hundred_percent_of_condition_assertions_have_valid_provenance tests/test_m12_api.py::test_m12_cond_4_missing_provenance_and_unknown_confidence_never_yield_verified",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-4-061922.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-4-061922.junit.xml tests/test_m12_condition_database.py::test_an_owner_submission_records_assertions_with_provenance_evidence_and_unknown_confidence tests/test_m12_condition_database.py::test_one_hundred_percent_of_condition_assertions_have_valid_provenance tests/test_m12_api.py::test_m12_cond_4_missing_provenance_and_unknown_confidence_never_yield_verified",
       "counts": {
         "collected": 3,
         "failed": 0,
         "passed": 3,
         "skipped": 0
       },
-      "date": "2026-12-21T09:37:58+03:00",
-      "duration_s": 6.3,
+      "date": "2026-12-22T06:19:22+03:00",
+      "duration_s": 6.1,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-4-093758.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-4-093758.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-4-093758.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-4-061922.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-4-061922.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-4-061922.meta"
       ],
       "exit_code": 0,
-      "files": 16,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "bb064ed2417dca30120a19a14fd47c815b470f43546d35bc9caab64bba07781e",
-      "seal": "2cbaec33fc1d7e34fbf37448df6c87f2a90ed3e48bf2ffdef1291386cebc7386",
+      "files": 19,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "5172e99c828bdd9e425e04820f61f4359b1b36a5e01becba29aac67244ca5e7f",
+      "seal": "769e681729ac3996bf6344cee07b61d74faf3ca3dbae0baa9ab2a465ad41caeb",
       "source": "run",
       "status": "PASS"
     },
     "M12-COND-5": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-5-093804.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-5-093804.junit.xml tests/test_m12_condition_database.py::test_the_vocabulary_is_reference_data_with_units_and_no_engineering_conclusion tests/test_m12_condition_database.py::test_the_database_validates_attribute_value_and_unit_for_every_writer tests/test_m12_migration_0028.py tests/test_m12_api.py::test_m12_cond_7_owner_submission_and_review_journey_end_to_end",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-5-061928.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-5-061928.junit.xml tests/test_m12_condition_database.py::test_the_vocabulary_is_reference_data_with_units_and_no_engineering_conclusion tests/test_m12_condition_database.py::test_the_database_validates_attribute_value_and_unit_for_every_writer tests/test_m12_migration_0028.py tests/test_m12_api.py::test_m12_cond_7_owner_submission_and_review_journey_end_to_end",
       "counts": {
         "collected": 34,
         "failed": 0,
         "passed": 34,
         "skipped": 0
       },
-      "date": "2026-12-21T09:38:04+03:00",
-      "duration_s": 74.4,
+      "date": "2026-12-22T06:19:28+03:00",
+      "duration_s": 69.7,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-5-093804.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-5-093804.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-5-093804.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-5-061928.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-5-061928.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-5-061928.meta"
       ],
       "exit_code": 0,
-      "files": 17,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "0080333b0084e5b68f96ee1145b9aefba257be79e96a15d5c4c5b65bb17c6999",
-      "seal": "e3b0efaf8e0d8cf97e6d53361fcddcb7d657cf8d0467093b44d516fbbffd6431",
+      "files": 20,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "1a6e24109ff5e89621d3d22eb813f7be67e5b754c9bb816971c4273eb6b2da64",
+      "seal": "0b8f541ee1d6ca54f4f4afd030418a75195d61b670f46223597e9730921d31e4",
       "source": "run",
       "status": "PASS"
     },
     "M12-COND-6": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-6-093919.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-6-093919.junit.xml tests/test_m12_condition_database.py::test_no_writer_can_record_a_professionally_verified_condition_without_m13 tests/test_m12_api.py::test_m12_cond_6_source_categories_are_distinguished_from_existing_origin_and_evidence_fields",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-6-062038.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-6-062038.junit.xml tests/test_m12_condition_database.py::test_no_writer_can_record_a_professionally_verified_condition_without_m13 tests/test_m12_api.py::test_m12_cond_6_source_categories_are_distinguished_from_existing_origin_and_evidence_fields",
       "counts": {
         "collected": 2,
         "failed": 0,
         "passed": 2,
         "skipped": 0
       },
-      "date": "2026-12-21T09:39:19+03:00",
-      "duration_s": 5.8,
+      "date": "2026-12-22T06:20:38+03:00",
+      "duration_s": 6.1,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-6-093919.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-6-093919.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-COND-6-093919.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-6-062038.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-6-062038.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-6-062038.meta"
       ],
       "exit_code": 0,
-      "files": 16,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
-      "paths_sha256": "20af3768bbcd43feae445327037ff9847605182ef7d25639589ce15b0d7d1e77",
-      "seal": "192bda3d9185b6f036480915ab87c099d03f5abcd76618b50dda3b31f67226fa",
+      "files": 19,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "269152b10a67a6340eb000e466af57364dfac321661056c327f23dc2ca71811b",
+      "seal": "79186cea4fc87c5a94c48fc8904b249f644d55d8d483be8642bfc3744f09ade2",
       "source": "run",
       "status": "PASS"
     },
     "M12-COND-7": {
-      "changed_paths": 30,
+      "changed_paths": 83,
       "checks": [
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-backend.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-backend.junit.xml tests/test_m12_condition_database.py::test_the_owner_path_needs_a_verified_session_and_an_ownership_link_in_force tests/test_m12_condition_database.py::test_a_submission_is_all_or_nothing_and_bounded tests/test_m12_api.py::test_m12_cond_7_owner_submission_and_review_journey_end_to_end tests/test_m12_api.py::test_the_api_validates_identity_attribute_value_and_unit tests/test_m12_api.py::test_every_route_needs_a_session_and_the_vocabulary_says_what_a_record_is_not",
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-backend.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-backend.junit.xml tests/test_m12_condition_database.py::test_the_owner_path_needs_a_verified_session_and_an_ownership_link_in_force tests/test_m12_condition_database.py::test_a_submission_is_all_or_nothing_and_bounded tests/test_m12_api.py::test_m12_cond_7_owner_submission_and_review_journey_end_to_end tests/test_m12_api.py::test_the_api_validates_identity_attribute_value_and_unit tests/test_m12_api.py::test_every_route_needs_a_session_and_the_vocabulary_says_what_a_record_is_not",
           "counts": {
             "collected": 5,
             "failed": 0,
             "passed": 5,
             "skipped": 0
           },
-          "duration_s": 24.3,
+          "duration_s": 23.5,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-backend.log",
-            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-backend.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-backend.meta"
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-backend.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-backend.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-backend.meta"
           ],
           "evidence_class": "backend test (disposable database / services; fixtures)",
           "exit_code": 0,
@@ -687,18 +687,18 @@
           "type": "pytest"
         },
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-owner-browser.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-owner-browser.playwright.json pr property-condition.e2e.cjs",
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-owner-browser.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-owner-browser.playwright.json pr property-condition.e2e.cjs",
           "counts": {
             "collected": 1,
             "failed": 0,
             "passed": 1,
             "skipped": 0
           },
-          "duration_s": 77.8,
+          "duration_s": 69.5,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-owner-browser.log",
-            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-owner-browser.playwright.json",
-            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-owner-browser.meta"
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-owner-browser.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-owner-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-owner-browser.meta"
           ],
           "evidence_class": "BROWSER — real browser against real services on a disposable stack",
           "exit_code": 0,
@@ -707,18 +707,18 @@
           "type": "browser"
         },
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-proxy.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-proxy.junit.xml tests/test_property_condition.py",
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-proxy.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-proxy.junit.xml tests/test_property_condition.py",
           "counts": {
             "collected": 10,
             "failed": 0,
             "passed": 10,
             "skipped": 0
           },
-          "duration_s": 6.7,
+          "duration_s": 6.5,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-proxy.log",
-            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-proxy.junit.xml",
-            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-proxy.meta"
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-proxy.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-proxy.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-proxy.meta"
           ],
           "evidence_class": "backend test (disposable database / services; fixtures)",
           "exit_code": 0,
@@ -727,18 +727,18 @@
           "type": "pytest"
         },
         {
-          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh twin-e2e /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-twin-workbench-browser.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-twin-workbench-browser.playwright.json - condition.e2e.cjs",
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh twin-e2e /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-twin-workbench-browser.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-twin-workbench-browser.playwright.json - condition.e2e.cjs",
           "counts": {
             "collected": 2,
             "failed": 0,
             "passed": 2,
             "skipped": 0
           },
-          "duration_s": 48.5,
+          "duration_s": 45.9,
           "evidence": [
-            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-twin-workbench-browser.log",
-            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-twin-workbench-browser.playwright.json",
-            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-twin-workbench-browser.meta"
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-twin-workbench-browser.log",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-twin-workbench-browser.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-twin-workbench-browser.meta"
           ],
           "evidence_class": "BROWSER — real browser against real services on a disposable stack",
           "exit_code": 0,
@@ -753,54 +753,80 @@
         "passed": 18,
         "skipped": 0
       },
-      "date": "2026-12-22T01:14:18+03:00",
-      "duration_s": 157.3,
+      "date": "2026-12-22T06:37:48+03:00",
+      "duration_s": 145.4,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-backend.log",
-        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-backend.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-backend.meta",
-        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-owner-browser.log",
-        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-owner-browser.playwright.json",
-        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-owner-browser.meta",
-        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-proxy.log",
-        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-proxy.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-weespas-proxy.meta",
-        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-twin-workbench-browser.log",
-        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-twin-workbench-browser.playwright.json",
-        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-011418-twin-workbench-browser.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-backend.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-backend.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-backend.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-owner-browser.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-owner-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-owner-browser.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-proxy.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-proxy.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-weespas-proxy.meta",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-twin-workbench-browser.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-twin-workbench-browser.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-COND-7-063748-twin-workbench-browser.meta"
       ],
       "exit_code": 0,
-      "files": 44,
-      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
-      "paths_sha256": "d6aa7c57e1128e857dfac7ef106f9df3d72cc19ea6bdcc3e8d7f241f0ae557d5",
-      "seal": "836fcf8f9db854a2643f91057dee6a2c87726cd40b2d66c3c5c66acf9d00f660",
+      "files": 51,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "f1d1c85c9dd044174dc2a1f10e87f47eb6239c72075c991e77467ae05d77193d",
+      "seal": "3413cbb4067551a817acb34b4b75ea19560af1bebecaf75002cd2f1f3ffc4934",
       "source": "run",
       "status": "PASS"
     },
+    "M12-EXT-ADR-0004": {
+      "changed_paths": 83,
+      "date": "2026-12-22T06:37:05+03:00",
+      "evidence": [
+        "docs/insar-city-digital-twin/m5-2/owner-decision-register.md#update-2026-12-22-decisions-derived-by-engineering"
+      ],
+      "files": 0,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "a09612c8f32fb77715fa1e8a5f9fd6e78fc103248f05717b2e8ce52e4f5481a5",
+      "seal": "e4a4e74c455c0879940e086aafc8e220dcbb014ebdd1a7e4f1842826c4fa5f3a",
+      "source": "record",
+      "status": "PASS"
+    },
     "M12-INSAR-1": {
-      "changed_paths": 313,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-INSAR-1-094713.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M12/M12-INSAR-1-094713.junit.xml tests/test_m12_condition_database.py::test_simulated_insar_is_never_genuine_condition_evidence tests/test_m12_condition_database.py::test_a_measured_insar_product_becomes_a_remote_sensing_assertion_with_its_own_provenance tests/test_m12_api.py::test_m12_insar_1_public_answer_labels_simulated_insar_and_never_calls_it_evidence",
+      "changed_paths": 81,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh twin /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-INSAR-1-062603.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M12/M12-INSAR-1-062603.junit.xml tests/test_m12_condition_database.py::test_simulated_insar_is_never_genuine_condition_evidence tests/test_m12_condition_database.py::test_a_measured_insar_product_becomes_a_remote_sensing_assertion_with_its_own_provenance tests/test_m12_api.py::test_m12_insar_1_public_answer_labels_simulated_insar_and_never_calls_it_evidence",
       "counts": {
         "collected": 3,
         "failed": 0,
         "passed": 3,
         "skipped": 0
       },
-      "date": "2026-12-21T09:47:13+03:00",
-      "duration_s": 16.8,
+      "date": "2026-12-22T06:26:03+03:00",
+      "duration_s": 18.2,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-INSAR-1-094713.log",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-INSAR-1-094713.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-21-audit/M12/M12-INSAR-1-094713.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-INSAR-1-062603.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-INSAR-1-062603.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M12/M12-INSAR-1-062603.meta"
       ],
       "exit_code": 0,
-      "files": 16,
-      "head": "078105d7780ff77c0969b0e1b9128e5a0602095d",
+      "files": 19,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
       "limitations": "Verified on fixtures only: no real county-wide M7 InSAR generation exists (the active generation is synthetic), so no genuine InSAR condition evidence is integrated.",
-      "paths_sha256": "e8059e32894d4db4e19f094c773a0717807719b55394db5149552d8d68d71fb3",
-      "seal": "99723dbcf8c3be26d39845931f4da1a72b9f773bffcc8bb3f1b052507ecf8a15",
+      "paths_sha256": "98fc0c3063e7db8822c08b81de5c8d275b8b88d6430dde1e0a1924bdc77e639f",
+      "seal": "1405a127f5b4853e52490117a98f86c9ce27c9d4b7abb6d73993dd3111e141ec",
       "source": "run",
       "status": "PASS WITH LIMITATIONS"
+    },
+    "OD-25": {
+      "changed_paths": 83,
+      "date": "2026-12-22T06:37:04+03:00",
+      "evidence": [
+        "docs/insar-city-digital-twin/m5-2/owner-decision-register.md#update-2026-12-22-decisions-derived-by-engineering"
+      ],
+      "files": 0,
+      "head": "a74dd9348c5359bbcbf31a9dd7062c8984c0e4da",
+      "paths_sha256": "b4bc5f22bf2bf699d70c7f6445adc8142b91198db4c24d4ff8f3a9a64dbf24bd",
+      "seal": "a98cd1d65c63b985d5514701cd5ab8bbe77b73cc4070a341b5b9d46beb18c8df",
+      "source": "record",
+      "status": "PASS"
     }
   },
   "milestone": "M12",

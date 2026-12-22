@@ -10,7 +10,8 @@
 //       4 posts → Short Videos → 4 posts → (Flash Sales) → 4 posts → Quick Buys → 4 posts → Trending → … — with
 //       Flash Sales ABSENT while no flash deal is live, and present (two columns, arrows when > 6) once deals are;
 //       the timeline holds posts only;
-//   (b) Quick Buys is two columns × six rows and its arrows page it;
+//   (b) Quick Buys is a carousel of two columns × three rows (Owner, 2026-12-22 — was 2 × 6) with its arrows on
+//       EITHER SIDE of the grid, level with the cards (never under them), and they page it;
 //   (c) Buy puts the item in the shop basket: the floating cart appears bottom-left with the right count; its dialog
 //       lists the basket of every shop with the storefront's basket component and links to the order history;
 //   (d) the floating cart stays on other pages (/, /shop/…, /trade/orders), clear of the dock and the basket bar;
@@ -165,7 +166,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => { writeEvidence('trade-mobile.json', S.evidence); });
 
-test('phone: the section order, posts only, no Flash Sales while none is live, Quick Buys 2 × 6 with arrows', async ({ browser }) => {
+test('phone: the section order, posts only, no Flash Sales while none is live, Quick Buys 2 × 3 with side arrows', async ({ browser }) => {
   const { ctx, page } = await open(browser, PHONE);
   await page.goto('/trade');
   await expect(page.getByTestId('trade-compact')).toBeVisible();
@@ -182,14 +183,29 @@ test('phone: the section order, posts only, no Flash Sales while none is live, Q
   expect(order).not.toContain('flash');
   await expect(page.locator('[data-testid^="flash-sales"]')).toHaveCount(0);
 
-  // Quick Buys: 12 cards in two columns and six rows, inside the viewport; the arrows page it
+  // Quick Buys: 6 cards in two columns and three rows, inside the viewport; the arrows sit LEFT and RIGHT of the grid,
+  // vertically within it — the person never scrolls past the cards to page them — and they page it
   const grid = page.getByTestId('quick-buys-top-grid');
   await grid.scrollIntoViewIfNeeded();
   const boxes = await grid.getByTestId('quick-buy-card').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top + window.scrollY), right: r.right }; }));
-  expect(boxes).toHaveLength(12);
+  expect(boxes).toHaveLength(6);
   expect(new Set(boxes.map((b) => b.x)).size).toBe(2);
-  expect(new Set(boxes.map((b) => b.y)).size).toBe(6);
+  expect(new Set(boxes.map((b) => b.y)).size).toBe(3);
   expect(Math.max(...boxes.map((b) => b.right))).toBeLessThanOrEqual(393);
+  const g = await grid.boundingBox();
+  const pb = await page.getByTestId('quick-buys-top-prev').boundingBox();
+  const nb = await page.getByTestId('quick-buys-top-next').boundingBox();
+  expect(pb.x + pb.width, 'the previous arrow is left of the cards').toBeLessThanOrEqual(g.x + 1);
+  expect(nb.x, 'the next arrow is right of the cards').toBeGreaterThanOrEqual(g.x + g.width - 1);
+  for (const b of [pb, nb]) {
+    expect(b.y, 'an arrow is level with the cards, not under them').toBeGreaterThanOrEqual(g.y);
+    expect(b.y + b.height).toBeLessThanOrEqual(g.y + g.height);
+  }
+  expect(nb.x + nb.width).toBeLessThanOrEqual(393);
+  // the whole page of the carousel — six cards and both arrows — fits one phone screen
+  const section = await page.getByTestId('quick-buys-top').boundingBox();
+  expect(section.height, 'the Quick Buys carousel fits one 851 px screen').toBeLessThanOrEqual(851);
+  await page.getByTestId('quick-buys-top').screenshot({ path: path.join(SHOTS, 'phone-quick-buys-carousel.png') });
   const firstBefore = await grid.getByTestId('quick-buy-card').first().getAttribute('data-item-id');
   await expect(page.getByTestId('quick-buys-top-page')).toHaveText(/^1 \/ [2-9]/);
   await page.getByTestId('quick-buys-top-next').click();

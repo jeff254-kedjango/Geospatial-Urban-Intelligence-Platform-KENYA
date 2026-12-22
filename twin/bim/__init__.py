@@ -14,32 +14,36 @@ Outcomes of `validate` (never an exception for bad content):
                 rejected file is converted, and every reason says what the owner should change.
   accepted    — everything checked; `validation.model` is what `convert` writes.
 
+M15 (H15-BIM): `validate` runs the pure pipeline STAGES of stages.py (intake, profiling, format detection, parsing /
+normalisation, geometry, georeferencing) and keeps their ledger in `validation.stages`; the API runs them — and the
+product stage — in a worker subprocess under per-stage time limits and a memory cap (worker.py). External references
+(IfcExternalReference family, URL textures, …) are refused (bim.external_reference), never fetched.
+
 No IFC toolkit is used (none is installed): `step.py` reads the exchange structure, `ifc.py` the profile below.
 Anything outside the profile is rejected by name — see `describe_profile()`.
 """
 from __future__ import annotations
 
-import hashlib
-import re
 from dataclasses import dataclass, field
 
-from . import georef, ifc, step
+from . import georef, ifc, stages, step
 from .product import (CONVERTER, MANIFEST_FORMAT, MANIFEST_NAME, PROFILE_ID, TILE_FORMAT, BimError, ConversionFailed,
                       Product, convert, verify_product)
 
 MAX_BYTES = 32 * 1024 * 1024
-SCHEMAS = ("IFC2X3", "IFC4")
+SCHEMAS = stages.SCHEMAS
 QUARANTINE_CODES = ("bim.too_large", "bim.empty", "bim.not_step", "bim.sha256_mismatch", "bim.binary_content",
                     "bim.unsupported_container", "bim.parse_error", "bim.limits_exceeded", "bim.internal_error")
-REJECT_CODES = ("bim.unsupported_schema", "bim.dangling_reference", "bim.no_project", "bim.no_building",
-                "bim.multiple_buildings", "bim.identity_invalid", "bim.units_missing", "bim.units_unsupported",
+REJECT_CODES = ("bim.unsupported_schema", "bim.dangling_reference", "bim.external_reference", "bim.no_project",
+                "bim.no_building", "bim.multiple_buildings", "bim.identity_invalid", "bim.units_missing", "bim.units_unsupported",
                 "bim.georeferencing_missing", "bim.crs_unsupported", "bim.georeferencing_invalid",
                 "bim.geometry_unsupported", "bim.geometry_invalid", "bim.no_geometry", "bim.no_exterior_shell")
 REASON_CODES = QUARANTINE_CODES + REJECT_CODES
-_SHA256 = re.compile(r"^[0-9a-f]{64}$")
-_EXPORT = "export the model from the authoring tool as an IFC2x3 or IFC4 STEP file (.ifc) and upload that file"
+# M15: the pipeline's resource limits (worker.py) — quarantined, naming the stage; not a property of the file's content
+LIMIT_CODES = stages.LIMIT_CODES
 
-__all__ = ["PROFILE_ID", "MAX_BYTES", "REASON_CODES", "QUARANTINE_CODES", "REJECT_CODES", "Validation", "Product",
+__all__ = ["PROFILE_ID", "MAX_BYTES", "REASON_CODES", "QUARANTINE_CODES", "REJECT_CODES", "LIMIT_CODES", "Validation",
+           "Product",
            "BimError", "ConversionFailed", "describe_profile", "validate", "convert", "verify_product"]
 
 
@@ -51,6 +55,7 @@ class Validation:
     bytes: int
     facts: dict = field(default_factory=dict)
     model: object | None = None
+    stages: list = field(default_factory=list)      # M15: the stage ledger (twin/bim/stages.py)
 
 
 def describe_profile() -> dict:
@@ -142,115 +147,36 @@ def describe_profile() -> dict:
                    "element_metadata": ["element_index", "ifc_type", "storey_index", "element_class"],
                    "never_copied": "names, descriptions, GlobalIds, property values, FILE_NAME author / organisation, "
                                    "owner history, colours and materials"},
+        "external_references": {
+            "refused": "every entity of the IfcExternalReference family (IfcExternalReference, IfcDocumentReference, "
+                       "IfcLibraryReference, IfcExternallyDefinedHatchStyle / SurfaceStyle / TextFont), "
+                       "IfcClassificationReference with a Location, IfcImageTexture with a URL, IfcDocumentInformation "
+                       "with a Location, a STEP header SCHEMA_POPULATION (external data files)",
+            "code": stages.EXTERNAL_REFERENCE_CODE, "fetched": "never — nothing outside the uploaded bytes is read",
+            "archives": "zip / ifcZIP / gzip / ifcXML are quarantined unopened (bim.unsupported_container): no member, "
+                        "path or link inside them is read or written"},
+        "pipeline": _pipeline_description(),
         "outcomes": {"quarantined": list(QUARANTINE_CODES), "rejected": list(REJECT_CODES)},
     }
 
 
-def _quarantine(code: str, message: str, sha: str, size: int, facts=None) -> Validation:
-    return Validation("quarantined", [{"code": code, "message": message}], sha, size, facts or {}, None)
-
-
-def _header_text(v, n: int = 200):
-    if isinstance(v, list):
-        v = " ".join(x for x in v if isinstance(x, str))
-    if not isinstance(v, str):
-        return None
-    s = "".join(ch if ch.isprintable() else " " for ch in v).strip()
-    return s[:n] if s else None
+def _pipeline_description() -> dict:
+    from . import worker
+    return {"id": stages.PIPELINE_ID, "stages": [{"stage": s, "label": stages.STAGE_LABELS[s]} for s in stages.STAGES],
+            "outcomes": list(stages.OUTCOMES), "limit_codes": list(LIMIT_CODES),
+            "limits": worker.Limits.default().describe(),
+            "georeference": {"statuses": ["not_georeferenced", "declared_unverified", "residuals_measured"],
+                             "accuracy_claim": "none", "residuals": stages.RESIDUAL_LABEL}}
 
 
 def validate(content: bytes, *, declared_sha256: str | None = None, filename: str | None = None,
-             max_bytes: int = MAX_BYTES) -> Validation:
-    """Check an uploaded file. Never raises for bad content; see the module docstring for the three outcomes."""
+             max_bytes: int = MAX_BYTES, hook=None) -> Validation:
+    """Check an uploaded file through the pure pipeline stages (intake … georeferencing, twin/bim/stages.py), in this
+    process. Never raises for bad content; see the module docstring for the three outcomes. `validation.stages` is the
+    stage ledger (one record per stage; the stages after the first that did not pass are `not_run`). The API runs the
+    same stages in a worker under time and memory limits (twin/bim/worker.py)."""
     if not isinstance(content, (bytes, bytearray, memoryview)):
         raise TypeError("content must be bytes")
-    content = bytes(content)
-    size = len(content)
-    sha = hashlib.sha256(content).hexdigest()
-    if size == 0:
-        return _quarantine("bim.empty", f"the upload is empty (0 bytes); {_EXPORT}", sha, size)
-    if size > max_bytes:
-        return _quarantine("bim.too_large", f"the file is {size} bytes; the limit is {max_bytes} bytes — export a "
-                                            f"single building at a lower level of detail, without embedded "
-                                            f"documents or textures", sha, size)
-    if declared_sha256 is not None:
-        declared = declared_sha256.strip().lower() if isinstance(declared_sha256, str) else ""
-        if not _SHA256.match(declared) or declared != sha:
-            return _quarantine("bim.sha256_mismatch", "the SHA-256 of the received bytes is not the one declared for "
-                                                      "the upload; the file changed in transit — upload it again",
-                               sha, size)
-    name = (filename or "").strip().lower()
-    head = content[:1024].lstrip(b"\xef\xbb\xbf \t\r\n")
-    if content[:4] in (b"PK\x03\x04", b"PK\x05\x06") or content[:2] == b"\x1f\x8b" or \
-            name.endswith((".ifczip", ".zip", ".gz")):
-        return _quarantine("bim.unsupported_container", f"the file is a compressed container (ifcZIP / zip / gzip), "
-                                                        f"which is not opened here; {_EXPORT}", sha, size)
-    if head[:5].lower() == b"<?xml" or head[:4].lower() in (b"<ifc", b"<iso") or name.endswith((".ifcxml", ".xml")):
-        return _quarantine("bim.unsupported_container", f"the file is ifcXML, which is not supported; {_EXPORT}",
-                           sha, size)
-    if b"\x00" in content:
-        return _quarantine("bim.binary_content", f"the file contains NUL bytes: it is not an IFC STEP text file; "
-                                                 f"{_EXPORT}", sha, size)
-    try:
-        text = content.decode("utf-8")
-    except UnicodeDecodeError:
-        return _quarantine("bim.binary_content", f"the file is not ASCII / UTF-8 text; {_EXPORT} (non-ASCII "
-                                                 f"characters must be written with STEP \\X2\\ escapes)", sha, size)
-    if any(ord(ch) < 32 and ch not in "\t\n\r\f" for ch in set(text)) or "\x7f" in text:
-        return _quarantine("bim.binary_content", f"the file contains control characters: it is not an IFC STEP text "
-                                                 f"file; {_EXPORT}", sha, size)
-    text = text.lstrip("\ufeff \t\r\n\f")
-    if not text.startswith(step.MAGIC) or (name and not name.endswith(".ifc")):
-        return _quarantine("bim.not_step", f"the file is not an ISO 10303-21 STEP file named *.ifc (it must start "
-                                           f"with 'ISO-10303-21;'); {_EXPORT}", sha, size)
-    try:
-        parsed = step.parse(text)
-    except step.StepError as exc:
-        fix = ("export a simpler model (one building, lower level of detail)" if exc.code == "bim.limits_exceeded"
-               else "the file is damaged or truncated — export it again and upload the new file")
-        return _quarantine(exc.code, f"{exc.message}; {fix}", sha, size)
-    del text
-
-    facts: dict = {}
-    header = parsed.header
-    fd, fn, fs = header["FILE_DESCRIPTION"], header["FILE_NAME"], header["FILE_SCHEMA"]
-    facts["file_description"] = _header_text(fd[0] if fd else None)
-    # FILE_NAME(name, time_stamp, author, organization, preprocessor_version, originating_system, authorization):
-    # only the originating system is kept; author and organisation are never copied anywhere
-    facts["originating_system"] = _header_text(fn[5] if len(fn) > 5 else None, 80)
-    schemas = fs[0] if fs and isinstance(fs[0], list) else []
-    declared_schema = schemas[0].strip().upper() if len(schemas) == 1 and isinstance(schemas[0], str) else None
-    if declared_schema not in SCHEMAS:
-        shown = ", ".join(_header_text(s, 30) or "?" for s in schemas) or "none"
-        return Validation("rejected", [{
-            "code": "bim.unsupported_schema",
-            "message": f"FILE_SCHEMA is {shown}; this profile supports IFC2X3 and IFC4 only (not IFC4X1 / IFC4X3 or "
-                       f"other STEP schemas) — export as IFC2x3 or IFC4"}], sha, size, facts, None)
-    facts["schema"] = declared_schema
-    dangling = []
-    for i in sorted(parsed.entities):
-        ent = parsed.entities[i]
-        for ref in step.iter_refs(ent.args):
-            if ref.id not in parsed.entities:
-                dangling.append({"code": "bim.dangling_reference", "entity": ifc.label(ent),
-                                 "message": f"the entity refers to #{ref.id}, which the file does not define; the "
-                                            f"export is incomplete — export the model again"})
-                break
-        if len(dangling) >= ifc.MAX_REASON_ENTITIES:
-            break
-    if dangling:
-        return Validation("rejected", dangling, sha, size, facts, None)
-    try:
-        more, reasons, model = ifc.analyse(parsed, declared_schema)
-    except Exception as exc:        # a structure this reader did not foresee: fail closed, never half-process
-        return _quarantine("bim.internal_error",
-                           f"the converter could not interpret the structure of this file ({type(exc).__name__}); "
-                           f"it is kept isolated and nothing was converted — report it to the operator, or export "
-                           f"the model again with the exporter's standard IFC2x3 / IFC4 coordination settings",
-                           sha, size, facts)
-    facts.update(more)
-    if reasons or model is None:
-        return Validation("rejected", reasons or [{"code": "bim.no_geometry",
-                                                   "message": "nothing in the file could be converted"}],
-                          sha, size, facts, None)
-    return Validation("accepted", [], sha, size, facts, model)
+    run = stages.Run(bytes(content), declared_sha256=declared_sha256, filename=filename, max_bytes=max_bytes)
+    ledger = stages.run_stages(run, hook=hook)
+    return Validation(run.status, run.reasons, run.sha256, run.size, run.facts, run.model, ledger)

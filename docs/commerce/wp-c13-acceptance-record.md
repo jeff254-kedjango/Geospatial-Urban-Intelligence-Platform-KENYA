@@ -111,6 +111,12 @@ API and against PostgreSQL as the real restricted roles — never accepted becau
 regression tests of the fixed findings pass on SQLite and PostgreSQL), but PRIV-SHOP-04 and PRIV-SHOP-07 wait for the
 Owner's OD-25 (or a formal waiver, 15 §11 item 8). Nothing was reclassified and no waiver is recorded.
 
+**Update 2026-12-22 — superseded.** OD-25 was decided by engineering from the documents under the Owner's direction of
+2026-12-22 ([register](../insar-city-digital-twin/m5-2/owner-decision-register.md#update-2026-12-22-decisions-derived-by-engineering)):
+PRIV-SHOP-07 option (a) (the built interim is the rule); PRIV-SHOP-04 the written published-field list (new test class
+`TestPublishedFieldList`; the seller's WeeStock card states what a listing publishes). All seven PRIV-SHOP rows are
+IMPLEMENTED and **AC-C13-5 is a current PASS** (re-run 2026-12-22).
+
 ## 4. The other WP-C13 criteria
 
 AC-C13-1, AC-C13-2 and AC-C13-3 are unchanged by this round; AC-C13-3 stays PASS WITH LIMITATIONS on its 9 / 9 run.
@@ -118,7 +124,7 @@ Their results, with evidence paths, are in STATUS.md.
 
 ## 5. What stays open (stated, not hidden)
 
-- **OD-25** (PRIV-SHOP-04, PRIV-SHOP-07) — blocks AC-C13-5. OD-38 / Q-06 (reviews, disputes), OD-29, OD-31, OD-32, OD-33,
+- ~~OD-25 (PRIV-SHOP-04, PRIV-SHOP-07) — blocks AC-C13-5.~~ Decided 2026-12-22 (derived); AC-C13-5 passes. OD-38 / Q-06 (reviews, disputes), OD-29, OD-31, OD-32, OD-33,
   OD-34 — their safe defaults are what the features above run on.
 - **Browser failures of the whole-suite run `full-pr-235431` (11 of 151):** nine in the property-listing journeys
   (`home-feed`, `image-privacy`, `map-popup-xss` — listing counts differ from what the journeys expect; **not

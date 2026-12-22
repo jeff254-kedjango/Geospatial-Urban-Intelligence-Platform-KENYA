@@ -217,6 +217,8 @@ if [ "$TWIN" = "1" ]; then
   export INSAR_JWT_PUBLIC_KEY_PATH="${INSAR_JWT_PUBLIC_KEY_PATH:-$KEY_DIR/insar_jwt_public.pem}"
   [ -f "$INSAR_JWT_PRIVATE_KEY_PATH" ] && [ -f "$INSAR_JWT_PUBLIC_KEY_PATH" ] \
     || { echo "E2E_TWIN=1 needs the RS256 key pair at $KEY_DIR (ci/lib.sh pe_dev_keys)" >&2; exit 2; }
+  # token_urlsafe may begin with '-' (1 in 64): every secret below is passed as --flag=VALUE, never as two words, or
+  # argparse reads it as an option and the stack does not start (found 2026-12-22)
   export TWIN_INTROSPECTION_SECRET="$("$PY" -c 'import secrets; print(secrets.token_urlsafe(32))')"
   export TWIN_API_URL="http://127.0.0.1:$TWIN_PORT"
   export TWIN_READ_TIMEOUT_S=5
@@ -369,7 +371,7 @@ if [ "$TWIN" = "1" ]; then
   export E2E_TWIN_STATE="$RUN_DIR/twin-state.json"
   ( cd "$RUN_DIR/cwd" && exec "$TWIN_PY" -m PE.twin.e2e.m12_twin_side serve --work "$RUN_DIR/twin" --port "$TWIN_PORT" \
       --weespas-url "http://127.0.0.1:$API_PORT" --jwt-public-key "$INSAR_JWT_PUBLIC_KEY_PATH" \
-      --introspection-secret "$TWIN_INTROSPECTION_SECRET" --authority-public-key "$RUN_DIR/keys/authority.pub.pem" \
+      --introspection-secret="$TWIN_INTROSPECTION_SECRET" --authority-public-key "$RUN_DIR/keys/authority.pub.pem" \
       --authority-kid "$AUTHORITY_DB_ASSERTION_KID" --points "$E2E_TWIN_POINTS" --state "$E2E_TWIN_STATE" \
       ${E2E_OUTPUT_DIR:+--keep-logs "$E2E_OUTPUT_DIR/twin-logs"} ) >"$RUN_DIR/twin-side.log" 2>&1 &
   TWIN_PID=$!

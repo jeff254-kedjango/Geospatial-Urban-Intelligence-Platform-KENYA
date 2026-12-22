@@ -101,6 +101,13 @@ const WeesStockCard: React.FC<WeesStockCardProps> = ({ session }) => {
           </label>
         </div>
       </header>
+      {/* PRIV-SHOP-04 / OD-25 (decided 2026-12-22): the seller is told exactly what a listing publishes before and
+          while it is on — the field list of commerce/tests/test_weesstock_market.py::TestPublishedFieldList. */}
+      <p className="weesstock-card__publishes" data-testid="weesstock-publishes">
+        {listingQuery.data?.listed ? 'Listed: signed-in Weespas users see ' : 'Listing is off. If you list, signed-in Weespas users see '}
+        this card’s figures — score, verified revenue and its trend, orders, fulfilment, repeat buyers and rating.
+        Never your customers, single orders, suppliers or any balance. You can unlist at any time.
+      </p>
       {mutation.isError && (
         <p className="weesstock-card__listed-error" role="alert" data-testid="weesstock-listed-error">
           Couldn’t update your market listing.

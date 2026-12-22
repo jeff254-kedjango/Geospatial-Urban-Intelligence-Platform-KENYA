@@ -5,6 +5,10 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { BIM_CONTENT, parseBimGlb, readBimTileset, wireframe, type BimClass, type BimTileset, type BimWire } from "../../lib/condition/bimGlb";
+import {
+  GEOREFERENCE_TEXT, OUTCOME_TEXT, STAGE_TEXT, firstFailedStage, residualLine, stageReason,
+  type BimPipelineFields, type BimStageRecord,
+} from "../../lib/condition/bimStages";
 import { TwinApiError, twinApi, type BimProduct, type BimView } from "../../lib/twinApi";
 import { Chip, ErrorNote, Spinner, when } from "../identity/ui";
 import { BimModelPreview } from "./BimModelPreview";
@@ -30,6 +34,60 @@ export async function loadBimModel(wspId: string, listed: readonly string[] | nu
   return { wires, tileset };
 }
 
+type StagedProduct = BimProduct & BimPipelineFields;
+const staged = (p: BimProduct) => p as StagedProduct;
+const STAGE_TONE: Record<string, "green" | "red" | "amber" | "neutral"> = { passed: "green", failed: "red", quarantined: "amber", skipped: "neutral", not_run: "neutral" };
+
+/** uploaded ≠ imported ≠ converted: three separate facts, each stated (M15 H15.1). */
+function PipelineState({ p }: { p: StagedProduct }) {
+  if (p.withdrawn || p.status === "withdrawn") return null;
+  const yes = (v: boolean | undefined, y: string, n: string) => (v === undefined ? null : v ? y : n);
+  const parts = [yes(p.uploaded, "Uploaded", "Not uploaded"), yes(p.imported, "imported", "not imported"),
+    yes(p.converted, "converted to 3D Tiles", "not converted")].filter(Boolean);
+  if (!parts.length) return null;
+  return <p className={`${small} mt-1`} data-testid="bim-pipeline-state" data-uploaded={String(p.uploaded)} data-imported={String(p.imported)}
+    data-converted={String(p.converted)}>{parts.join(" · ")}</p>;
+}
+
+/** The georeference as measured — never "correct" or "verified"; residuals are not an accuracy claim. */
+function GeoreferenceLine({ p }: { p: StagedProduct }) {
+  const g = p.georeference;
+  if (!g) return null;
+  const residual = residualLine(g);
+  return (
+    <div className="mt-2" data-testid="bim-georeference" data-status={g.status} data-accuracy-claim={g.accuracy_claim}>
+      <p className={small}>{GEOREFERENCE_TEXT[g.status] ?? g.status}{g.crs ? ` · ${g.crs}` : ""}{g.method ? ` · ${g.method.replace(/_/g, " ")}` : ""}</p>
+      {residual
+        ? <p className={`${small} mt-1`} data-testid="bim-residuals">{residual}</p>
+        : <p className={`${small} mt-1`} data-testid="bim-residuals-none">No residuals were measured. No accuracy is claimed.</p>}
+    </div>
+  );
+}
+
+/** Every pipeline stage with its outcome and, where it did not pass, the reason. */
+export function StageLedger({ stages, note, intact }: { stages: BimStageRecord[] | null | undefined; note?: string | null; intact?: boolean | null }) {
+  if (!stages || stages.length === 0) {
+    return <p className={`${small} mt-2`} data-testid="bim-stages-none">{note ?? "No stage record."}</p>;
+  }
+  const failed = firstFailedStage(stages);
+  return (
+    <div className="mt-2" data-testid="bim-stages" data-failed-stage={failed?.stage ?? ""}>
+      <p className={small}>Processing stages{intact === false ? " — the stored stage record does not match its digest" : ""}:</p>
+      <ol className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0">
+        {[...stages].sort((a, b) => a.seq - b.seq).map((s) => (
+          <li key={s.stage} className="flex flex-wrap items-baseline gap-1 text-[11px]" data-testid="bim-stage" data-stage={s.stage} data-outcome={s.outcome}>
+            <span className="text-slate-300">{s.seq}. {STAGE_TEXT[s.stage] ?? s.label ?? s.stage}</span>
+            <Chip tone={STAGE_TONE[s.outcome] ?? "neutral"}>{OUTCOME_TEXT[s.outcome] ?? s.outcome}</Chip>
+            {(s.outcome === "failed" || s.outcome === "quarantined") && stageReason(s) && (
+              <span className="basis-full text-slate-300" data-testid="bim-stage-reason">{stageReason(s)}</span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 function ProductFacts({ p }: { p: BimProduct }) {
   const f = p.facts ?? {};
   const prov = p.provenance;
@@ -50,6 +108,9 @@ function ProductFacts({ p }: { p: BimProduct }) {
           ? `${prov!.source_id} · ${prov!.method ?? "method not stated"}`
           : <span className="font-semibold text-signal-red">PROVENANCE MISSING</span>, "bim-provenance")}
       </dl>
+      <PipelineState p={staged(p)} />
+      <GeoreferenceLine p={staged(p)} />
+      <StageLedger stages={staged(p).stages} note={staged(p).ledger_note} intact={staged(p).ledger_intact} />
       {(prov?.limitations ?? []).length > 0 && (
         <div className="mt-2" data-testid="bim-limitations">
           <p className={small}>Limitations of this model ({prov!.limitations!.length}):</p>
@@ -130,6 +191,8 @@ export function BimBlock({ wspId, bim }: { wspId: string; bim: BimView }) {
                 {(p.status === "rejected" || p.status === "quarantined") && (p.reasons ?? []).length === 0 && (
                   <p className={`${small} mt-1`}>No reason was recorded.</p>
                 )}
+                <PipelineState p={staged(p)} />
+                {staged(p).stages && <StageLedger stages={staged(p).stages} intact={staged(p).ledger_intact} />}
               </li>
             ))}
           </ul>

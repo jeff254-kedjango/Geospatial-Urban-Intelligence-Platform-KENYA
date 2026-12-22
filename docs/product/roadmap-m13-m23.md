@@ -225,6 +225,10 @@ These are the Owner's rules. They are stated once here and referenced by each se
 - **Development tap / production tap.** Development: synthetic and development-identity data, labelled. Production:
   real hazard, InSAR and infrastructure inputs; "never 'safe' from missing inputs".
 - **Acceptance.** Existing: bi-temporal correctness tests; never "safe" from missing inputs (07 §2). Not rewritten.
+- **Started 2026-12-22.** Implementation record: [m15-implementation-record.md](../insar-city-digital-twin/m15/m15-implementation-record.md)
+  (twin 0030 bi-temporal reads, history / state / compare / layer-state APIs, integrated risk as a coverage-aware state,
+  the staged BIM pipeline). Decisions taken with it (derived, 2026-12-22): OD-57, M12-D4, OD-61, M15-RISK, M15-BIM-LIMITS.
+  Live status: STATUS.md only.
 - **Added 2026-12-19 (Owner instruction).** H15-BIM, a modular, defensible BIM pipeline extending M12-BIM-1 … 7,
   AC-15H-1 … 4 and OD-61 — [implementation plan](implementation-plan-m13-m23.md#m15-h).
 

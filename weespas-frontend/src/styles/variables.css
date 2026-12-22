@@ -61,8 +61,14 @@
   --color-cat-neutral: #6B7280;      /* un-categorised fallback (matches --color-text-secondary) */
 
   /* ── Typography ── */
-  --font-heading: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;   /* one family app-wide (2026-12 refresh); Nunito read as casual */
+  /* Owner, 2026-12-22: the LOGO has its own face — the "weespas" wordmark is Plus Jakarta Sans and nothing else on the
+     platform may look like it (a title or header must never read as the logo). Headings and body are Nunito, the
+     platform's family since the first import (PROJECT_AUDIT.md); headings differ from body by weight and size.
+     The 2026-12-19 refresh had put every text in Plus Jakarta Sans — reverted here. Use --font-logo ONLY for the
+     brand wordmark (navbar, footers, sign-in / register / profile headers). */
+  --font-logo: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-heading: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-body: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
 
   /* Full type scale. Intermediate steps are kept even when nothing consumes them yet — this is a
      design-system ramp, so the gaps are the point; reach for the nearest step rather than adding

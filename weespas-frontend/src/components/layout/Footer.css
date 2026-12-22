@@ -30,7 +30,7 @@
 
 /* ── Brand Column ── */
 .footer__logo {
-  font-family: var(--font-heading);
+  font-family: var(--font-logo);
   /* Fluid: --text-5xl (48px) is wider than a 320px viewport's brand column once the grid
      collapses to one column, so clamp it down instead of letting it overflow. Upper bound is
      the intended 48px; lower bound keeps it legible on the narrowest phones. */
