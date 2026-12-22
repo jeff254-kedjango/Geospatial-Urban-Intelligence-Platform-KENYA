@@ -22,6 +22,7 @@ import RadarLoader from '../../ui/RadarLoader';
 import MemoBar from '../../memos/MemoBar';
 import { useClaimEverywhereMemos } from '../../memos/memoHost';
 import { OpsRefusal, ProvisionalNotice } from '../ops/OpsRefusal';
+import TeamRefusal from '../seller/team/Refusal';
 import { shopBasketPath, shopOpsPath, suppliersPath, type ShopOpsTab } from '../ops/opsPaths';
 import { shopTeamPath } from '../seller/team/teamPaths';
 import { roleLabel } from '../seller/team/teamText';
@@ -119,7 +120,18 @@ const WorkspaceBody: React.FC<{
   useClaimEverywhereMemos();
 
   if (mine.isLoading) return <p className="team__state" role="status"><RadarLoader size="sm" decorative inline />Checking your role in this shop…</p>;
-  if (mine.isError || !permitted) return <div className="ws-refusal"><OpsRefusal error={mine.error} lead="This page cannot be shown." /></div>;
+  // The refusal is the section's own: the staff-and-roles screens answer with their Refusal (data-testid
+  // "team-refusal", the team wording), every other section with OpsRefusal — as before the shell wrapped them
+  // (2026-12-21: the shell answered for the team section with the operations refusal; team-governance.e2e.cjs).
+  if (mine.isError || !permitted) {
+    return (
+      <div className="ws-refusal">
+        {section === 'team'
+          ? <TeamRefusal error={mine.error} lead="This page cannot be shown." />
+          : <OpsRefusal error={mine.error} lead="This page cannot be shown." />}
+      </div>
+    );
+  }
 
   const here = (memberships.data?.authorities ?? []).filter((a) => a.business_id === permitted.business_id);
   const shops: ShopRef[] = [];

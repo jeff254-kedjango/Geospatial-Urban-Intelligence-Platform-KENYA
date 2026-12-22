@@ -335,6 +335,7 @@ type = "pytest"
 profile = "commerce-postgres"
 targets = [
   "commerce/tests/test_catalogue_variants.py",
+  "commerce/tests/test_offers.py",
   "commerce/tests/test_operations_concurrency_postgres.py::test_overselling_is_impossible_under_concurrency",
   "commerce/tests/test_operations_concurrency_postgres.py::test_a_variant_is_never_oversold_and_the_other_variants_are_untouched",
 ]
@@ -449,7 +450,7 @@ paths = ["commerce/services/memberships.py", "commerce/core/rls_governance.py", 
 [criteria.check]
 type = "pytest"
 profile = "commerce-postgres"
-targets = ["commerce/tests/test_staff_management.py", "commerce/tests/test_staff_management_postgres.py", "commerce/tests/test_staff_management_migration.py"]
+targets = ["commerce/tests/test_staff_management.py", "commerce/tests/test_staff_management_postgres.py", "commerce/tests/test_staff_management_migration.py", "commerce/tests/test_memberships.py"]
 threshold = "0 management actions outside the Manager's scope, on a Manager or by Staff — at the API and by direct SQL with the real roles; all pass, 0 skipped"
 [criteria.historical]
 status = "PASS"

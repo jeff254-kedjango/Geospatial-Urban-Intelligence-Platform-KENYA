@@ -151,14 +151,19 @@ These are the Owner's rules. They are stated once here and referenced by each se
 
 - **Objective.** As [07 §2](../insar-city-digital-twin/07-milestone-dependencies-and-risk-register.md#2-milestone-mapping)
   row 13: credential records, assignments, the evidence workflow, object-storage evidence and the general audit log
-  in use; the proposed adaptive data-contribution platform (ADR-0014, OD-21).
+  in use; the adaptive data-contribution platform (ADR-0014) — placement **AGREED by the Owner 2026-12-21 (OD-21)**:
+  ADC-01 – ADC-07 and ADC-10 within M13 – M16, ADC-08 – ADC-11 in the reference-label and calibration evaluation,
+  ADC-06 / ADC-07 production operation in M16; no separate ADC roadmap. The ADC requirements themselves remain planned
+  (not built).
   **WP-C13** ([15 §11](../insar-city-digital-twin/15-commerce-development-plan-m7-m13.md#11-wp-c13--m13-reputation-verification-cross-platform-integration-and-commerce-acceptance)):
   reviews verified / unverified, replies, moderation, disputes; attachment quarantine unified with the evidence
   workflow; Commerce end-to-end suites in CI; Commerce acceptance.
 - **Scope (work packages).** As defined in 07 and 15 §11 — not restated.
 - **Design decisions.** AGREED / OPEN items are those of 15 §11 and the register: OD-38 (reviews — M11 scope decided
   2026-12-16; unverified content, moderation, ranking and disputes open for M13), Q-06 (dispute SLA and
-  adjudicator), R-04 (credential verification), OD-21 (data-contribution platform).
+  adjudicator), R-04 (credential verification) — open. OD-21 (data-contribution platform placement), OD-59 (no global
+  `PE_DATA_MODE`) and OD-60 (identity review through the existing Twin review workflow) — **AGREED 2026-12-21**
+  ([register](../insar-city-digital-twin/m5-2/owner-decision-register.md#update-2026-12-21-od-21-od-59-od-60-agreed)).
 - **Intended users and surfaces.** Professionals (credential, assignment, evidence — Web); property owners (grant
   and review — Web); customers and shops (reviews, replies, disputes — Web, later Mobile / Desktop from M18);
   moderators and platform staff (moderation and dispute queues — admin).
@@ -169,7 +174,7 @@ These are the Owner's rules. They are stated once here and referenced by each se
 - **Why it matters later.** Verification, evidence, moderation and dispute foundations are reused by supplier
   verification and identity claiming (M19), funding review and complaints (M20), driver / carrier verification and
   delivery disputes (M21, M22) — proposal §1.
-- **Dependencies.** M12; credential source (R-04); OD-38, Q-06, OD-21.
+- **Dependencies.** M12; credential source (R-04); OD-38, Q-06. (OD-21 AGREED 2026-12-21.)
 - **Development tap / production tap.** Development: synthetic credentials, assignments and reviews, labelled;
   synthetic reviews never count in genuine ratings. Production: real credential verification (R-04), real
   professionals, the dispute SLA decision.
@@ -177,7 +182,7 @@ These are the Owner's rules. They are stated once here and referenced by each se
   **AC-C13-1 … 5** (15 §11) — every agreed feature F-01 … F-55 PASS or waived. Not rewritten here.
 - **Out of scope.** Anything of M18 – M23.
 - **Added 2026-12-19 (Owner instruction).** Hardening work packages H13-GAP, H13-SF, H13-SEED, H13-REF, H13-FIN,
-  H13-ORIG with criteria AC-13H-1 … 17 and decisions OD-59, OD-60 — [implementation plan](implementation-plan-m13-m23.md#m13-h). They are inputs to
+  H13-ORIG with criteria AC-13H-1 … 17 and decisions OD-59, OD-60 (both **AGREED 2026-12-21**) — [implementation plan](implementation-plan-m13-m23.md#m13-h). They are inputs to
   AC-C13-5 (Commerce security review closed); the existing scope and criteria above are unchanged.
 
 <a id="m14"></a>
@@ -1412,8 +1417,8 @@ None is decided.
 | OD-52 | Agent model providers and routing | M23-B production tap |
 | OD-53 | The earlier settled Mobile requirements (not in the repository) | M18-A detailed scope |
 | OD-54 | Whether Weespas-assisted supplier invitations (SMS / email) are in the first release, and their lawful basis | M19-B |
-| OD-59 | A cross-service `PE_DATA_MODE` beside the existing tap settings (added 2026-12-19) | AC-13H-17 with a new variable |
-| OD-60 | Authority and process for development-identity review cases (added 2026-12-19) | resolution of seed matters B, C, D |
+| OD-59 | A cross-service `PE_DATA_MODE` beside the existing tap settings (added 2026-12-19) — **AGREED 2026-12-21: not introduced**; existing service settings and explicit per-record `origin=real` / `origin=synthetic` | — (no longer open) |
+| OD-60 | Authority and process for development-identity review cases (added 2026-12-19) — **AGREED 2026-12-21**: the existing Twin review workflow and reviewer permissions, audited; the five synthetic cases preserved unforced | — (no longer open) |
 | OD-61 | BIM georeferencing tolerance; formats beyond `pe-bim-ifc-profile/1` (added 2026-12-19) | H15-BIM accuracy claims |
 | OD-62 | Placement and first supported set of the adaptive Commerce white paper (added 2026-12-19) | every AC-18C … AC-23C criterion |
 

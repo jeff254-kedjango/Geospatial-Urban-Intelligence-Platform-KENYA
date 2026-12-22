@@ -424,7 +424,9 @@ M3 remains **accepted with limitations**: the technical foundation is accepted; 
 
 ADC-01 … ADC-12 are **PLANNED**: no upload, purpose catalogue, quarantine or adaptation path exists. The provenance and
 generation model and the validate-then-register pattern exist in the twin (exercised by RAIN-05, RAIN-09). The
-milestone mapping is owner decision OD-21.
+milestone mapping was owner decision OD-21 — **AGREED by the Owner 2026-12-21**: ADC-01 … ADC-07 and ADC-10 within
+M13 – M16, ADC-08 … ADC-11 in the reference-label and calibration evaluation, ADC-06 / ADC-07 production operation in
+M16, no separate ADC roadmap. The requirements stay PLANNED until built; the decision builds nothing.
 
 ### Thresholds: proposed versus owner-approved
 

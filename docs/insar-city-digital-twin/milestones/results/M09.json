@@ -1,64 +1,125 @@
 {
   "criteria": {
     "AC-C9-1": {
-      "date": "2026-12-15",
+      "changed_paths": 26,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-1-004441.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-1-004441.junit.xml tests/test_branches.py tests/test_opening_hours.py tests/test_operations_isolation_postgres.py::test_a_transfer_is_atomic_a_failure_in_its_second_half_leaves_nothing tests/test_operations_concurrency_postgres.py::test_concurrent_transfers_never_deadlock_never_go_negative_and_conserve_stock",
+      "counts": {
+        "collected": 35,
+        "failed": 0,
+        "passed": 35,
+        "skipped": 0
+      },
+      "date": "2026-12-22T00:44:41+03:00",
+      "duration_s": 115.9,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-15-m9-m10/wp-c9/06-wpc9-operations-postgres.log"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-1-004441.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-1-004441.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-1-004441.meta"
       ],
-      "limitations": "Evidence kinds S, P, D (runs 05, 06, 07). Runs 05 and 06 as a whole exited 1: 120 passed, 1 failed — the failure is the AC-C9-5 guard test, not a test of this criterion; run 07 (database, real roles): 37 passed.",
-      "record": "docs/commerce/wp-c9-acceptance-record.md#74-acceptance-points",
-      "seal": "e499a11ea94530eb880015986a0e60954b0c74731061c913f70aa13d4f016ec0",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "10b4fa9 + uncommitted (published as e2b7e038)"
+      "exit_code": 0,
+      "files": 11,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "d78121fe111e94b19923f0ea46e8d2bbcc81cac97f3809c6c7001f5d7c663e09",
+      "seal": "18fe2d7eb4b87b92c90def0a839c852094b8360bfbb113eca2c11c2c77e84247",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C9-2": {
-      "date": "2026-12-15",
+      "changed_paths": 26,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-2-004712.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-2-004712.junit.xml tests/test_catalogue_variants.py tests/test_offers.py tests/test_operations_concurrency_postgres.py::test_overselling_is_impossible_under_concurrency tests/test_operations_concurrency_postgres.py::test_a_variant_is_never_oversold_and_the_other_variants_are_untouched",
+      "counts": {
+        "collected": 26,
+        "failed": 0,
+        "passed": 26,
+        "skipped": 0
+      },
+      "date": "2026-12-22T00:47:12+03:00",
+      "duration_s": 111.0,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-15-m9-m10/wp-c9/06-wpc9-operations-postgres.log"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-2-004712.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-2-004712.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-2-004712.meta"
       ],
-      "limitations": "Evidence kinds S, P, D (runs 05, 06, 07; see AC-C9-1 for the exit code of runs 05 / 06).",
-      "record": "docs/commerce/wp-c9-acceptance-record.md#74-acceptance-points",
-      "seal": "587d03b75463bd28f517ef6527e4e14bd5a1fd3091b59ee2c916ac8e3f2c3088",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "10b4fa9 + uncommitted (published as e2b7e038)"
+      "exit_code": 0,
+      "files": 9,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "7ba9457ca819b0491b9bab5f569c2f6aa69cfb87e5b77006413d9ea143fa2430",
+      "seal": "a8846c25c31e1e5a423849bbf288eeae92f97e9304e13c7f749f4f85781c04bf",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C9-3": {
-      "date": "2026-12-15",
+      "changed_paths": 26,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-3-005003.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-3-005003.junit.xml tests/test_catalogue_publishing.py tests/test_operations_isolation_postgres.py::test_with_no_context_no_private_row_is_reachable_and_a_draft_is_no_row",
+      "counts": {
+        "collected": 4,
+        "failed": 0,
+        "passed": 4,
+        "skipped": 0
+      },
+      "date": "2026-12-22T00:50:03+03:00",
+      "duration_s": 66.1,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-15-m9-m10/wp-c9/06-wpc9-operations-postgres.log"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-3-005003.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-3-005003.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-3-005003.meta"
       ],
-      "limitations": "Evidence kinds S, P, D (runs 05, 06, 07; see AC-C9-1 for the exit code of runs 05 / 06).",
-      "record": "docs/commerce/wp-c9-acceptance-record.md#74-acceptance-points",
-      "seal": "587d03b75463bd28f517ef6527e4e14bd5a1fd3091b59ee2c916ac8e3f2c3088",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "10b4fa9 + uncommitted (published as e2b7e038)"
+      "exit_code": 0,
+      "files": 13,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "582e18a1d92e2c302a0606cb66bcf40db6a234ffcaf87e17c9d06389e9827a25",
+      "seal": "8150454b1b1fa3f09d56cb138874560e3cc15fa54864563da960bdaec732c339",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C9-4": {
-      "date": "2026-12-15",
+      "changed_paths": 26,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-4-005126.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-4-005126.junit.xml tests/test_basket_orders.py tests/test_fulfilment.py",
+      "counts": {
+        "collected": 24,
+        "failed": 0,
+        "passed": 24,
+        "skipped": 0
+      },
+      "date": "2026-12-22T00:51:26+03:00",
+      "duration_s": 158.4,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-15-m9-m10/wp-c9/06-wpc9-operations-postgres.log"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-4-005126.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-4-005126.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-4-005126.meta"
       ],
-      "limitations": "Evidence kinds S, P, D (runs 05, 06, 07; see AC-C9-1 for the exit code of runs 05 / 06). An M9 shop order carries financial_state \"none\": money is WP-C10.",
-      "record": "docs/commerce/wp-c9-acceptance-record.md#74-acceptance-points",
-      "seal": "b82e5705b7e192d98cecf3771b68d0380b010f5c04c36543fc35d8d26d8db0f8",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "10b4fa9 + uncommitted (published as e2b7e038)"
+      "exit_code": 0,
+      "files": 7,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "d1cea0c5767836e4b1742fb2a0019de3034afe85349e0f32b0923dde7b3993c9",
+      "seal": "e514119ce90a5aba169a22073e407710a59d4f00e9fcfb9e6854e5d1a36956ff",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C9-5": {
-      "date": "2026-12-15",
+      "changed_paths": 28,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-5-005410.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-5-005410.junit.xml tests/test_operation_permissions.py",
+      "counts": {
+        "collected": 6,
+        "failed": 0,
+        "passed": 6,
+        "skipped": 0
+      },
+      "date": "2026-12-22T00:54:10+03:00",
+      "duration_s": 112.6,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-15-m9-m10/wp-c9/06-wpc9-operations-postgres.log"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-5-005410.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-5-005410.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/AC-C9-5-005410.meta"
       ],
-      "limitations": "§7.4 records PASS WITH LIMITATIONS although one of the criterion's five tests — test_ac_c9_5_the_test_grid_is_not_loaded_in_production — FAILED on that working tree in runs 05 and 06 (a textual guard matched the word TEST-ONLY in another workstream's docstring). The test was corrected in the second pass (record §8: r2-c9ops-01 / -02, 6 / 6 each, PASS; register §14 R2-C9 PASS); the limitation — no approved duty-profile content — is unchanged.",
-      "record": "docs/commerce/wp-c9-acceptance-record.md#74-acceptance-points",
-      "seal": "7dd2dd8288cd433338fc601f17b69f412e9ffc2def9e70a59cda54307d85576f",
-      "source": "historical-record",
-      "status": "PASS WITH LIMITATIONS",
-      "tree": "10b4fa9 + uncommitted (published as e2b7e038)"
+      "exit_code": 0,
+      "files": 9,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "limitations": "\"Allowed with the permission\" is shown only for the engine under a synthetic, test-only grid: no Owner-approved content of the duty profiles exists (OD-29), every bundle is empty, so in production a Staff member is refused every one of the 39 M9 operations (WP-C9 record §7.4, §7.8 no. 1).",
+      "paths_sha256": "faa5f3799ab556abf253f570c3bbcf1688725bd5636e7c03f19c85a3c6f89af4",
+      "seal": "adcb6f887db0411e6de983bc985da68dccf064963a11207056513cfb57753919",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
     },
     "AC-C9-6": {
       "date": "2026-12-15",
@@ -73,28 +134,51 @@
       "tree": "10b4fa9 + uncommitted (published as e2b7e038)"
     },
     "CW-C9-OD30": {
-      "date": "2026-12-15",
+      "changed_paths": 28,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M9/CW-C9-OD30-005607.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M9/CW-C9-OD30-005607.junit.xml tests/test_staff_management.py tests/test_staff_management_postgres.py tests/test_staff_management_migration.py tests/test_memberships.py",
+      "counts": {
+        "collected": 118,
+        "failed": 0,
+        "passed": 118,
+        "skipped": 0
+      },
+      "date": "2026-12-22T00:56:07+03:00",
+      "duration_s": 182.0,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-15-m9-m10/wp-c9/03-governance-database-realroles.log"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/CW-C9-OD30-005607.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/CW-C9-OD30-005607.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M9/CW-C9-OD30-005607.meta"
       ],
-      "limitations": "Row CW-C9-OD30: 175 + 175 API tests; 160 direct-SQL tests as real roles; 12 upgrade tests — \"PASS (disposable PostgreSQL, SQLite); not applied to the standing database\". The API and database parts were repeated in the second pass (register §14 R2-C9: 175 + 175, 160 — PASS).",
-      "record": "docs/insar-city-digital-twin/engineering-acceptance-register.md#112-m9-completion-and-m10--rows-added-2026-12-15",
-      "seal": "e634f31b21a4c0e6462c9e0980618d634a7dba965171f3deb9f33decf30a69e1",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "10b4fa9 + uncommitted (published as e2b7e038)"
+      "exit_code": 0,
+      "files": 10,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "limitations": "Disposable databases only: the upgrade is not applied to the standing commerce database (the Owner's step, WP-C9 record §7.8). Every duty-profile bundle a Manager can assign is empty (OD-29).",
+      "paths_sha256": "d328cab62a508387fb32adfc3bb0cffbd0d4bdb2ac2a00eadd4a020f4423371e",
+      "seal": "cb19b5d3c911e45a406a8ca400196668cbd309b8cbfc2686da497e647c8e87bd",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
     },
     "CW-C9-UI": {
-      "date": "2026-12-15",
+      "changed_paths": 25,
+      "counts": {
+        "collected": 27,
+        "failed": 0,
+        "passed": 27,
+        "skipped": 0
+      },
+      "date": "2026-12-21T23:54:26+03:00",
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-15-m9-m10/wp-c9/r2-c9ops-14-e2e-shop-operations-attempt5.log"
+        "~/.local/share/pe-evidence/2026-12-21-m13-completion/browser/c9-ui-233948.log",
+        "~/.local/share/pe-evidence/2026-12-21-m13-completion/browser/c9-ui-233948.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-21-m13-completion/browser/c9-ui-233948.meta"
       ],
-      "limitations": "Browser journeys, real stack: team-governance 7, team-od30 5, basket-orders 5, shop-operations 10 = 27 / 27, but across attempts 3 and 5; attempts 2 – 4 had failures (one test bug, two stale clicks fixed; two failures not explained). Same status in register §14 R2-C9-UI. Before that pass the journeys were NOT RUN (record §7.6; register §11.2 CW-C9-UI: mocked unit tests and 67 / 67 request sites only).",
-      "record": "docs/commerce/wp-c9-acceptance-record.md#8-reconciliation-2026-12-15-second-engineering-pass-on-e2b7e038--engineering-record-not-owner-acceptance",
-      "seal": "540632aba3881082320096bee6baf99173e772a2b0c208c8bce1e61a0c714cee",
-      "source": "historical-record",
-      "status": "PASS WITH LIMITATIONS",
-      "tree": "e2b7e038 + uncommitted"
+      "files": 40,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "limitations": "ci/test-e2e.sh pr team-governance.e2e.cjs team-od30.e2e.cjs basket-orders.e2e.cjs shop-operations.e2e.cjs — 27/27 first time, 0 skipped, 0 flaky, Chromium desktop only, disposable stack, synthetic accounts. Run inside a private loopback-only network namespace because the shared host's network address flaps (the previous run, c9-ui-230236, failed 3 of 27: one blank page from net::ERR_NETWORK_CHANGED, one real layout defect of the order panel and one refusal regression of the workspace shell — both fixed in this tree before this run).",
+      "paths_sha256": "8b5053fbcfe37d8bc96c54d12e7cd6cd4f8b958379218c332e879c8320c9a9c1",
+      "seal": "9cf8f8168891ec7c30513081fef70cf9a2cfcb9aa01ae5eb51e9ea27f6661e79",
+      "source": "record",
+      "status": "PASS WITH LIMITATIONS"
     },
     "M9-LANDSLIDE-1": {
       "date": "2026-12-15",

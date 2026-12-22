@@ -227,3 +227,17 @@ not IMPLEMENTED. This review does not change any row's status.
 **Privacy half: NOT all PASS.** PRIV-SHOP-04 and -07 wait for the Owner (OD-25). PRIV-SHOP-05 and -06 are records that
 predate the controls built since; they need their evidence re-run on the current tree and the rows updated. Nothing
 here is waived, and engineering records no waiver.
+
+**Update 2026-12-21 (completion round) — the table above is kept as written.** The evidence of all four open rows was
+run on the current tree, each requirement on its own (`~/.local/share/pe-evidence/2026-12-21-m13-completion/privacy/`,
+one `.log` / `.junit.xml` / `.meta` per requirement and database), 0 skipped everywhere:
+
+| Row | Run | Result | Status in the register now |
+|---|---|---|---|
+| PRIV-SHOP-04 | WeeStock endpoint / market, discovery public fields — SQLite, PostgreSQL | 39 / 39, 39 / 39 | **AWAITING APPROVAL** — unchanged: the Owner's OD-25 |
+| PRIV-SHOP-05 | staff management, financial delegation, operation permissions, permission engine — SQLite, PostgreSQL | 144 / 144, 199 / 199 | **IMPLEMENTED (engineering)** — updated with this evidence; activation stays with OD-29 / OD-31 |
+| PRIV-SHOP-06 | privilege separation, tenant and governance isolation as the real restricted roles — PostgreSQL | 242 / 242 | **IMPLEMENTED** — updated with this evidence, on the Owner-approved OD-27 direction |
+| PRIV-SHOP-07 | live viewers, API disclosure (SQLite, PostgreSQL); Weespas user-lookup bridge, shop-floor isolation | 25 / 25, 25 / 25, 18 / 18 | **PARTIAL** — unchanged: the interim of OD-25 is built and tested, the rule is not approved |
+
+**Privacy half: still NOT all PASS — two of seven rows wait for the Owner (OD-25), and only the Owner can close or waive
+them.** AC-C13-5 therefore cannot be met by engineering; it is not reclassified, and no waiver is recorded.

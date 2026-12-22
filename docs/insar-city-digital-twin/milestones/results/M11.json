@@ -1,101 +1,101 @@
 {
   "criteria": {
     "AC-C11-1": {
-      "changed_paths": 245,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-1-221324.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-1-221324.junit.xml tests/test_discovery_contract.py",
+      "changed_paths": 29,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-1-010507.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-1-010507.junit.xml tests/test_discovery_contract.py",
       "counts": {
         "collected": 24,
         "failed": 0,
         "passed": 24,
         "skipped": 0
       },
-      "date": "2026-12-17T22:13:24+03:00",
-      "duration_s": 402.3,
+      "date": "2026-12-22T01:05:07+03:00",
+      "duration_s": 135.7,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-1-221324.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-1-221324.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-1-221324.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-1-010507.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-1-010507.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-1-010507.meta"
       ],
       "exit_code": 0,
       "files": 4,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
       "limitations": "Fixture / development identities only — never genuine linked-shop evidence (no admitted real-data identity and no genuine linked shop exists: wp-c11 record R6). This check is the discovery contract; marker and popup rendering are component-tested under H-C11-4 / H-C11-6 and browser-tested in the journey of H-C11-7.",
-      "paths_sha256": "f009d5a689d2fc833f27ab253c9ee389f6bea48844891b484893fafe2bdd96f5",
-      "seal": "b138ffd09f8cb8f8515bd630fe8a1e044779b20fb6d245ef64fc18925e4e024a",
+      "paths_sha256": "511fb28ea09a02930dc5bca2cf17749229d025654dd44035bd2587d2429ba31a",
+      "seal": "cf21401a7b5e80cf053dc7f79642588efe33122e069742a55aac29d462931508",
       "source": "run",
       "status": "PASS WITH LIMITATIONS"
     },
     "AC-C11-2": {
-      "changed_paths": 245,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-2-222006.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-2-222006.junit.xml tests/test_discovery_contract.py::test_ac_c11_2_a_card_opens_the_shop_its_catalogue_and_an_order_is_placed_by_the_existing_path tests/test_discovery_contract.py::test_products_of_one_shop_are_its_published_in_stock_items_only",
+      "changed_paths": 30,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-2-010727.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-2-010727.junit.xml tests/test_discovery_contract.py::test_ac_c11_2_a_card_opens_the_shop_its_catalogue_and_an_order_is_placed_by_the_existing_path tests/test_discovery_contract.py::test_products_of_one_shop_are_its_published_in_stock_items_only",
       "counts": {
         "collected": 2,
         "failed": 0,
         "passed": 2,
         "skipped": 0
       },
-      "date": "2026-12-17T22:20:06+03:00",
-      "duration_s": 37.0,
+      "date": "2026-12-22T01:07:27+03:00",
+      "duration_s": 12.9,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-2-222006.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-2-222006.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-2-222006.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-2-010727.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-2-010727.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-2-010727.meta"
       ],
       "exit_code": 0,
       "files": 7,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
       "limitations": "Synthetic fixture shops; the API path only — the browser path (card → Weespas shop page → basket → checkout) is part of the journey of H-C11-7.",
-      "paths_sha256": "08cc7b76443b335e9b57a660cf7e8d0261c43e9eaf26bdf1b14c7fb2d2d24b84",
-      "seal": "4d4dc8ae31daa9aa9117a04813e0516d1e660f76a5414270043d0497f879be6d",
+      "paths_sha256": "a6db4d1fe5ad1e216cc6374082b9f477129c308943614e309a7024e2726f2d1f",
+      "seal": "12b738ff0f10b50bca2bd2221a62696a78835c579dd4403369bf4d8a485737d3",
       "source": "run",
       "status": "PASS WITH LIMITATIONS"
     },
     "AC-C11-3": {
-      "changed_paths": 245,
-      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-3-222044.log /home/valencen/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-3-222044.junit.xml tests/test_area_filters.py",
+      "changed_paths": 30,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-3-010745.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-3-010745.junit.xml tests/test_area_filters.py",
       "counts": {
         "collected": 9,
         "failed": 0,
         "passed": 9,
         "skipped": 0
       },
-      "date": "2026-12-17T22:20:44+03:00",
-      "duration_s": 179.9,
+      "date": "2026-12-22T01:07:45+03:00",
+      "duration_s": 71.5,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-3-222044.log",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-3-222044.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-17-m12/audit/M11/AC-C11-3-222044.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-3-010745.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-3-010745.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-3-010745.meta"
       ],
       "exit_code": 0,
       "files": 5,
-      "head": "f224fb260a3a3263d2cc5498041cac79c1df473d",
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
       "limitations": "Areas are the existing approximate neighbourhood rectangles, never wards: the official-ward filter is unavailable (no admitted boundary — M11-URBAN-7).",
-      "paths_sha256": "e578647e15ddfb2b2bd8138c7277a21827edfa765c0b44d3628fde25df1accd0",
-      "seal": "872f63ef023344a67d81ff94d2abd4da00d638d20dede5efd3e20fe86f15f20c",
+      "paths_sha256": "dbaf6451a7ece76bda7606a75ad8b55aa5a10f87c3cffaccb4acaa77c3b74b49",
+      "seal": "e37837d8403005b4e87dacd6c8de93d643a7fe09ce7d9ce543325c25974d2ea8",
       "source": "run",
       "status": "PASS WITH LIMITATIONS"
     },
     "AC-C11-4": {
-      "changed_paths": 85,
-      "command": "bash /home/valencen/.cache/pe-worktrees/m13-redesign-01/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M11/AC-C11-4-021523.log /home/valencen/.local/share/pe-evidence/2026-12-20-audit/M11/AC-C11-4-021523.junit.xml tests/test_discovery_public_fields.py tests/test_public_discovery_fields.py tests/test_discovery_postgres.py",
+      "changed_paths": 30,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-4-010906.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-4-010906.junit.xml tests/test_discovery_public_fields.py tests/test_public_discovery_fields.py tests/test_discovery_postgres.py",
       "counts": {
         "collected": 13,
         "failed": 0,
         "passed": 13,
         "skipped": 0
       },
-      "date": "2026-12-20T02:15:23+03:00",
-      "duration_s": 81.1,
+      "date": "2026-12-22T01:09:06+03:00",
+      "duration_s": 64.7,
       "evidence": [
-        "~/.local/share/pe-evidence/2026-12-20-audit/M11/AC-C11-4-021523.log",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M11/AC-C11-4-021523.junit.xml",
-        "~/.local/share/pe-evidence/2026-12-20-audit/M11/AC-C11-4-021523.meta"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-4-010906.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-4-010906.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M11/AC-C11-4-010906.meta"
       ],
       "exit_code": 0,
       "files": 6,
-      "head": "58d874faf61cf28bef9cdb0936b7240803fc8dcc",
-      "paths_sha256": "99b2e2e18aec93146b178d720e225783c59f61e3e22528c6ba6964f64365bdc6",
-      "seal": "2b017d4e2c55fc9f80837e517d1c65283d4554c064570fb52da3662d6c604dc2",
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "f4511fafebfe033f532944ce4aadb20bb38ce0268085e4aa66ad95376f2f7e8f",
+      "seal": "893cb2f0583cac586a337b552163c80be21ac3fe63f91715b1386575961bb8d9",
       "source": "run",
       "status": "PASS"
     },

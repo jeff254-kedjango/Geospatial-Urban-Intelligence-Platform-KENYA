@@ -515,6 +515,7 @@ Nothing here is decided by engineering.
 | **OD-19** | Deploy Weespas on Python 3.12 | Pillow 13.0.0 (the fix for a HIGH advisory and 42 others) does not install on 3.10. A 3.10 deployment fails at install time | (a) 3.12 → supported until 2028-10; verified locally; (b) 3.11 → shorter support; (c) stay on 3.10 with Pillow 12.3.0 → reopens the advisories | **(a)** | all local work; the deployment environment has not been inspected |
 | **OD-20** | May the M3 downloader run behind an outbound proxy | it no longer uses environment proxies. No checked-in configuration needs one | (a) no proxy (current); (b) an explicit HTTPS `CONNECT` proxy that the proxy itself must trust for address filtering; (c) urllib's environment proxies → not recommended | **(a)** until a proxy-only network exists | everything (the rainfall client follows the same rule) |
 | **OD-21 (new)** | Where the adaptive data-contribution platform (ADR-0014) is built | it must be traceable to a milestone with scope and criteria; no milestone number may be invented | (a) extend **M13** (credentials, evidence workflow) with ADC-01 … ADC-07 and ADC-10, put ADC-08 … ADC-11's first use (reference data, calibration) in the real-world evaluation phase, and put production operation in M16 → no new milestone; (b) a dedicated workstream → clearer ownership, roadmap change | **(a)** | requirements and criteria are recorded; nothing is built before the milestone starts |
+| *↳ 2026-12-21* | **AGREED by the Owner, 21 December 2026 — option (a)** | ADC-01 – 07 and ADC-10 within M13 – M16; ADC-08 – 11 in the reference-label and calibration evaluation; ADC-06 / 07 production operation in M16; no separate ADC roadmap | see [Update — 2026-12-21](#update-2026-12-21-od-21-od-59-od-60-agreed) | — | nothing is built by the decision; each stage records its criteria before it is built |
 | **D-1 / OD-5** | The production admission policy: which candidates may become permanent identities | without a policy row no real candidate is admitted; with a careless one, wrong identities are minted permanently | (a) no policy (current) → no real identities; (b) single-source admission above a confidence floor → identities for well-evidenced buildings, review for the rest; (c) broader → more identities, more risk | (b) once D-3's reference sample exists | all software; registration is fully implemented and tested on synthetic runs |
 | *↳ 2026-12-04* | **DECIDED — D-1 APPROVED, 4 December 2026** | one qualifying source (Google, Microsoft, project-held) is sufficient; no confidence floor; D-3 is not a precondition | implemented by migration `0015` (12 §14.1) — neither (a) nor (b) as worded | — | the full-scale registration (data population) follows the engineering phase |
 | **OD-1 / OD-2 / OD-14** | Exposure of the twin API beyond the internal network, its boundaries, and the gateway rate limits | the API is cleared for nothing yet; per-process limits are backstops only | (a) internal only (current); (b) expose behind the gateway with the proposed `limit_req` rates after D-4 → reviewer access from outside | (a) until D-4 and OD-12 are decided | all; the gateway block exists, disabled |
@@ -1890,6 +1891,8 @@ changed by this update.** Plan: [implementation plan M13 – M23](../../product/
 
 #### OD-59 — A cross-service `PE_DATA_MODE` beside the existing tap settings
 
+> **2026-12-21 — AGREED by the Owner: option (a).** No global `PE_DATA_MODE`; the existing service settings stay; records carry explicit `origin=real` / `origin=synthetic`. See [Update — 2026-12-21](#update-2026-12-21-od-21-od-59-od-60-agreed). The text below is kept as written on 2026-12-19.
+
 - **Question.** **Should a new platform-wide setting `PE_DATA_MODE ∈ {real, synthetic}` (hardening assignment §4) be
   introduced, or is the data mode derived from each service's existing environment setting?**
 - **Why it matters.** The two-tap direction of 2026-12-17 (CLAUDE.md §2) says the tap is each service's existing
@@ -1906,6 +1909,8 @@ changed by this update.** Plan: [implementation plan M13 – M23](../../product/
 - **Stays gated.** Any new environment variable for the data mode.
 
 #### OD-60 — Authority and process for development-identity review cases
+
+> **2026-12-21 — AGREED by the Owner: option (a) for future cases, (c) for the existing ones.** Future identity review uses the existing Twin review workflow and reviewer permissions, with audited decisions; the five synthetic cases of run `75ba61c48a00fe88` stay preserved, unforced. See [Update — 2026-12-21](#update-2026-12-21-od-21-od-59-od-60-agreed). The text below is kept as written on 2026-12-19.
 
 - **Question.** **Who may resolve the review cases of the standing development seed run `75ba61c48a00fe88` — the
   shop linked to an identity other than its placement candidate's, the two candidates held as
@@ -1950,8 +1955,8 @@ changed by this update.** Plan: [implementation plan M13 – M23](../../product/
 | ID | Decision | Depends on | Safe default in force |
 |---|---|---|---|
 | — | Include unplanned and unimplemented work from M13 onwards | — | **INSTRUCTION (Owner, 2026-12-19)**, carried out in the plan |
-| OD-59 | Cross-service `PE_DATA_MODE` | two-tap direction | no new mode; derived from existing settings |
-| OD-60 | Development-identity review cases | Twin review queue | cases held / unlinked; investigation recorded |
+| OD-59 | Cross-service `PE_DATA_MODE` *(AGREED 2026-12-21: not introduced — see the update of that date)* | two-tap direction | no new mode; derived from existing settings |
+| OD-60 | Development-identity review cases *(AGREED 2026-12-21 — see the update of that date)* | Twin review queue | cases held / unlinked; investigation recorded |
 | OD-61 | BIM georeferencing tolerance; wider formats | a genuine owner file; OD-56 | residuals reported, no claim; narrow profile |
 | OD-62 | White-paper placement and first supported set | OD-46 | criteria proposed; nothing built ahead of M18 |
 
@@ -2000,3 +2005,36 @@ sanction — and records it here for the Owner. What was built: [docs/commerce/r
 |---|---|---|---|
 | OD-38 | Reviews: unverified content, moderation, ranking, disputes — **OPEN** (M13 part) | M13 Q-06 | verified reviews only; a report hides nothing; platform staff decide with a required reason in the business audit log; one dispute, another moderator records the outcome |
 | Q-06 | Dispute SLA and adjudicator — **OPEN** | — | adjudicator = a platform moderator other than the decider; 30-day first response shown as provisional, not enforced |
+
+---
+
+<a id="update-2026-12-21-od-21-od-59-od-60-agreed"></a>
+
+# Update — 2026-12-21: OD-21, OD-59 and OD-60 — AGREED (Owner direction)
+
+**These three entries record decisions the Project Owner has taken.** Source: the Owner's assignment of 2026-12-21
+(completion demonstration, §15.6 "OD-21, OD-59 and OD-60 — Owner decision implementation and recording"), which states
+the terms below, that *"All three decision records must show **AGREED**"* and that *"No Owner approval should be
+requested again."* Engineering transcribes the terms as given; it adds none. No other entry's status is changed by this
+update (OD-22 … OD-25, OD-29, OD-31, OD-38, Q-06, OD-61, OD-62 stay as they stand).
+
+| ID | Status | The Owner's terms (as stated in the assignment) | Where it is carried | What it changes in the implementation |
+|---|---|---|---|---|
+| **OD-21** | **AGREED** (Owner, 2026-12-21) | The authoritative programme documents contain **ADC-01 – ADC-07 and ADC-10 within M13 – M16**; **ADC-08 – ADC-11** are the reference-label and calibration **evaluation**; **ADC-06 / ADC-07 production operation is planned for M16**. **No separate ADC roadmap is introduced.** (Option (a) of the entry of 2026-11-30.) | [ADR-0014](../decisions/ADR-0014-adaptive-data-contribution.md) (reconciliation of 2026-12-21); [07 §2](../07-milestone-dependencies-and-risk-register.md#2-milestone-mapping) rows 13 and 16; [roadmap M13 – M23](../../product/roadmap-m13-m23.md#m13); engineering acceptance register §ADC; `milestones/M13.toml` (criterion OD-21) | The placement is settled; nothing is built by this decision. ADC-01 … ADC-12 remain **PLANNED** requirements (acceptance register §ADC): each stage's numerical criteria are recorded in its milestone file before it is built (ADC-12), and the M7 CSV slice stays what it is |
+| **OD-59** | **AGREED** (Owner, 2026-12-21) | **No global `PE_DATA_MODE` is introduced.** The existing service-level environment controls remain in use. Relevant records carry explicit **`origin=real`** or **`origin=synthetic`** provenance and the services handle them according to the approved controls. (Option (a) of the entry of 2026-12-19.) | [two-tap data pathways §5.1](../../product/two-tap-data-pathways.md); implementation plan H13.15; `ops/data_origin.py` and the three service helpers; `milestones/M13.toml` (criteria OD-59, AC-13H-17) | None beyond what AC-13H-17 built as the safe default, which is now the agreed design: the mode is derived from `COMMERCE_ENV` / `TWIN_ENV` / `APP_ENV`; an unknown value refuses to start; synthetic records are refused in real mode at start-up and per operation; origin is carried through bundles, responses and labels |
+| **OD-60** | **AGREED** (Owner, 2026-12-21) | **Future identity review uses the existing Twin review workflow and authorised reviewer permissions. Review decisions are auditable. The five existing synthetic cases remain preserved without forced registration or resolution.** (Option (a) for future cases and (c) for the existing cases of run `75ba61c48a00fe88`.) | [M13 gap register §5](../m13/gap-register.md#5-identity-investigation-ac-13h-13--matters-b-c-and-d-closed); [12 — M5.2 identity operations](../12-m5-2-identity-operations.md); implementation plan H13.12; `milestones/M13.toml` (criteria OD-60, AC-13H-13) | No new workflow, role or resolution path: the existing review queue (`twin_reviewer` credential, designated reviewers, audited decisions) is the process. The five cases — two held candidates, one mismatched link, one ambiguous and one unresolved shop reference — stay exactly as recorded; no `shops.wsp_id` write, no forced registration, no nearest-building match |
+
+**What this update does not do.** It records no acceptance of M13 and no approval of anything outside the three
+entries. The engineering threshold is not Owner acceptance. The decisions referenced by the affected documents as still
+open (R-04 credential source, OD-38 / Q-06, OD-25, OD-22, OD-29, OD-31) are untouched.
+
+**Limit of the transcription.** The terms are those of §15.6 of the assignment as supplied to the engineering session.
+"ADC-01 – ADC-07 and ADC-10 within M13 – M16" is recorded as stated: the documents place those requirements inside the
+existing M13 – M16 milestones (M13 extended scope; M16 for the production operation of ADC-06 / ADC-07) and state no
+finer per-milestone split, because the assignment states none.
+
+| ID | Decision | Depends on | In force |
+|---|---|---|---|
+| OD-21 | Placement of the adaptive data-contribution requirements — **AGREED** (2026-12-21) | ADR-0014 | ADC-01 – 07, ADC-10 within M13 – M16; ADC-08 – 11 in the reference-label / calibration evaluation; ADC-06 / 07 production operation in M16; no separate roadmap |
+| OD-59 | Cross-service `PE_DATA_MODE` — **AGREED: not introduced** (2026-12-21) | two-tap direction | existing service settings; explicit per-record `origin=real` / `origin=synthetic` |
+| OD-60 | Identity review authority and process — **AGREED** (2026-12-21) | Twin review queue | existing Twin review workflow and reviewer permissions; decisions audited; the five synthetic cases preserved |

@@ -78,7 +78,7 @@ Commerce; M19 → M20 → M21 carry resources, availability and finance).
 Work packages: **H13-GAP** baseline and gap register · **H13-SF** Shop Floor authority and database security ·
 **H13-SEED** seeding safety and location integrity · **H13-REF** reference workflow and identity review cases ·
 **H13-FIN** financial capability hardening · **H13-ORIG** data origin. M13's existing scope (05 §6.9, AC-C13-1 … 5,
-OD-21) is unchanged; AC-C13-5 (Commerce security review closed) now has H13-SF and H13-FIN as inputs.
+OD-21 — AGREED by the Owner 2026-12-21, see the register) is unchanged; AC-C13-5 (Commerce security review closed) now has H13-SF and H13-FIN as inputs.
 
 ### Steps
 
@@ -96,7 +96,7 @@ OD-21) is unchanged; AC-C13-5 (Commerce security review closed) now has H13-SF a
 | H13.9 | **Seeding least privilege.** Ordinary seeding with no superuser; explicit target, mode, permission and write intention; production and unintended targets refused (extend the M11 seed tests, never weaken them) | `dev/seed/safety.py`, `dev/seed/tests/` | AC-13H-11 |
 | H13.10 | **Reference workflow.** Export and apply through `commerce_references`; the runtime role refused with a clear configuration error (never "5,000 unknown shops" as a result); missing credential and visibility failures are failures; result arithmetic processed = linked + ambiguous + unresolved + unknown + stale; reruns create no duplicate provenance or identity | Commerce reference export / apply, Twin link-references | AC-13H-12 |
 | H13.11 | **Read-only reconciliation of run `75ba61c48a00fe88`** (prepared command, read-only transaction): manifest vs rows for every phase and the counts of source 07 §1.1; 4,998 links attributable to development identities with provenance; 0 genuine admissions; financial tables at 0 and 250 receipts unchanged; `writes: 0` | `dev/seed/verify.py`, standing status | AC-13H-10 |
-| H13.12 | **Review cases** (matters B, C, D): trace the mismatched shop (shop, placement candidate, linked identity, provenance, cause); review both held candidates (duplicate / overlap / established identity / distinct building); confirm the ambiguous and unresolved shops stay unlinked; record everything in the gap register; resolve only through the authorised review workflow — authority is OD-60 | Twin identity review queue, reference results | AC-13H-13; OD-60 |
+| H13.12 | **Review cases** (matters B, C, D): trace the mismatched shop (shop, placement candidate, linked identity, provenance, cause); review both held candidates (duplicate / overlap / established identity / distinct building); confirm the ambiguous and unresolved shops stay unlinked; record everything in the gap register; resolve only through the authorised review workflow — authority is OD-60 (AGREED 2026-12-21: the existing Twin review workflow and reviewer permissions; the five existing synthetic cases are preserved, not resolved) | Twin identity review queue, reference results | AC-13H-13; OD-60 |
 | H13.13 | **Financial capability hardening** (M10 / WP-C10): default deny; Owner / Manager / Staff and delegation boundaries; tenant and shop isolation; atomicity; concurrent approval and submission; duplicate protection; attributable audit; state transitions; direct-SQL boundary — on disposable PostgreSQL | `commerce/services/financial_records.py`, `commerce/core/rls_financial.py` | AC-13H-15 |
 | H13.14 | **Financial usability**: every financial capability reachable and usable through its authorised screen (Money tab, delegations, statements) in a browser journey on the development tap; no activation, no fabricated approval, commissions `not_assessed` | `weespas-frontend/src/components/trade/seller/finance/` | AC-13H-16 |
 | H13.15 | **Data origin.** Per-record origin (`real` / `synthetic`) on Commerce businesses and shops and their references, carried in Weespas and Twin responses, eligibility decisions and frontend labels; never lost or changed between services; mismatched shop / business / identity origins refused when linking or deciding eligibility; process mode derived from the existing tap settings — default real, unknown or malformed refused, synthetic refused in production at startup and per operation. Whether a separate `PE_DATA_MODE` variable is added is OD-59 (safe default: no new mode — CLAUDE.md §2) | two-tap rule, Twin `data_origin`, Commerce development tables | AC-13H-17; OD-59 |
@@ -122,8 +122,8 @@ OD-21) is unchanged; AC-C13-5 (Commerce security review closed) now has H13-SF a
 | AC-13H-15 | H13-FIN | Financial authority holds on disposable PostgreSQL: default deny, role and delegation boundaries, tenant and shop isolation, atomicity, concurrent approval and submission, duplicate protection, attributable audit, valid state transitions, direct-SQL boundary |
 | AC-13H-16 | H13-FIN | Every financial capability is usable through its authorised screen in a browser journey on the development tap, with no activation, no fabricated Owner approval and unapproved commissions `not_assessed` |
 | AC-13H-17 | H13-ORIG | Record origin is carried through Commerce, Weespas, Twin, API responses, eligibility and frontend labels without loss; mismatched origins are refused when linking or deciding eligibility; the process mode defaults to real, refuses unknown values and refuses synthetic data in production at startup and per operation |
-| OD-59 | H13-ORIG | Owner decision: whether a cross-service `PE_DATA_MODE` setting is introduced in addition to the existing tap settings |
-| OD-60 | H13-REF | Owner decision: who may resolve development-identity review cases (held candidates, placement mismatch, ambiguous / unresolved references) and through which process |
+| OD-59 | H13-ORIG | Owner decision: whether a cross-service `PE_DATA_MODE` setting is introduced in addition to the existing tap settings — **AGREED 2026-12-21: not introduced** |
+| OD-60 | H13-REF | Owner decision: who may resolve development-identity review cases (held candidates, placement mismatch, ambiguous / unresolved references) and through which process — **AGREED 2026-12-21: the existing Twin review workflow and authorised reviewer permissions; the five existing cases preserved** |
 
 (Number 14 of the AC-13H series is intentionally unused: the resolution of review cases is the decision OD-60, not
 an engineering criterion.)
@@ -373,11 +373,12 @@ assessment.
 ## 4. Open decisions opened by this plan
 
 Full records are in the [owner-decision register](../insar-city-digital-twin/m5-2/owner-decision-register.md)
-(Update — 2026-12-19). None is decided.
+(Update — 2026-12-19). OD-59 and OD-60 were **AGREED by the Owner on 2026-12-21** ([register](../insar-city-digital-twin/m5-2/owner-decision-register.md#update-2026-12-21-od-21-od-59-od-60-agreed)); OD-61
+and OD-62 are not decided.
 
 | ID | Decision | Safe default in force | Gates |
 |---|---|---|---|
-| OD-59 | A cross-service `PE_DATA_MODE` beside the existing tap settings | no new mode; the mode is derived from `COMMERCE_ENV` / `TWIN_ENV` / `APP_ENV`; per-record origin carried | AC-13H-17 as specified with a new variable |
-| OD-60 | Authority and process for development-identity review cases | cases stay held / unlinked; investigation recorded | any resolution of matters B, C, D |
+| OD-59 | A cross-service `PE_DATA_MODE` beside the existing tap settings — **AGREED 2026-12-21: not introduced** | no new mode; the mode is derived from `COMMERCE_ENV` / `TWIN_ENV` / `APP_ENV`; per-record origin (`real` / `synthetic`) carried — now the agreed design | — |
+| OD-60 | Authority and process for development-identity review cases — **AGREED 2026-12-21: existing Twin review workflow and reviewer permissions, audited** | the five synthetic cases stay held / unlinked / recorded; investigation closed (AC-13H-13) | — |
 | OD-61 | BIM georeferencing tolerance; formats beyond `pe-bim-ifc-profile/1` | residuals reported, no accuracy claim; narrow profile (OD-56) | a stated georeferencing accuracy; wider formats |
 | OD-62 | The white paper's placement in M18 – M21 / M23 and its first supported set | criteria proposed; nothing built ahead of M18 | every AC-18C … AC-23C criterion |

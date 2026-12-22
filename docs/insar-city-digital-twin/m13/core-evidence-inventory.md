@@ -133,3 +133,81 @@ for M12 owner writes); the Weespas property owner area must proxy it — not bui
 
 Recorded by `dev/audit/pe-audit run M13 --criterion M13-CORE-1` / `M13-CORE-2`; see `milestones/STATUS.md`. Development
 evidence of this workstream: `~/.local/share/pe-evidence/2026-12-21-w2/m13-core/`.
+
+## 8. Addition of 2026-12-21 (completion round) — the browser journey, the reviewer's evidence view, and real-world validation
+
+*Dated addition; the sections above are kept as written. Live status is only in `milestones/STATUS.md`.*
+
+### 8.1 Why the browser check failed, and what changed
+
+The M13-CORE-1 `browser` check passed once (83 s) and then failed on the same tree. Two causes, both reproduced with
+traces (`~/.local/share/pe-evidence/2026-12-21-m13-completion/professional-verification/`):
+
+1. **Time budget.** The journey signs eight actors in, each loading the 3D workbench in software WebGL: 83 – 96 s
+   measured against the 90 s default of `twin/e2e/playwright.config.cjs`. The journey now states its own budget
+   (`test.setTimeout`), as the other long journeys of the suite do. No assertion, wait or threshold was relaxed.
+2. **Host network.** On the shared development host the network address of `eth1` is removed and re-added every 10 – 40 s
+   (netlink log kept with the evidence). Chromium aborts in-flight requests on an address change
+   (`net::ERR_NETWORK_CHANGED`), so a page load of the development server could end blank ("Failed to fetch dynamically
+   imported module"). This is a property of the host, not of the application; it is recorded as a limitation of every
+   browser run made there.
+
+Product changes made with it (the backend already returned these fields; no screen showed them — CLAUDE.md §5, no
+orphaned capability):
+
+- **The reviewer inspects the evidence it decides on.** Each credential in the review queue lists its supporting
+  document(s) (media type, size, SHA-256). "Open document (recorded)" fetches the bytes through the existing audited route
+  (`GET /v1/evidence/{file_uid}`), re-hashes them in the browser and states whether they match the SHA-256 recorded at
+  upload, then offers them as a download. Nothing is fetched before the click.
+- **The decision and its reason are readable.** The professional's own credential and the reviewer's queue show the last
+  recorded decision, the reviewer's reason and the time, and say that the check was made by a person ("document reviewed"
+  / "register looked up by hand") — **not an automatic register query**. A development credential carries the
+  "Development data" chip in the professional's own list too.
+- Files: `InSAR-Final-main/frontend/src/components/condition/InspectionPanel.tsx`; journeys
+  `twin/e2e/inspection.e2e.cjs`.
+
+### 8.2 What the browser journeys now drive
+
+| Step of the workflow | Journey 1 (verify → inspect → attest → owner reads) | Journey 2 (reject, suspend, refusals) |
+|---|---|---|
+| Professional signs in, opens the area, records a credential with its document | yes | yes (a second professional) |
+| Reviewer opens the case and inspects the evidence (document fetched, hash matches) | yes | yes |
+| Decision **verify** (reason recorded) | yes | — |
+| Decision **reject** (reason recorded; the credential leaves the queue) | — | yes |
+| Decision **suspend** (a credential in force) | — | yes |
+| Professional reads the outcome and the reason | yes (in force, "document reviewed") | yes (rejected; suspended) |
+| An account that is not a designated reviewer attempts the decision | undesignated staff: no queue | stranger, undesignated staff, the holder itself, the building owner → 403; no session → 401; nothing recorded; nor can they read the document |
+| A credential not in force is not treated as valid | — | an inspection on the rejected credential is refused |
+| "Development data" shown; never presented as genuinely verified | yes | yes |
+
+**Not driven, because it does not exist:** the contract defines the decisions verified / rejected / suspended / revoked
+(`twin/inspection/contract.py` `REVIEW_DECISIONS`; 06 §6.1). There is **no "request further evidence" decision** in the
+specification or the implementation, and none was invented. `revoked` is in the contract and the database and is tested
+against the database (`twin/tests/test_m13_evidence_quality.py`); the screen offers verify / reject / suspend.
+
+### 8.3 Professional verification (engineering) is not real-world validation
+
+Everything above is **development-pathway evidence**: synthetic professionals, synthetic credentials and documents, a
+development building identity, a TEST-FIXTURE reviewer designation in a throwaway database, a TEST session authority.
+It satisfies the engineering criteria only. **No genuine credential has been verified and no real inspection has been
+recorded. The real-world validation is NOT RUN** and stays open until each of the following exists — none of which
+engineering can produce:
+
+| # | Dependency | From whom | What it unblocks |
+|---|---|---|---|
+| 1 | A genuine registration document and registration number of a consenting, practising professional, with their authority to use it for this validation | the professional (through the Owner) | a genuine credential record |
+| 2 | An authoritative source to check it against — the issuing body's public register or written confirmation (R-04; DS-PRO-005 in the data-source catalogue: Engineers Board of Kenya, BORAQS — expected, NOT ACQUIRED, NOT VERIFIED as sources). No register is queried automatically; a designated person looks it up and records `manual_register_lookup` | the issuing authority; the Owner for access | verification with provenance (source, issuing authority, method, verifier, time) |
+| 3 | An Owner designation of a real credential reviewer (`twin_operator_designation`, capability `credential_review`) in a real database — empty everywhere today; engineering never writes one | Project Owner | an authorised reviewer decision |
+| 4 | A genuine, admitted, real-data building identity (none exists: 0 genuine admissions) and its owner's verified Weespas ownership attestation | real-data admission (M5.1 population; Owner) | an assignment and an inspection of a real subject at a real location |
+| 5 | A real inspection by that professional with genuine photographs (EXIF position) and report | the professional | inspection evidence linked to the professional, subject, location and review outcome |
+| 6 | A production (or production-like, non-development) environment with the real session authority | Owner / operations | the production tap; development records are refused there |
+
+What the software already guarantees for that validation, tested on disposable databases: source and issuing body are
+recorded with every credential; every verification carries its method, verifier, reason and time; an expired, lapsed,
+suspended, revoked, rejected or never-verified credential is not in force and issues nothing; a manual verification is
+labelled as a person's check; every decision and every read of C2 / C3 / C5 evidence is audited; a synthetic record
+cannot be presented as genuine (development flag in the database, label on every surface, refused on the production
+tap).
+
+OD-21 (the adaptive data-contribution placement), named as open in the sources line at the top of this record, was
+**AGREED by the Owner on 2026-12-21** (owner-decision register, Update — 2026-12-21). It changes nothing here.

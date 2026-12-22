@@ -10,7 +10,11 @@ design_docs = [
   "docs/insar-city-digital-twin/15-commerce-development-plan-m7-m13.md",
   "docs/product/implementation-plan-m13-m23.md",
 ]
-implementation_records = []
+implementation_records = [
+  "docs/commerce/wp-c13-acceptance-record.md",
+  "docs/insar-city-digital-twin/m13/core-evidence-inventory.md",
+  "docs/insar-city-digital-twin/m13/gap-register.md",
+]
 
 
 [[sources]]
@@ -105,7 +109,7 @@ safe_default = "The adaptive data-contribution platform is PLANNED only (accepta
 owner_decision = "OD-21"
 [criteria.check]
 type = "evidence"
-threshold = "NEEDS OWNER DECISION"
+threshold = "the Owner's recorded decision — the owner-decision register (Update — 2026-12-21) records \"AGREED (Owner, 2026-12-21): ADC-01 – ADC-07 and ADC-10 within M13 – M16; ADC-08 – ADC-11 in the reference-label and calibration evaluation; ADC-06 / ADC-07 production operation in M16; no separate ADC roadmap\"; it becomes a result here only through `pe-audit record` with that record as evidence"
 
 [[criteria]]
 id = "AC-C13-1"
@@ -462,9 +466,10 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["docs/insar-city-digital-twin/m13/gap-register.md"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "evidence"
+threshold = "a read-only reconciliation of run 75ba61c48a00fe88 against the standing development databases (0 writes; the seed is never rerun), recorded with `pe-audit record` and its evidence file: the counts of source 07 §1.1 with every discrepancy stated, link provenance, 0 genuine admissions, financial tables at 0, the 250 receipts present; written up in the gap register §6. A long external run — not executable by `pe-audit run`"
 
 [[criteria]]
 id = "AC-13H-11"
@@ -507,9 +512,10 @@ class = "engineering"
 gate = "blocking"
 added = "2026-12-19"
 kind = "hardening"
+paths = ["docs/insar-city-digital-twin/m13/gap-register.md"]
 [criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+type = "evidence"
+threshold = "a read-only investigation of matters B, C and D on the standing development databases (0 writes), recorded with `pe-audit record` and its evidence files: each case by stable record id with its cause; both candidates still held; the ambiguous and unresolved shops still unlinked; no shops.wsp_id write, nearest-building match or fabricated identity; written up in the gap register §5. Not executable by `pe-audit run`"
 
 [[criteria]]
 id = "AC-13H-15"
@@ -610,7 +616,7 @@ owner_decision = "OD-59"
 added = "2026-12-19"
 [criteria.check]
 type = "evidence"
-threshold = "NEEDS OWNER DECISION"
+threshold = "the Owner's recorded decision — the owner-decision register (Update — 2026-12-21) records \"AGREED (Owner, 2026-12-21): no global PE_DATA_MODE; the existing service-level settings stay; records carry explicit origin=real / origin=synthetic\"; it becomes a result here only through `pe-audit record` with that record as evidence"
 
 [[criteria]]
 id = "OD-60"
@@ -624,4 +630,4 @@ owner_decision = "OD-60"
 added = "2026-12-19"
 [criteria.check]
 type = "evidence"
-threshold = "NEEDS OWNER DECISION"
+threshold = "the Owner's recorded decision — the owner-decision register (Update — 2026-12-21) records \"AGREED (Owner, 2026-12-21): future identity review uses the existing Twin review workflow and authorised reviewer permissions; decisions are auditable; the five existing synthetic cases are preserved without forced registration or resolution\"; it becomes a result here only through `pe-audit record` with that record as evidence"

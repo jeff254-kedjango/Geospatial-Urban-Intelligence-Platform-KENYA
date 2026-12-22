@@ -1,100 +1,198 @@
 {
   "criteria": {
     "AC-C8-1": {
-      "date": "2026-12-06",
+      "changed_paths": 13,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-1-225059.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-1-225059.junit.xml tests/test_tenant_isolation_api.py",
+      "counts": {
+        "collected": 4,
+        "failed": 0,
+        "passed": 4,
+        "skipped": 0
+      },
+      "date": "2026-12-21T22:50:59+03:00",
+      "duration_s": 265.6,
       "evidence": [
-        "~/.local/share/pe-evidence/m8-s7b1ace5/commerce/ac-c8-1-api-isolation-postgres.log"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-1-225059.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-1-225059.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-1-225059.meta"
       ],
-      "limitations": "92 routes × Owner, Manager and Staff of A aimed at B. The evidence directory is not present on the machine of 2026-12-15 (record §7.3 no. 5). The WP-C8 criteria were not re-established as a whole afterwards; this file was re-run on 2026-12-15 (WP-C9 record §7.3 runs 05 / 06, §7.4 \"Business and shop isolation at the API\": PASS).",
-      "record": "docs/commerce/wp-c8-acceptance-record.md#1-acceptance-criteria",
-      "seal": "23a3e68e4b5880aee1064226b10eae1232cfcfa925cf4f44ca4e09cde5c2601c",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "7b1ace5 + uncommitted (committed as 6934d44)"
+      "exit_code": 0,
+      "files": 31,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "886cf0c64d2480730c840491afad8d4a37e58a9dc614405bc822d109047570af",
+      "seal": "652f0b509a134e155e8600c5a1ea9e486d6ce9589c6944a436656baa6721ccc3",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C8-2": {
-      "date": "2026-12-06",
+      "changed_paths": 16,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-2-225535.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-2-225535.junit.xml tests/test_governance_isolation_postgres.py tests/test_tenant_isolation_postgres.py -k not test_ac_c8_4 and not test_ac_c8_5 and not test_ac_c8_8",
+      "counts": {
+        "collected": 160,
+        "failed": 0,
+        "passed": 160,
+        "skipped": 0
+      },
+      "date": "2026-12-21T22:55:35+03:00",
+      "duration_s": 104.9,
       "evidence": [
-        "~/.local/share/pe-evidence/m8-s7b1ace5/commerce/ac-c8-2-4-5-8-database-and-readiness-realroles.log"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-2-225535.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-2-225535.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-2-225535.meta"
       ],
-      "limitations": "The evidence directory is not present on the machine of 2026-12-15 (record §7.3 no. 5). The pinned reach matrix changed on 2026-12-15 for OD-30 (record §7.2: 18 cross-boundary writes, 47 forgery statements); the file was re-run that day (WP-C9 record §7.3 run 03: 160 passed).",
-      "record": "docs/commerce/wp-c8-acceptance-record.md#1-acceptance-criteria",
-      "seal": "d3d6b93c1714e3f8c1680ee4034bd8c2ccaa37c698f74dbe10d665f87505f48b",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "7b1ace5 + uncommitted (committed as 6934d44)"
+      "exit_code": 0,
+      "files": 8,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "d57a526a21e191f5ea9dee84f3e4c499a62d598464e3af6fdc2c223dc623056b",
+      "seal": "cc508ced1aa54aa5ca5328ab6e1bec04d33d1e90903ab0c1bed0d708e649188e",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C8-3": {
-      "date": "2026-12-06",
+      "changed_paths": 18,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-3-225747.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-3-225747.junit.xml tests/test_public_discovery_fields.py",
+      "counts": {
+        "collected": 5,
+        "failed": 0,
+        "passed": 5,
+        "skipped": 0
+      },
+      "date": "2026-12-21T22:57:47+03:00",
+      "duration_s": 58.3,
       "evidence": [
-        "~/.local/share/pe-evidence/m8-s7b1ace5/commerce/ac-c8-3-public-discovery-postgres.log"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-3-225747.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-3-225747.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-3-225747.meta"
       ],
-      "limitations": "Recorded wording: \"NOT VERIFIED as written; PASS for what is tested\" (4 tests, 18 discovery routes). Unchanged on 2026-12-15 (WP-C9 record §7.4, §7.8 no. 6). The evidence directory is not present on the machine of 2026-12-15.",
-      "record": "docs/commerce/wp-c8-acceptance-record.md#1-acceptance-criteria",
-      "seal": "0224822efb1e1579563830b95be6034ef257f2841a92b012ac33ae89f7ce2d47",
-      "source": "historical-record",
-      "status": "NOT VERIFIED",
-      "tree": "7b1ace5 + uncommitted (committed as 6934d44)"
+      "exit_code": 0,
+      "files": 7,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "limitations": "NOT VERIFIED as written (WP-C8 record §1, §3): the test proves that discovery works without shop context, that no never-public field or private value is in any response and that each route's field set is pinned — but fields that were public before WP-C8 and are not in 15 §14.2's list remain public (pinned as BEYOND_14_2), as do the M9 fields of WP-C9 record §5. Removing them is the Owner's decision: M8-OD-PUBLIC-FIELDS.",
+      "paths_sha256": "6d3f5c6f9fbc5f2cd68c61fe6bde33e1622ea1c7a6db4db1f151f095e1e1762f",
+      "seal": "89a2137f5e0ef31e824b2886c94c6b7eac10c9727aa793cfcff2bb2591ef20c1",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
     },
     "AC-C8-4": {
-      "date": "2026-12-06",
+      "changed_paths": 18,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-4-225907.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-4-225907.junit.xml tests/test_governance_isolation_postgres.py::test_ac_c8_4_one_thousand_interleaved_requests_of_two_shops_on_a_shared_pool_leak_nothing",
+      "counts": {
+        "collected": 1,
+        "failed": 0,
+        "passed": 1,
+        "skipped": 0
+      },
+      "date": "2026-12-21T22:59:07+03:00",
+      "duration_s": 122.5,
       "evidence": [
-        "~/.local/share/pe-evidence/m8-s7b1ace5/commerce/commerce-c8-pool-interleaved.json"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-4-225907.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-4-225907.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-4-225907.meta"
       ],
-      "limitations": "1 040 API requests, 8 threads, a pool of 2 connections as commerce_app: 0 leaks, 0 errors. Evidence directory not present on the machine of 2026-12-15. A different, transaction-level pool test of M7 (test_no_context_leaks_across_2000_…) is recorded FAIL (environmental) — NOT VERIFIED on 2026-12-16 (register §15 R3-POOL).",
-      "record": "docs/commerce/wp-c8-acceptance-record.md#1-acceptance-criteria",
-      "seal": "d08f2fd531fd5e3958c1cdd87c28d203c8c9395f2209ce62eec4fc6c123644ab",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "7b1ace5 + uncommitted (committed as 6934d44)"
+      "exit_code": 0,
+      "files": 5,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "99ea13dccb98fe506f2b016eae6a356b021e13919100650a36a9c0e8839bf0cb",
+      "seal": "3e6ad1bd2623bd2e0886dc3b677f3acd714eafbf18c6df6f6fd05800b7aaa38a",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C8-5": {
-      "date": "2026-12-06",
+      "changed_paths": 22,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-5-231440.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-5-231440.junit.xml tests/test_revocation_midsession.py tests/test_governance_isolation_postgres.py::test_ac_c8_5_a_revoked_membership_is_refused_on_the_next_statement_of_an_open_transaction tests/test_governance_isolation_postgres.py::test_ac_c8_5_a_membership_past_its_end_is_refused_on_the_next_statement",
+      "counts": {
+        "collected": 7,
+        "failed": 0,
+        "passed": 7,
+        "skipped": 0
+      },
+      "date": "2026-12-21T23:14:40+03:00",
+      "duration_s": 43.7,
       "evidence": [
-        "~/.local/share/pe-evidence/m8-s7b1ace5/commerce/ac-c8-5-revocation-api-postgres.log"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-5-231440.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-5-231440.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-5-231440.meta"
       ],
-      "limitations": "Evidence directory not present on the machine of 2026-12-15. test_revocation_midsession.py grew from 3 to 5 tests on 2026-12-15 (OD-30) and was re-run (WP-C9 record §7.3 runs 01 / 02; §7.4 \"Mid-session refusal\": PASS).",
-      "record": "docs/commerce/wp-c8-acceptance-record.md#1-acceptance-criteria",
-      "seal": "9f4857e9d52e447cfaecc319d0a0b27153cd495dce1e06c9129951af3e98c435",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "7b1ace5 + uncommitted (committed as 6934d44)"
+      "exit_code": 0,
+      "files": 7,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "2be86791474452706ca0b686bdf6160cc62e8884aa5d2f01c73cfb50e906ab5d",
+      "seal": "f343ceee1e38d847a3303a32b535f5282a267d96215ce5177820a0f2e4e46933",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C8-6": {
-      "date": "2026-12-06",
+      "changed_paths": 24,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-6-233848.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-6-233848.junit.xml tests/test_permission_coverage.py",
+      "counts": {
+        "collected": 7,
+        "failed": 0,
+        "passed": 7,
+        "skipped": 0
+      },
+      "date": "2026-12-21T23:38:48+03:00",
+      "duration_s": 9.0,
       "evidence": [
-        "~/.local/share/pe-evidence/m8-s7b1ace5/commerce/ac-c8-6-permission-coverage-sqlite.log"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-6-233848.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-6-233848.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-6-233848.meta"
       ],
-      "limitations": "Evidence directory not present on the machine of 2026-12-15; the file was re-run that day (WP-C9 record §7.3 runs 01 / 02).",
-      "record": "docs/commerce/wp-c8-acceptance-record.md#1-acceptance-criteria",
-      "seal": "f9544e1aaf8c64aca07923153ed4eb8cec583f7adbdddb8eae66cc5638032492",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "7b1ace5 + uncommitted (committed as 6934d44)"
+      "exit_code": 0,
+      "files": 27,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "4298d092b20ef0f2a1d2a7176b56e438a3dcbb3df76befcd6a60f37a70e4f1d4",
+      "seal": "c2139697a68ee7bf22faef7492da339e657d82580926acb616cad75690f76634",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C8-7": {
-      "date": "2026-12-06",
+      "changed_paths": 25,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-7-234629.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-7-234629.junit.xml tests/test_permission_engine.py -k test_ac_c8_7 or test_the_database_refuses_a_decision_that_claims_an_approval_it_does_not_have",
+      "counts": {
+        "collected": 8,
+        "failed": 0,
+        "passed": 8,
+        "skipped": 0
+      },
+      "date": "2026-12-21T23:46:29+03:00",
+      "duration_s": 47.5,
       "evidence": [
-        "~/.local/share/pe-evidence/m8-s7b1ace5/commerce/ac-c8-7-permission-engine-approvals-postgres.log"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-7-234629.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-7-234629.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M8/AC-C8-7-234629.meta"
       ],
-      "limitations": "Recorded wording: \"PASS (mechanism only; no production route is approval-required under the safe minimum, so no production operation exercises it)\". Evidence directory not present on the machine of 2026-12-15.",
-      "record": "docs/commerce/wp-c8-acceptance-record.md#1-acceptance-criteria",
-      "seal": "158644858433166d99ec25666d129b82a4d122370476c4b748f37afa93fb1e94",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "7b1ace5 + uncommitted (committed as 6934d44)"
+      "exit_code": 0,
+      "files": 6,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "limitations": "Mechanism only: proven on a probe route under a synthetic, test-only grid. No production route is approval-required under the policy in force, so no production operation exercises it; approvals are in-app decisions (no PIN) — WP-C8 record §1, §5.",
+      "paths_sha256": "d302b10aedd4d704508398d4236f677513c54476bad3e1737a87f02357138bf0",
+      "seal": "7be06332922463a4e1e11c3c117ba93680736d2ec288c838f1a3f1513181abc2",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
     },
     "AC-C8-8": {
-      "date": "2026-12-06",
+      "changed_paths": 26,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M8/AC-C8-8-000531.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M8/AC-C8-8-000531.junit.xml tests/test_governance_isolation_postgres.py -k test_ac_c8_8",
+      "counts": {
+        "collected": 3,
+        "failed": 0,
+        "passed": 3,
+        "skipped": 0
+      },
+      "date": "2026-12-22T00:05:31+03:00",
+      "duration_s": 12.9,
       "evidence": [
-        "~/.local/share/pe-evidence/m8-s7b1ace5/commerce/ac-c8-2-4-5-8-database-and-readiness-realroles.log"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M8/AC-C8-8-000531.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M8/AC-C8-8-000531.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M8/AC-C8-8-000531.meta"
       ],
-      "limitations": "Evidence directory not present on the machine of 2026-12-15; the file was re-run that day (WP-C9 record §7.3 run 03).",
-      "record": "docs/commerce/wp-c8-acceptance-record.md#1-acceptance-criteria",
-      "seal": "361096f772f2703fd716c194f16713c4d8c4c1f48c413d6885997485934c9291",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "7b1ace5 + uncommitted (committed as 6934d44)"
+      "exit_code": 0,
+      "files": 6,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "edbf0ef3eba71de1576839269801addb787bd20eb70593d4888f9011987a9596",
+      "seal": "f30a7781416378f101179e3466b0f7f62b3d5b6059d37404749142013ae56564",
+      "source": "run",
+      "status": "PASS"
     },
     "H1": {
       "date": "2026-12-07",

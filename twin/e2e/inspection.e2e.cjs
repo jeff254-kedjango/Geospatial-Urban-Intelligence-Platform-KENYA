@@ -11,6 +11,15 @@
 // position read and the PostGIS distance check, the web client. WHAT IS NOT: the session authority is the TEST stand-in
 // (authority_stub.py); the building is a DEVELOPMENT (test) identity; every account, credential, photo and document is a
 // SYNTHETIC fixture; the reviewer designation is a TEST FIXTURE. Nothing here is real-data evidence.
+//
+// 2026-12-21 (M13 completion round). (a) Each journey states its own time budget: the first one signs eight actors in,
+// each loading the 3D workbench in software WebGL, and measured 83 – 96 s against the 90 s default of the configuration
+// (it passed at 83 s and timed out at 92 s on the same tree) — the convention of the long journeys of this suite
+// (identity-responsiveness, urban-panel). No assertion, wait or threshold was relaxed. (b) The reviewer now INSPECTS the
+// evidence it decides on (the document is fetched through the audited route and re-hashed in the browser), and the
+// professional reads the recorded decision and its reason. (c) A second journey exercises the other decisions the
+// contract defines — reject, suspend — and the refusal of every account that is not a designated reviewer. The
+// contract (twin/inspection/contract.py REVIEW_DECISIONS) has no "request further evidence" decision: none is driven.
 const fs = require('fs');
 const { test, expect, request: playwrightRequest } = require('@playwright/test');
 
@@ -72,6 +81,7 @@ async function open(browser, sub, role) {
 test.describe.configure({ mode: 'serial' });
 
 test('a professional is verified by a reviewer, submits inspection evidence, attests it, and the owner reads it', async ({ browser }, testInfo) => {
+  test.setTimeout(300_000);
   // 1. the professional records a credential with its document — pending until a reviewer acts
   const pro = await open(browser, INSPECTOR, 'user');
   await pro.panel.getByTestId('professional-load').click();
@@ -94,6 +104,11 @@ test('a professional is verified by a reviewer, submits inspection evidence, att
   const item = rev.panel.getByTestId('review-item').filter({ hasText: REG });
   await expect(item).toBeVisible();
   await expect(item).toContainText('Development data');
+  // the reviewer inspects the evidence it decides on: one supporting document, fetched on the click (an audited read),
+  // re-hashed in the browser and equal to the SHA-256 the service recorded at upload
+  await expect(item.getByTestId('review-document')).toHaveCount(1);
+  await item.getByTestId('review-document-open').click();
+  await expect(item.getByTestId('review-document-checked')).toHaveAttribute('data-match', 'true');
   await item.getByRole('textbox', { name: 'Reason (recorded)' }).fill('registration document checked (TEST FIXTURE)');
   await item.getByTestId('review-verify').click();
   await expect(rev.panel.getByTestId('review-item').filter({ hasText: REG }).getByTestId('review-state')).toContainText('Verified (document reviewed)');
@@ -118,6 +133,14 @@ test('a professional is verified by a reviewer, submits inspection evidence, att
   await panel.getByTestId('inspections-load').click();
   await expect(panel.getByTestId('inspections')).toHaveAttribute('data-capacity', 'assigned_professional');
   await expect(panel.getByTestId('inspections-development-data')).toBeVisible();
+  // the professional reads the outcome: in force, by a person's document review (never an automatic register check),
+  // with the reviewer's recorded reason — and still labelled development data
+  const verified = panel.getByTestId('my-credential').filter({ hasText: REG });
+  await expect(verified).toHaveAttribute('data-in-force', 'true');
+  await expect(verified).toContainText('Verified (document reviewed)');
+  await expect(verified.getByTestId('credential-latest-review')).toContainText('registration document checked (TEST FIXTURE)');
+  await expect(verified.getByTestId('credential-latest-review')).toContainText('not an automatic register query');
+  await expect(verified).toContainText('Development data');
   const form = panel.getByTestId('inspection-submit');
   await form.getByTestId('inspection-findings-input').fill('Hairline cracking at the north-east corner (TEST FIXTURE).');
   await form.getByTestId('inspection-scope-input').fill('external walls (TEST FIXTURE)');
@@ -181,4 +204,98 @@ test('a professional is verified by a reviewer, submits inspection evidence, att
   for (const c of [pro3.context, rev2.context, own.context, str.context]) await c.close();
   await proApi.dispose();
   await ownerApi.dispose();
+});
+
+test('a reviewer rejects and suspends with a recorded reason; the professional reads each outcome; nobody else can decide', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const SECOND = 'weespas-pro-e2e-0302';
+  const REG2 = `${REG}-R`;
+  const decision = (reason) => ({ decision: 'verified', method: 'document_review', reason,
+                                  reverify_by: new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10) });
+  const api = async (sub, role) => playwrightRequest.newContext({ baseURL: state.api_url,
+    extraHTTPHeaders: sub ? { Authorization: `Bearer ${await token(sub, role)}` } : {} });
+
+  // 1. a second professional records a credential with its document
+  const pro = await open(browser, SECOND, 'user');
+  await pro.panel.getByTestId('professional-load').click();
+  await pro.panel.getByTestId('credential-open').click();
+  await pro.panel.getByTestId('credential-body').fill('Board of Registration of Architects (TEST FIXTURE)');
+  await pro.panel.getByTestId('credential-number').fill(REG2);
+  await pro.panel.getByTestId('credential-document').setInputFiles({ name: 'registration.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await pro.panel.getByTestId('credential-submit').click();
+  await expect(pro.panel.getByTestId('my-credential').filter({ hasText: REG2 })).toContainText('Pending verification');
+  await pro.context.close();
+  const holderApi = await api(SECOND, 'user');
+  const pending = (await (await holderApi.get('/v1/professional/me')).json()).credentials.find((c) => c.registration_number === REG2);
+  expect(pending.in_force).toBe(false);
+  expect(pending.latest_review).toBeNull();
+  expect(pending.development_data).toBe(true);                       // a synthetic credential is labelled, never genuine
+  expect(pending.documents).toHaveLength(1);                         // the evidence is kept with THIS professional's credential
+  const uid = pending.credential_uid;
+  const fileUid = pending.documents[0].file_uid;
+
+  // 2. the same decision call the screen makes, from every account that is not a designated reviewer of somebody
+  //    else's credential: refused by the service (the database decides), and nothing is recorded
+  for (const [who, sub, role, want] of [['a stranger', STRANGER, 'user', 403], ['an undesignated staff member', 'weespas-staff-e2e-0499', 'staff', 403],
+                                        ['the holder itself', SECOND, 'user', 403], ['the building owner', OWNER, 'agent', 403],
+                                        ['nobody (no session)', null, null, 401]]) {
+    const ctx = await api(sub, role);
+    const r = await ctx.post(`/v1/professional/credentials/${uid}/reviews`, { data: decision(`unauthorised attempt by ${who}`) });
+    expect(r.status(), `${who} → ${r.status()} ${await r.text()}`).toBe(want);
+    if (sub && sub !== SECOND) {                                     // nor may they read the holder's document
+      const f = await ctx.get(`/v1/evidence/${fileUid}`);
+      expect([403, 404], `${who} reading the document → ${f.status()}`).toContain(f.status());
+    }
+    await ctx.dispose();
+  }
+  const still = (await (await holderApi.get('/v1/professional/me')).json()).credentials.find((c) => c.credential_uid === uid);
+  expect(still.in_force).toBe(false);
+  expect(still.latest_review).toBeNull();
+
+  // 3. the designated reviewer inspects the document and REJECTS it with a reason; then SUSPENDS the credential the
+  //    first journey verified
+  const rev = await open(browser, M.reviewer, 'staff');
+  await rev.panel.getByTestId('review-load').click();
+  const item = rev.panel.getByTestId('review-item').filter({ hasText: REG2 });
+  await expect(item).toContainText('Development data');
+  await item.getByTestId('review-document-open').click();
+  await expect(item.getByTestId('review-document-checked')).toHaveAttribute('data-match', 'true');
+  await item.getByRole('textbox', { name: 'Reason (recorded)' }).fill('the document does not show a current registration (TEST FIXTURE)');
+  await item.getByTestId('review-reject').click();
+  await expect(rev.panel.getByTestId('review-item').filter({ hasText: REG2 })).toHaveCount(0);   // a rejected credential leaves the queue
+  const first = rev.panel.getByTestId('review-item').filter({ hasText: REG }).filter({ hasNotText: REG2 });
+  await expect(first.getByTestId('credential-latest-review')).toHaveAttribute('data-decision', 'verified');   // the earlier decision is still on record
+  await first.getByRole('textbox', { name: 'Reason (recorded)' }).fill('suspended pending re-verification (TEST FIXTURE)');
+  await first.getByTestId('review-suspend').click();
+  await expect(rev.panel.getByTestId('review-item').filter({ hasText: REG }).filter({ hasNotText: REG2 }).getByTestId('review-state')).toContainText('Not in force: suspended');
+  await rev.context.close();
+
+  // 4. each professional reads their own outcome, with the recorded reason; neither credential is in force
+  const pro2 = await open(browser, SECOND, 'user');
+  await pro2.panel.getByTestId('professional-load').click();
+  const rejected = pro2.panel.getByTestId('my-credential').filter({ hasText: REG2 });
+  await expect(rejected).toHaveAttribute('data-in-force', 'false');
+  await expect(rejected).toContainText('Not in force: rejected');
+  await expect(rejected.getByTestId('credential-latest-review')).toContainText('the document does not show a current registration (TEST FIXTURE)');
+  await expect(rejected).toContainText('Development data');
+  await pro2.context.close();
+  const pro3 = await open(browser, INSPECTOR, 'user');
+  await pro3.panel.getByTestId('professional-load').click();
+  const suspended = pro3.panel.getByTestId('my-credential').filter({ hasText: REG }).filter({ hasNotText: REG2 });
+  await expect(suspended).toHaveAttribute('data-in-force', 'false');
+  await expect(suspended).toContainText('Not in force: suspended');
+  await expect(suspended.getByTestId('credential-latest-review')).toContainText('suspended pending re-verification (TEST FIXTURE)');
+  await pro3.context.close();
+
+  // 5. a credential that is not in force is not treated as valid: the owner's assignment of the rejected one is refused
+  const ownerApi = await api(OWNER, 'agent');
+  const asg = await ownerApi.post(`/v1/assets/${encodeURIComponent(M.wsp_id)}/inspection-assignments`, {
+    headers: { 'X-Weespas-Ownership-Attestation': await attestation(OWNER) },
+    data: { action: 'assign', credential_uid: uid, scope: 'TEST FIXTURE', valid_until: new Date(Date.now() + 86400_000).toISOString() } });
+  const insp = await holderApi.post('/v1/inspections', { data: { wsp_id: M.wsp_id, credential_uid: uid, inspected_on: new Date().toISOString().slice(0, 10),
+    method: 'visual_external', findings: 'TEST FIXTURE', scope: 'TEST FIXTURE', idempotency_key: `e2e-${Date.now().toString(36)}`,
+    files: [{ category: 'inspection_report', content_base64: PDF.toString('base64') }] } });
+  expect(insp.status(), `an inspection on a rejected credential (assignment answered ${asg.status()}) → ${insp.status()} ${await insp.text()}`).toBeGreaterThanOrEqual(400);
+  await ownerApi.dispose();
+  await holderApi.dispose();
 });

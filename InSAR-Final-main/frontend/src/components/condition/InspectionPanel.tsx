@@ -39,6 +39,48 @@ function credentialState(c: CredentialSummary): string {
   return `Not in force: ${c.latest_review.decision}`;
 }
 
+/** The last recorded decision on a credential — who decided is never shown; the reason and the time are (the record is append-only). */
+function LatestReview({ c }: { c: CredentialSummary }) {
+  const r = c.latest_review;
+  if (!r) return null;
+  return (
+    <p className={`${small} mt-1`} data-testid="credential-latest-review" data-decision={r.decision}>
+      Last decision: {r.decision} by a designated reviewer ({r.method === "manual_register_lookup" ? "register looked up by hand" : "document reviewed"} — a person's check, not an automatic register query) on {when(r.at)}. Reason: {r.reason}
+    </p>
+  );
+}
+
+const hex = (buf: ArrayBuffer) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+
+/** One supporting document of a credential: fetched on an explicit action (an AUDITED read), re-hashed in the browser and
+ *  compared with the SHA-256 the service recorded at upload, then offered as a download. Nothing is fetched before the click. */
+function CredentialDocument({ d }: { d: NonNullable<CredentialSummary["documents"]>[number] }) {
+  const [state, setState] = useState<{ s: "idle" } | { s: "busy" } | { s: "ok"; url: string; bytes: number; match: boolean } | { s: "error"; error: TwinApiError }>({ s: "idle" });
+  const open = () => {
+    setState({ s: "busy" });
+    inspectionApi.file(`/v1/evidence/${encodeURIComponent(d.file_uid)}`)
+      .then(async (blob) => {
+        const digest = hex(await crypto.subtle.digest("SHA-256", await blob.arrayBuffer()));
+        setState({ s: "ok", url: URL.createObjectURL(blob), bytes: blob.size, match: digest === d.sha256 });
+      })
+      .catch((err) => setState({ s: "error", error: asError(err, "The document could not be read") }));
+  };
+  return (
+    <li className="flex flex-wrap items-center gap-1" data-testid="review-document" data-file={d.file_uid}>
+      <span className="text-slate-300">Supporting document ({d.media_type}, {d.bytes} bytes)</span>
+      <code className="text-[10px] text-slate-400" title={d.sha256}>sha256 {d.sha256.slice(0, 12)}…</code>
+      {state.s !== "ok" && <button type="button" className={button} disabled={state.s === "busy"} onClick={open} data-testid="review-document-open">{state.s === "busy" ? "Reading…" : "Open document (recorded)"}</button>}
+      {state.s === "ok" && (
+        <span data-testid="review-document-checked" data-match={state.match ? "true" : "false"}>
+          <Chip tone={state.match ? "green" : "red"}>{state.match ? "matches the SHA-256 recorded at upload" : "DOES NOT match the recorded SHA-256"}</Chip>{" "}
+          <a className="text-signal-cyan underline" href={state.url} download={`credential-document-${d.file_uid}`}>Save ({state.bytes} bytes)</a>
+        </span>
+      )}
+      {state.s === "error" && <span className="text-signal-red" role="alert" data-testid="review-document-error">{state.error.message}</span>}
+    </li>
+  );
+}
+
 function Reason({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
   return (
     <>
@@ -217,6 +259,13 @@ function ReviewItem({ c, onDone }: { c: CredentialSummary; onDone: () => void })
         {c.development_data && <Chip tone="amber">Development data</Chip>}
       </div>
       <p className={`${small} mt-1`} data-testid="review-state">{credentialState(c)}</p>
+      <LatestReview c={c} />
+      {c.documents && c.documents.length > 0 && (
+        <ul className="m-0 mt-1 flex list-none flex-col gap-1 p-0" data-testid="review-documents">
+          {c.documents.map((d) => <CredentialDocument key={d.file_uid} d={d} />)}
+        </ul>
+      )}
+      {c.documents && c.documents.length === 0 && <p className={`${small} mt-1`} data-testid="review-no-document">No supporting document is recorded with this credential.</p>}
       <label htmlFor={`rv-method-${c.credential_uid}`} className={labelCls}>How you checked it</label>
       <select id={`rv-method-${c.credential_uid}`} className={input} value={method} onChange={(e) => setMethod(e.target.value)}>
         <option value="document_review">I reviewed the registration document</option>
@@ -293,6 +342,8 @@ function Panel({ wspId }: { wspId: string }) {
               {me.view.credentials.map((c) => (
                 <li key={c.credential_uid} className="text-xs text-slate-300" data-testid="my-credential" data-in-force={c.in_force ? "true" : "false"}>
                   {c.body} · reg. {c.registration_number} — {credentialState(c)}
+                  {c.development_data && <> <Chip tone="amber">Development data</Chip></>}
+                  <LatestReview c={c} />
                 </li>
               ))}
             </ul>

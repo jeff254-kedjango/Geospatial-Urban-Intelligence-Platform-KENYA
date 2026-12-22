@@ -104,12 +104,12 @@ id that 15 §12 names for a feature among that feature's criteria. AC-C13-4 is w
 
 - **F-05** — 15 §12 names `test_shop_location.py`; it is a target of `M7:AC-C7-4`.
 - **F-09** — adds `M9:CW-C9-OD30` (Manager governance as decided, OD-30) beside the AC ids 15 §12 names.
-- **F-10** — 15 §12 names `test_memberships.py`; no milestone criterion runs that file today. The row uses
-  `M9:CW-C9-OD30` (staff management), and the check reports the named file as **not wired** until a criterion runs it.
+- **F-10** — 15 §12 names `test_memberships.py`; since 2026-12-21 it is a target of `M9:CW-C9-OD30` (staff
+  management), the row's criterion. (Until that date no criterion ran the file and the check reported it not wired.)
 - **F-12** — `test_permission_engine.py` is a target of `M8:AC-C8-7`. **F-29** — `test_refunds_linked.py` is a target
   of `M10:AC-C10-2`. **F-32** — `test_financial_delegation.py` is a target of `M10:AC-C10-3`.
-- **F-20** — 15 §12 names `test_offers.py`; no milestone criterion runs it today. The row uses `M9:AC-C9-2`, and the
-  check reports the named file as **not wired**.
+- **F-20** — 15 §12 names `test_offers.py`; since 2026-12-21 it is a target of `M9:AC-C9-2`, the row's criterion.
+  (Until that date no criterion ran the file and the check reported it not wired.)
 - **F-25** — adds `M12:AC-C12-2` (the conversations the row's "(+ conversations M12)" refers to).
 - **F-34 … F-36** — 15 §12 names `test_notification_channels.py`; it is the target of `M10:H-C10-13`.
 - **F-37** — adds `M10:H-C10-10` (the receipt outbox).

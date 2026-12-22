@@ -270,8 +270,11 @@ def test_discovery_and_public_shop_reads_disclose_no_private_business_record(cli
             assert private not in r.text, (r.request.url.path, private)
         assert "registration" not in r.text and "legal_name" not in r.text and "owner_user_uuid" not in r.text
     item = public[0].json()["shops"][0]
+    # M14 (H14.2, 2026-12-20): + development_data (synthetic provenance — about the record, no person). The same
+    # exact allow-list is pinned in test_building_identity.py and test_public_discovery_fields.py; this copy was
+    # missed by that change (found by the AC-C7-4 re-run of 2026-12-21). Still an exact set: any other new field fails.
     assert set(item) == {"wsp_id", "shop_id", "business_id", "name", "category",
-                         "floor", "unit", "shop_number", "entrance", "wayfinding"}
+                         "floor", "unit", "shop_number", "entrance", "wayfinding", "development_data"}
     # the owner — and only the owner — reads the private record
     own = client.get(f"{API}/businesses/{market['alpha']['business_id']}", headers=_auth("owner-1")).json()
     assert (own["registration_reference"], own["legal_name"], own["owner_user_uuid"]) == \

@@ -1,73 +1,150 @@
 {
   "criteria": {
     "AC-C7-1": {
-      "date": "2026-12-04",
+      "changed_paths": 30,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-1-011036.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-1-011036.junit.xml tests/test_business_identity.py -k test_ac_c7_1",
+      "counts": {
+        "collected": 2,
+        "failed": 0,
+        "passed": 2,
+        "skipped": 0
+      },
+      "date": "2026-12-22T01:10:36+03:00",
+      "duration_s": 14.2,
       "evidence": [
-        "~/.local/share/pe-evidence/m7-eng-2026-12-04-s0bde277a/commerce/commerce-full-run.console.log"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-1-011036.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-1-011036.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-1-011036.meta"
       ],
-      "limitations": "Later complete Commerce runs that include WP-C7 are suite-level rows: register §12 M7H-C7-ID (2026-12-05) and §13 M7E-COM (2026-12-05 / 06), both PASS.",
-      "record": "docs/commerce/wp-c7-acceptance-record.md#3-acceptance-criteria",
-      "seal": "729a439b1305213929718f2e9c40051ea1c7ea1d4f44624d47cf6f6c24e14ce0",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "5310772 + uncommitted"
+      "exit_code": 0,
+      "files": 6,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "7fcde64b375ab8714c5ea00385afd7fab90bba5ae2760095014147b8d4fa50d0",
+      "seal": "74d5a734dd0569d6276a587066b5a76693387c9038d8de087fab04b3ecd11d98",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C7-2": {
-      "date": "2026-12-04",
+      "changed_paths": 30,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-2-011053.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-2-011053.junit.xml tests/test_business_identity.py -k test_ac_c7_2",
+      "counts": {
+        "collected": 1,
+        "failed": 0,
+        "passed": 1,
+        "skipped": 0
+      },
+      "date": "2026-12-22T01:10:53+03:00",
+      "duration_s": 8.1,
       "evidence": [
-        "~/.local/share/pe-evidence/m7-eng-2026-12-04-s0bde277a/commerce/commerce-full-run.console.log"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-2-011053.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-2-011053.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-2-011053.meta"
       ],
-      "record": "docs/commerce/wp-c7-acceptance-record.md#3-acceptance-criteria",
-      "seal": "66df91eb9328b22f6283a31600183ed417c1005f1f8c456f9601a191d0a85260",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "5310772 + uncommitted"
+      "exit_code": 0,
+      "files": 5,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "e6bb5cdf698b5e22d53044a5c8410925d65f11b9a6e7d6170c00ff7c571d4835",
+      "seal": "912ea3e456b6cdd47bdb8aa64f836778c5c8aeb002d0e5485bee4c1147efb5b7",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C7-3": {
-      "date": "2026-12-04",
+      "changed_paths": 30,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-3-011104.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-3-011104.junit.xml tests/test_business_identity.py tests/test_building_identity.py -k test_ac_c7_3 or test_two_shops_in_one_building_are_both_returned or test_by_building_carries_no_coordinates_or_owner",
+      "counts": {
+        "collected": 3,
+        "failed": 0,
+        "passed": 3,
+        "skipped": 0
+      },
+      "date": "2026-12-22T01:11:04+03:00",
+      "duration_s": 8.3,
       "evidence": [
-        "~/.local/share/pe-evidence/m7-eng-2026-12-04-s0bde277a/commerce/commerce-full-run.console.log"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-3-011104.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-3-011104.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-3-011104.meta"
       ],
-      "limitations": "The record also names weespas/tests/test_shops_by_building.py::test_m7_every_shop_is_a_separate_item_with_its_own_business_and_nothing_private (evidence weespas-shops-by-building-tests.log) and the WS2 e2e.",
-      "record": "docs/commerce/wp-c7-acceptance-record.md#3-acceptance-criteria",
-      "seal": "da87b6485a97ebc96619492eab2bc03c8b92145dfd30835557e3e0b743a0ffbc",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "5310772 + uncommitted"
+      "exit_code": 0,
+      "files": 7,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "ed4647f72819f1291ce9b53a70f23e18ddb917136be69d781887c21b3fb51213",
+      "seal": "d614e939775810da86fe2539f093a0333749d8cc945be86f8036b7353928c0cf",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C7-4": {
-      "date": "2026-12-04",
+      "changed_paths": 30,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-4-011115.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-4-011115.junit.xml tests/test_business_identity.py tests/test_shop_location.py",
+      "counts": {
+        "collected": 46,
+        "failed": 0,
+        "passed": 46,
+        "skipped": 0
+      },
+      "date": "2026-12-22T01:11:15+03:00",
+      "duration_s": 32.8,
       "evidence": [
-        "~/.local/share/pe-evidence/m7-eng-2026-12-04-s0bde277a/commerce/commerce-full-run.console.log"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-4-011115.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-4-011115.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-4-011115.meta"
       ],
-      "record": "docs/commerce/wp-c7-acceptance-record.md#3-acceptance-criteria",
-      "seal": "66df91eb9328b22f6283a31600183ed417c1005f1f8c456f9601a191d0a85260",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "5310772 + uncommitted"
+      "exit_code": 0,
+      "files": 7,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "paths_sha256": "3073157e3e144451c2f40bf2b2e036d217ce886de2ef90acad7e3850ff135c8f",
+      "seal": "5ac260b4f2dc06c735869a594a9613ae2ab1d65f113b4dbfc868c8a3ff62983d",
+      "source": "run",
+      "status": "PASS"
     },
     "AC-C7-5": {
-      "date": "2026-12-04",
+      "changed_paths": 30,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-5-011151.log /home/valencen/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-5-011151.junit.xml tests/test_business_identity.py -k test_ac_c7_5",
+      "counts": {
+        "collected": 8,
+        "failed": 0,
+        "passed": 8,
+        "skipped": 0
+      },
+      "date": "2026-12-22T01:11:51+03:00",
+      "duration_s": 18.0,
       "evidence": [
-        "~/.local/share/pe-evidence/m7-eng-2026-12-04-s0bde277a/commerce/commerce-full-run.console.log"
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-5-011151.log",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-5-011151.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-22-audit/M7/AC-C7-5-011151.meta"
       ],
-      "record": "docs/commerce/wp-c7-acceptance-record.md#3-acceptance-criteria",
-      "seal": "66df91eb9328b22f6283a31600183ed417c1005f1f8c456f9601a191d0a85260",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "5310772 + uncommitted"
+      "exit_code": 0,
+      "files": 5,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "limitations": "A business registered without a registration reference has no duplicate key, and registration references are not verified against any registry (WP-C7 record §5; 15 §5.1 known limits).",
+      "paths_sha256": "395fec3279b643e9dd3bb9cafca9961c93ac2ce00bcc5cd65e717e7581e05dd4",
+      "seal": "ee7834675489494a32302fa5305991054eddef8c6a6ce071ac0a461dfbabd036",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
     },
     "AC-C7-6": {
-      "date": "2026-12-04",
+      "changed_paths": 5,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M7/AC-C7-6-224621.log /home/valencen/.local/share/pe-evidence/2026-12-21-audit/M7/AC-C7-6-224621.junit.xml tests/test_building_reviews.py tests/test_building_reference_binding.py",
+      "counts": {
+        "collected": 65,
+        "failed": 0,
+        "passed": 65,
+        "skipped": 0
+      },
+      "date": "2026-12-21T22:46:21+03:00",
+      "duration_s": 88.5,
       "evidence": [
-        "~/.local/share/pe-evidence/m7-eng-2026-12-04-s0bde277a/commerce/ws2-e2e/ws2-identity-e2e.json"
+        "~/.local/share/pe-evidence/2026-12-21-audit/M7/AC-C7-6-224621.log",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M7/AC-C7-6-224621.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-21-audit/M7/AC-C7-6-224621.meta"
       ],
-      "limitations": "WS2 cross-service check 124 / 124 (a real merge and a real retirement; a split is not driven in the e2e). Later: register §13 M7E-XS (2026-12-05 / 06) WS2 identity 127 / 127, PASS.",
-      "record": "docs/commerce/wp-c7-acceptance-record.md#3-acceptance-criteria",
-      "seal": "8a092db986295cc38ebdb9e692723f46a6de970be2839734b9b0dd08b3767973",
-      "source": "historical-record",
-      "status": "PASS",
-      "tree": "5310772 + uncommitted"
+      "exit_code": 0,
+      "files": 6,
+      "head": "484c72944bdf49ec5dd03efe01e1dd3108523506",
+      "limitations": "This check runs the Commerce suites only: the WS2 cross-service run the criterion names (dev/e2e/ws2_identity_e2e.py, real processes) is not part of it, and a split is not driven end to end against the registry — unit level only (WP-C7 record §5).",
+      "paths_sha256": "531b089b8d72203b0e236bebcc76a3ef75436085511b5627d7b9b8a2eba11c53",
+      "seal": "1badf94a8d8ff68a061ad9341359f210206d20af1f875c85f65866fbc952dc82",
+      "source": "run",
+      "status": "PASS WITH LIMITATIONS"
     },
     "AC-C7-7": {
       "date": "2026-12-04",

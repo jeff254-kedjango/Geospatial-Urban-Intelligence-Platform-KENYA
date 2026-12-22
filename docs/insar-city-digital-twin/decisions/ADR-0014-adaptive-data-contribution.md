@@ -122,7 +122,7 @@ operational table (the intent of ADC-04).
 permission that the twin could read. Until the Owner decides one, a contributor is an account the Owner names per
 environment — nobody by default.
 
-## Milestone mapping (proposed — owner confirmation needed)
+## Milestone mapping (proposed 2026-11-30 — **AGREED by the Owner 2026-12-21, OD-21**; see the reconciliation of that date below)
 No new milestone number is created and no sequencing is changed. The mapping onto the existing roadmap
 ([07 §2](../07-milestone-dependencies-and-risk-register.md#2-milestone-mapping)) is:
 
@@ -159,6 +159,22 @@ Whether M13's scope is extended this way, or a dedicated workstream is created, 
 - **Contaminated operational data**, mitigated by quarantine and gates (ADC-03, ADC-04, ADC-09).
 - **Silent behaviour change**, mitigated by versioned promotion and rollback (ADC-09, ADC-10).
 - **Licence and privacy of contributed data**, mitigated by declaring them at submission and by DPIA (D-6).
+
+## Reconciliation of 2026-12-21 — OD-21 AGREED
+
+*Dated addition; nothing above is rewritten.* The Project Owner agreed the milestone mapping (OD-21, option (a);
+[owner-decision register, Update — 2026-12-21](../m5-2/owner-decision-register.md#update-2026-12-21-od-21-od-59-od-60-agreed)):
+
+- **ADC-01 … ADC-07 and ADC-10** are carried **within the existing milestones M13 – M16** (M13's extended scope, as
+  mapped above).
+- **ADC-08 … ADC-11** belong to the **reference-label and calibration evaluation** (the real-world evaluation phase;
+  `12-…` §12c; D-2, D-3).
+- The **production operation of ADC-06 / ADC-07** is planned for **M16**.
+- **No separate ADC roadmap** is introduced; no milestone number is created.
+
+The statements of 2026-12-04 that "OD-21 stays open for the platform (b)" and that the mapping needs owner confirmation
+record the state of that day. The implementation status is unchanged by the decision: ADC-01 … ADC-12 remain planned, the
+M7 CSV slice is what it was, and each stage's numerical criteria (ADC-12) are recorded before it is built.
 
 ## Evidence
 - The owner directive of 2026-11-30.

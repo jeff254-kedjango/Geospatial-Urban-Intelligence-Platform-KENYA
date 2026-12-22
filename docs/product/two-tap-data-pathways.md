@@ -91,14 +91,15 @@ paragraph in the [roadmap](roadmap-m13-m23.md).
   database that carries the development marker and holds no real-data identity evidence; the seeder runs against
   disposable / development environments only.
 
-### 5.1 Record origin and the derived data mode (M13 H13.15, AC-13H-17; OD-59 open — safe default in force)
+### 5.1 Record origin and the derived data mode (M13 H13.15, AC-13H-17; OD-59 AGREED 2026-12-21 — no global `PE_DATA_MODE`)
 
 - **No new mode setting.** Each service derives its data mode from the tap above (`ops/data_origin.py`; per service
   `commerce/core/data_origin.py`, `twin/data_origin.py`, `weespas/core/data_origin.py`): `production` → **real**;
   `development` (and `test` for Commerce / Weespas) → **synthetic**; an **unset** tap → **real** (Commerce: the field's
   default `development` does not count — only a stated value); **any other value refuses the start** (Commerce
   lifespan and `building_references`, Weespas start-up, twin API `config.load` / `link-references`). Whether a separate
-  `PE_DATA_MODE` is introduced is OD-59 — open.
+  `PE_DATA_MODE` is introduced was OD-59: **the Owner agreed on 2026-12-21 that it is not** — the existing service
+  settings stay and records carry explicit `origin=real` / `origin=synthetic`.
 - **Real mode refuses synthetic data at start-up**: a database carrying the development-data marker
   (`pe-demo-seed:…`) — and, for Commerce, any `synthetic_provenance` row — refuses the start.
 - **Origin is carried, never lost.** A record is `real`, `synthetic` or `unknown` (never read as real). Commerce

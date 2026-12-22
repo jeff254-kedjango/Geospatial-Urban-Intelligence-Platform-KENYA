@@ -20,9 +20,9 @@
 | # | Matter | Evidence | Impact | Authority dependency | Status (engineering) | Acceptance criterion |
 |---|---|---|---|---|---|---|
 | A | Sales phase ran without the network guard | `dev/seed/sales.py` had no `install_network_guard()`; now the first statement of `execute()`. Probe `dev/seed/tests/sales_guard_probe.py` runs the real sales phase in-process: a raw connect to 192.0.2.10:80 and a lookup of `pe-seed-probe.invalid` are **refused by the guard and counted**; no payment / receipt / settlement / notification / messaging / tax module is imported. Evidence `C-H13-SEED/` | A future rerun could not prove absence of external calls | none | **Implemented**, tests pass (3/3). The 20,000 recorded sales were **not** rerun. libpq is not intercepted by Python socket auditing — database safety relies on target validation (`parse_target`) and role controls (documented in the probe and the guard) | AC-13H-7, AC-13H-8 |
-| B | One shop linked to an identity other than its own placement candidate | Requires read-only inspection of the standing databases (run `75ba61c48a00fe88`). This session has no standing credentials (`dev/dev.env` absent) and must not use backup credentials | One development link may point at the wrong development identity (development data only; no genuine identity involved) | **Owner/operator**: run the prepared read-only query (§4); resolution authority is OD-60 | **NOT VERIFIED** — prepared, not run. Nothing was written; no `shops.wsp_id` change | AC-13H-13 |
-| C | Two Twin candidates held (`geometry_matches_an_existing_asset`) | as B | Two shops cannot be linked until review | Owner/operator (read-only query, §4); OD-60 for any resolution | **NOT VERIFIED** — kept held; no forced registration | AC-13H-13 |
-| D | One ambiguous, one unresolved shop reference | as B; these are legitimate outcomes | none (they stay unlinked) | none to keep them unlinked | Kept unlinked; the reference CLI now fails loudly when it cannot see the shops (H13-REF) instead of reporting "unknown" | AC-13H-12, AC-13H-13 |
+| B | One shop linked to an identity other than its own placement candidate | Requires read-only inspection of the standing databases (run `75ba61c48a00fe88`). This session has no standing credentials (`dev/dev.env` absent) and must not use backup credentials | One development link may point at the wrong development identity (development data only; no genuine identity involved) | **Owner/operator**: run the prepared read-only query (§4) — done 2026-12-21; resolution authority is OD-60 (AGREED 2026-12-21: existing Twin review workflow; the existing cases are preserved, not resolved) | *2026-12-19:* NOT VERIFIED — prepared, not run. **2026-12-21: INVESTIGATED AND CLOSED (§5, case 3)** — shop `490fb03d-cc64-5efc-a778-3684578855a4`: placement candidate held, point inside one active identity, linked to that identity; both provenances kept. Nothing was written; no `shops.wsp_id` change | AC-13H-13 |
+| C | Two Twin candidates held (`geometry_matches_an_existing_asset`) | as B | Two shops cannot be linked until review | Owner/operator (read-only query, §4); OD-60 for any resolution | *2026-12-19:* NOT VERIFIED. **2026-12-21: INVESTIGATED AND CLOSED (§5, cases 1 and 2)** — both stay held as intentional synthetic review cases; no forced registration; future review through the existing Twin review workflow (OD-60, AGREED 2026-12-21) | AC-13H-13 |
+| D | One ambiguous, one unresolved shop reference | as B; these are legitimate outcomes | none (they stay unlinked) | none to keep them unlinked | Kept unlinked; the reference CLI now fails loudly when it cannot see the shops (H13-REF) instead of reporting "unknown". **2026-12-21: INVESTIGATED AND CLOSED (§5, cases 4 and 5)** — the ambiguous shop has two active identities containing its point, the unresolved shop none | AC-13H-12, AC-13H-13 |
 | E | Financial activation blocked | Default deny unchanged; simulated sales write no financial record (AC-13H-8 test asserts the sales source names no financial table writer) | none — intended | Owner (activation decisions; OD-38 etc.) | Unchanged; not activated; no approval fabricated | AC-13H-15, AC-13H-16 |
 
 ## 2. Findings of the implementation plan §1 (source 07 row) and of this hardening round
@@ -67,3 +67,97 @@ dev/seed/standing.sh status                 # AC-13H-10: counts, link provenance
 Matter B / C / D detail is printed by the same status run (references, held candidates); the evidence file is to be
 kept under `~/.local/share/pe-evidence/<date>-standing-reconciliation/` and recorded with
 `dev/audit/pe-audit record M13 --criterion AC-13H-10 --status … --evidence <file>`.
+
+*2026-12-21:* the read-only inspections were made (every session `default_transaction_read_only=on`, `database_writes: 0`
+in each evidence file); the results are §5 (AC-13H-13) and §6 (AC-13H-10). The historical seed was **not** rerun.
+
+<a id="5-identity-investigation-ac-13h-13--matters-b-c-and-d-closed"></a>
+
+## 5. Identity investigation (AC-13H-13) — matters B, C and D: closed
+
+**Investigation closed 2026-12-21. The exceptions themselves stay exactly as they are** — they are legitimate outcomes
+of a synthetic run, not defects, and their remaining held / unlinked / mismatched states are **not** investigation
+failures. Authority for any future review: OD-60, **AGREED by the Owner 2026-12-21** — the existing Twin review
+workflow and authorised reviewer permissions, audited; these five cases are preserved without forced registration or
+resolution ([owner-decision register](../m5-2/owner-decision-register.md#update-2026-12-21-od-21-od-59-od-60-agreed)).
+
+Evidence (standing cluster `127.0.0.1:5433`, read-only sessions, 0 writes; seed run `75ba61c48a00fe88`; development
+processing run `m4run-7d5f2ec7905fd8ad`, run no. 1; placement source run `m4run-315a9a014dfc261d`):
+
+- `~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-13-geometry-inspection.json` — Twin (`twin_api`, read-only),
+  inspected 2026-12-21T18:59:55Z: geometry of each candidate against the active identities, the issuance-guard rule
+  that blocks it, the registration report.
+- `~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-13-case-records-224852.json` — Commerce (`commerce_app`,
+  read-only) and Twin (`twin_api`, read-only), inspected 2026-12-21T19:48:52Z: the three case shops by id, the two held
+  candidates' review records, the four identities involved.
+
+Every record is **synthetic**: the shops are `simulated_development_placement` rows of the seed run, the identities
+have `origin_class = simulated`, the candidates are `provisional_candidate_not_a_permanent_identity`. Genuine admitted
+building identities in the run: 0 (§6).
+
+### 5.1 The four exception categories and the five cases
+
+| # | Category | Stable record ids | What the evidence shows | State kept | Why it is not forced |
+|---|---|---|---|---|---|
+| 1 | **Held candidate** (matter C) — Nakuru | Twin candidate `m4cand:2ec7905fd8ad:ed26f529a78e9eeb2bd6` (source candidate `m4cand:9a014dfc261d:1c548236250de94c39a2`, tile `tiles/r2113230.glb`, area 183.0 m², geometry sha256 `661f909c…f9b84`) | Registration outcome `not_registered`, reason `held_for_review: geometry_matches_an_existing_asset`. The issuance guard blocks it on rule **R3_containment** against active identity `wsp:building:01MA500XAS8CKG93JK3YCPTQYQ` (25.1 m², source candidate `…ce8cad60968413eb4ec3`): overlap 15.7 m² = 62.5 % of the smaller footprint, IoU 0.082, centroid distance 8.7 m, Hausdorff 16.3 m, `geometry_conflict: true`, band `review_band`. Review record: `review_required: true`, `review_state: unreviewed`, reason `review_band_link_to_other_candidate` | **Held.** Not registered (`held_candidates_registered_as_assets: 0`) | A **material geometry conflict**: a 183 m² candidate that covers most of a 25 m² active identity is neither the same building nor clearly a different one. Registering it would mint a second identity over an existing one |
+| 2 | **Held candidate** (matter C) — Nairobi | Twin candidate `m4cand:2ec7905fd8ad:abcc8fb11d5275342517` (source candidate `m4cand:9a014dfc261d:a614b78d6dcd46ca1eb8`, tile `tiles/r3020223.glb`, area 107.9 m², geometry sha256 `25f41f0b…68615`) | Registration outcome `not_registered`, reason `held_for_review: geometry_matches_an_existing_asset`. Blocked on rule **R3_containment** against active identity `wsp:building:01MA5023XJQ044YF5PHGTNEHRR` (33.2 m²): overlap 27.4 m² = 82.6 % of the smaller footprint, IoU 0.241, centroid distance 4.1 m, Hausdorff 7.4 m, `geometry_conflict: true`. That identity is **already represented by an identical geometry**: its own candidate `m4cand:2ec7905fd8ad:5aabe8d907ba96997e01` (source `…6c6e40bc5bd7e4fbb8cf`) is `registered` (`resolved_by: admission`), `geometries_equal: true`, IoU 1.0, rule R1_iou_and_centroid — so a further registration over that footprint is refused by the guard. Review record: `review_required: true`, `review_state: unreviewed` | **Held / unregistered.** | The existing active identity already represents the building at that location; the held candidate overlaps it without being equal to it (see the note below) |
+| 3 | **Mismatched link** (matter B) | Shop `490fb03d-cc64-5efc-a778-3684578855a4` ("Jua Bakery (demo 00368) — location 5", KE-30, point −1.2476008, 36.8863684) | **Placement provenance:** `placement_candidate_id = m4cand:9a014dfc261d:a614b78d6dcd46ca1eb8` (the held candidate of case 2), label `simulated_development_placement`. **Linked identity provenance:** `wsp_id = wsp:building:01MA5023XJQ044YF5PHGTNEHRR`, `building_identity_status = linked`, checked 2026-12-19T15:02:32+03:00; that identity's development candidate is `…6c6e40bc5bd7e4fbb8cf`. **Cause:** the shop's own placement candidate was held (case 2) and has no identity; the shop's point lies inside the held candidate **and** inside the active identity's footprint (`shop_point_inside_candidate: true`, `shop_point_inside_existing_asset: true`), and that identity is the only active footprint containing the point, so the reference workflow linked it by containment | **Linked, recorded as an exception.** Both provenances preserved as stored | The link is a point-in-footprint result of the reference workflow, not a nearest-building match; rewriting `shops.wsp_id` or the placement candidate to make them agree would manufacture a match |
+| 4 | **Ambiguous reference** (matter D) | Shop `f2e142ac-2725-5ed8-ad7a-04df0830abae` ("Shamba Pharmacy (demo 00914) — location 2", KE-30, point −1.2764772, 36.9190492; placement candidate `m4cand:9a014dfc261d:34632997215db7fc259f`) | `wsp_id: null`, `building_identity_status = ambiguous`. **Two active identities contain its point:** `wsp:building:01MA5026PV7WXBMD9E6PE3BDAS` (80.1 m², candidate `…34632997215db7fc259f`) and `wsp:building:01MA5045VR5YF0NBW6EJP9HHZG` (67.2 m², candidate `…85cfb00d71a0da5a31db`) | **Unlinked.** | Choosing one of two containing identities would be a guess |
+| 5 | **Unresolved reference** (matter D) | Shop `3db198bc-9569-5fb1-8a79-7f2bd896e6ac` ("Tumaini Electronics (demo 00021) — location 2", KE-31, point −0.2966087, 35.9585012; placement candidate `m4cand:9a014dfc261d:1c548236250de94c39a2` — the held candidate of case 1) | `wsp_id: null`, `building_identity_status = unresolved`. **No active footprint contains its point** (`unresolved_point_active_building_matches: []`): its own candidate is held and the overlapping identity `…01MA500XAS8CKG93JK3YCPTQYQ` does not contain the point | **Unlinked.** | There is no identity to link to; fabricating one, or taking the nearest building, is forbidden |
+
+Run totals from the same read (`run_shop_link_summary`): linked 4,998 · ambiguous 1 · unresolved 1 (5,000 shops). The
+three case shops have 0 `shop_building_reviews` and 0 `building_events`.
+
+**Note on case 2 (recorded as the evidence states it).** The identical geometry in the Nairobi evidence is the pair
+*candidate `…5aabe8d907ba96997e01` ≡ identity `…01MA5023XJ…`* (IoU 1.0) — that candidate **is registered**; it is the
+identity. The **held** Nairobi candidate `…abcc8fb11d5275342517` is not geometrically identical to that identity: it is
+a larger footprint (107.9 m² against 33.2 m²) that contains 82.6 % of it. It stays unregistered because an existing
+identity already represents the building there and the guard classes the overlap as a conflict for review, not because
+the two geometries are equal.
+
+### 5.2 What was not done (and is asserted by the evidence)
+
+- **No write of any kind**: both evidence files record `database_writes: 0` under read-only sessions; no
+  `shops.wsp_id` value was changed, in either direction, to manufacture a match.
+- **No identity fabricated, none registered by force**: `held_candidates_registered_as_assets: 0`; no review decision
+  was written (`review_state` of both held candidates remains `unreviewed` in the Twin — a decision there belongs to an
+  authorised reviewer in the existing review workflow, OD-60).
+- **No nearest-building matching** was introduced, in the investigation or in code.
+- The software rules that keep these outcomes are tested on disposable databases: AC-13H-9 (a rerun never moves a
+  shop), AC-13H-12 (reference export / apply refuse instead of guessing), AC-13H-17 (mismatched origins refused).
+
+### 5.3 Limits
+
+Read-only inspection of development data on the standing cluster; nothing here is real-data evidence. The Identity
+Verification screen was **not** opened against the standing data in this record — the stable ids above come from the
+database reads. The Twin review records of the two held candidates are unchanged (unreviewed): the investigation is an
+engineering record, not a reviewer's decision.
+
+<a id="6-reconciliation-of-run-75ba61c48a00fe88-ac-13h-10"></a>
+
+## 6. Reconciliation of run `75ba61c48a00fe88` (AC-13H-10)
+
+Read-only, against the databases (not the manifest), 2026-12-21. Evidence:
+`~/.local/share/pe-evidence/2026-12-21-audit/M13/AC-13H-10-reconciliation-213358.json` (Commerce session
+`commerce_migrator` → `commerce_owner`, `read_only: on`, not superuser, no BYPASSRLS; database marker
+`pe-demo-seed:development`; `database_writes: 0`). **The historical seed was not rerun and the 20,000 sales were not
+replayed.**
+
+| Item | Reconciled value | Note |
+|---|---|---|
+| Businesses / shops / listings / orders of the run | 1,000 / 5,000 / 25,000 / 40,000 | other rows in the same tables (72 / 64 / 135 / 6) are not of this run |
+| Synthetic accounts (provenance rows) | 36,000 | |
+| Placements (`dev_shop_placements`) | 5,000 of 5,000 planned | every point inside its county and inside its footprint; 0 shop points differ from the placement point |
+| Candidate footprints selected | 4,501 (499 shared by more than one shop) | |
+| **Synthetic / development building identities** | **4,499** (`asset` 4,499 · `identity_admission` 4,499 · `wsp_identity_ledger` 4,499) | development-pathway identities, origin class `simulated`. The 4,499 `identity_admission` rows are **development-policy** admissions of those synthetic identities |
+| **Genuine building identity admissions** | **0** (`genuine_admitted_building_identities: 0`, `real_evidence_admissions: 0`) | no synthetic identity is, or is counted as, a genuine admission |
+| **Linked shops** | **4,998** (`shop_building_link` provenance 4,998; Mombasa 640, Nairobi 1,804, Nakuru 2,554) | 4,997 linked to the identity of their own placement candidate; **1 linked to another identity** — the separate identity discrepancy of **AC-13H-13** (§5, case 3); 2 unlinked (§5, cases 4 and 5) |
+| **Offers** | **1,272** (all attached to listings of the run) | **Source-document discrepancy:** source 07 reports 5,000 offers; the deterministic seed code, the manifest and the database agree on 1,272. The source figure is wrong; nothing was changed to match it |
+| **Simulated sales** | **20,000** (`dev_simulated_sales`, all `simulated_paid`) | development records only. **No genuine financial activation:** `financial_records` 0, `financial_delegations` 0, `receipt_outbox` 0, `shop_receipts` 0; no order of the run carries a financial state |
+| **Pre-existing receipts** | **250** (`receipts`, legacy) | present; current content fingerprint sha256 `56bb551f44eb2ee0f1acfb6c4ce213fc062903fb86bf98dfee7c0b46619b044d`. **No pre-run content fingerprint exists** (`historical_pre_run_fingerprint_found: false`), so byte-for-byte preservation since before the run cannot be proven — only that all 250 are present and that the run's own tables wrote none |
+| Building reviews / events of seeded shops | 0 / 0 | |
+| Database writes by the reconciliation | 0 | |
+
+Status: **PASS WITH LIMITATIONS** (recorded by `dev/audit/pe-audit record M13 --criterion AC-13H-10 …`; live status in
+[`STATUS.md`](../milestones/STATUS.md)). Limitations: development data only; the receipts' pre-run fingerprint is
+absent; the source-07 offer figure is discrepant; one identity link is the AC-13H-13 exception.
