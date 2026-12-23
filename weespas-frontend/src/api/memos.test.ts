@@ -37,7 +37,8 @@ describe('memos api', () => {
 
   it('dismissMemo throws on a refusal', async () => {
     vi.stubGlobal('fetch', mockFetch(404, { detail: 'Memo not found' }));
-    await expect(dismissMemo('tok', 'x')).rejects.toThrow(/404/);
+    // (UX sweep F-03) the error carries the status; its MESSAGE is a plain sentence, never "Request failed: 404 …"
+    await expect(dismissMemo('tok', 'x')).rejects.toMatchObject({ status: 404, kind: 'refused' });
   });
 
   it('createMemo POSTs JSON to /admin/memos', async () => {

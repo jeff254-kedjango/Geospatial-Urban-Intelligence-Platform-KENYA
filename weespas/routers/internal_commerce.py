@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from PE.weespas.core.config import settings
 from PE.weespas.core.database import get_db
 from PE.weespas.models.user import User
+from PE.weespas.services import contact_visibility
 from PE.weespas.services import order_notices
 from PE.weespas.services import receipt_channels as channels
 
@@ -131,3 +132,103 @@ def order_notice(event: OrderNotice, db: Session = Depends(get_db)) -> dict:
     logger.info("commerce.order_notice event=%s %s", event.event_id,
                 " ".join(f"{r.channel}={r.status}" for r in results))
     return {"event_id": event.event_id, "channels": [r.as_dict() for r in results]}
+
+
+# ----------------------------- contact visibility (Owner direction of 2026-12-22) -----------------------------
+# What a shop may learn of a person's phone number is decided by Weespas, where the number lives
+# (services/contact_visibility.py). Commerce — and only Commerce, by its own service secret, on this internal prefix
+# the gateway does not route from the internet — reports subscriptions and asks for contacts. A browser token opens
+# none of these routes.
+
+_MAX_SUBJECTS = 100
+_ID = "^[A-Za-z0-9][A-Za-z0-9._@+\\-]{0,63}$"
+
+
+class PhoneVisibilityEvent(BaseModel):
+    """Closed: who, which shop, which subscription, which notice. No phone number travels in either direction."""
+    model_config = ConfigDict(extra="forbid")
+
+    event: str = Field(pattern="^commerce\\.phone_visibility$")
+    kind: str = Field(pattern="^(granted|withdrawn|rule_change)$")
+    event_id: str = Field(min_length=3, max_length=120, pattern="^[A-Za-z0-9_:.\\-]+$")
+    user_uuid: str = Field(pattern=_ID)
+    shop_id: Optional[str] = Field(default=None, pattern=_ID)
+    shop_name: str = Field(default="", max_length=255)
+    subscription_ref: Optional[str] = Field(default=None, pattern=_ID)
+    notice_version: Optional[str] = Field(default=None, min_length=1, max_length=32, pattern="^[A-Za-z0-9._\\-]+$")
+    accepted_at: Optional[datetime] = None
+
+
+@router.post("/phone-visibility/events", dependencies=[Depends(require_commerce_service)])
+def phone_visibility_event(event: PhoneVisibilityEvent, db: Session = Depends(get_db)) -> dict:
+    """``granted``: record the grant of one subscription and file the person's notification (one transaction) —
+    answered ``blocked`` when the person blocks the shop. ``withdrawn``: end it. ``rule_change``: the one notice to a
+    person who followed shops before the rule. Every kind is idempotent."""
+    if event.kind == contact_visibility.RULE_CHANGE:
+        status = contact_visibility.note_rule_change(db, user_id=event.user_uuid, event_id=event.event_id)
+    elif not event.shop_id:
+        raise HTTPException(status_code=422, detail="shop_id is required")
+    elif event.kind == contact_visibility.GRANTED:
+        if not event.subscription_ref or not event.notice_version or event.accepted_at is None:
+            raise HTTPException(status_code=422, detail="a grant names its subscription, notice version and time")
+        status = contact_visibility.grant(
+            db, user_id=event.user_uuid, shop_id=event.shop_id, shop_name=event.shop_name,
+            subscription_ref=event.subscription_ref, notice_version=event.notice_version,
+            accepted_at=event.accepted_at, event_id=event.event_id)
+    else:
+        status = contact_visibility.withdraw(db, user_id=event.user_uuid, shop_id=event.shop_id,
+                                             subscription_ref=event.subscription_ref)
+    logger.info("commerce.phone_visibility kind=%s event=%s status=%s", event.kind, event.event_id, status)
+    return {"event_id": event.event_id, "status": status}
+
+
+class PhoneVisibilityStateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_uuid: str = Field(pattern=_ID)
+    shop_ids: list[str] = Field(min_length=1, max_length=200)
+
+
+@router.post("/phone-visibility/state", dependencies=[Depends(require_commerce_service)])
+def phone_visibility_state(body: PhoneVisibilityStateRequest, db: Session = Depends(get_db)) -> dict:
+    """The grant state of ONE person towards the named shops (for that person's own "who can see my number" list in
+    Commerce). No phone number."""
+    return {"user_uuid": body.user_uuid, "states": contact_visibility.states(db, body.user_uuid, body.shop_ids)}
+
+
+class FullSubject(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    uuid: str = Field(pattern=_ID)
+    subscription_ref: str = Field(pattern=_ID)
+
+
+class ContactsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    shop_id: str = Field(pattern=_ID)
+    # buyers of the shop: name + the PARTIAL number
+    masked: list[str] = Field(default_factory=list, max_length=_MAX_SUBJECTS)
+    # subscribers of the shop with an accepted notice: name + the FULL number, where Weespas's own grant is active
+    full: list[FullSubject] = Field(default_factory=list, max_length=_MAX_SUBJECTS)
+
+
+class Contact(BaseModel):
+    uuid: str
+    display_name: str
+    phone_masked: Optional[str] = None
+    phone: Optional[str] = None
+
+
+class ContactsResponse(BaseModel):
+    items: list[Contact]
+
+
+@router.post("/contacts", response_model=ContactsResponse, dependencies=[Depends(require_commerce_service)])
+def contacts(body: ContactsRequest, db: Session = Depends(get_db)) -> ContactsResponse:
+    """What ONE shop may know of the named people (services/contact_visibility.py ``contacts``). At most 100 of each
+    kind per call. Nothing about the answer is logged."""
+    items = contact_visibility.contacts(
+        db, shop_id=body.shop_id, masked=[u for u in body.masked if u],
+        full=[(s.uuid, s.subscription_ref) for s in body.full])
+    return ContactsResponse(items=[Contact(**i) for i in items])

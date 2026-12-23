@@ -1,19 +1,29 @@
 """M15 (H15-BIM, AC-15H-2): the BIM pipeline stages run in a WORKER SUBPROCESS under limits that hold PER STAGE.
+H16 (BIM-H03 … H09): the worker is SANDBOXED (sandbox.py), talks to the API over a bounded, schema-checked protocol
+that cannot execute anything on receipt (ipc.py — no pickle), and never writes to the product store: it works in a
+kernel-capped scratch space and the PARENT writes the product files as they arrive, counting every byte.
 
     result = run(content, declared_sha256=..., filename=..., max_bytes=..., limits=Limits.from_env(env),
                  position=check, out_dir=root / product_uid, product_id=product_uid)
 
 The parent (the twin API thread) starts one fresh Python process per upload (`python -B -E -s -c …`, its own process
-group, a scrubbed environment — no database URL, no key, one BLAS thread), sends it the bytes, and enforces:
+group, a scrubbed environment — no database URL, no key, one BLAS thread), STREAMS it the bytes (from the spooled
+upload: the API never holds the body), and enforces:
 
   time    every stage has a wall-clock deadline (Limits.stage_s), and the whole pipeline a total budget
           (Limits.total_s). The parent waits on the worker's pipe with the deadline; when it passes, the worker's
           process group is killed (SIGKILL) and reaped. -> quarantined, bim.time_limit, naming the stage.
   memory  the worker sets RLIMIT_AS (Limits.memory_mb) on itself BEFORE importing anything heavy; an allocation past it
           raises MemoryError inside the stage. -> quarantined, bim.memory_limit, naming the stage.
-  output  the product stage writes under RLIMIT_FSIZE = Limits.output_max_bytes (SIGXFSZ ignored, so an oversized write
-          fails with EFBIG) and the total of the product's files is checked against the same limit, in the worker and
-          again in the parent. -> quarantined, bim.output_too_large; the partial directory is removed.
+  cpu     RLIMIT_CPU = the pipeline's total budget in CPU seconds, nice +10, one thread (RLIMIT_NPROC 0: the worker
+          can start neither a thread nor a process). -> quarantined, bim.time_limit.
+  output  the AGGREGATE output limit (Limits.output_max_bytes) is enforced WHILE writing, three times: the converter
+          counts every byte before it writes a file; the worker's only writable place is a tmpfs of that size
+          (sandbox.py; RLIMIT_FSIZE per file, SIGXFSZ ignored, so an oversized write fails with EFBIG / ENOSPC); and
+          the parent, which writes the product files it receives, stops at the limit before writing the byte that
+          would pass it. -> quarantined, bim.output_too_large; nothing is published.
+  disk    the parent watches the job's work directory (the worker's stderr file; the scratch directory when the kernel
+          refused the tmpfs) on every wait and kills the worker when it passes its quota.
 
 A worker that dies without reporting (killed from outside, crashed) is recorded as bim.internal_error on the stage it
 was in. The worker never outlives `run`: it is reaped on every path (a `finally` kills the group if it is still alive).
@@ -47,10 +57,9 @@ import subprocess
 import sys
 import time
 from dataclasses import dataclass, field
-from multiprocessing.connection import Connection
 from pathlib import Path
 
-from . import stages
+from . import ipc, sandbox, stages
 
 logger = logging.getLogger("twin.bim")
 IMPORT_ROOT = Path(__file__).resolve().parents[3]          # the directory that CONTAINS the PE checkout
@@ -181,20 +190,25 @@ class Limits:
                 "settings": [ENV_STAGE_TIMEOUTS, ENV_TOTAL_TIMEOUT, ENV_MEMORY, ENV_OUTPUT]}
 
 
+
+
 # ---- test-only fault injection: NEVER set by the API; tests monkeypatch it (it is sent to the worker in the job) ---
-# {"stage": name, "action": "sleep" | "allocate" | "exit" | "env" | "conversion_failed" | "write", "seconds": s,
-#  "bytes": n}
+# {"stage": name, "action": one of ipc.HOOK_ACTIONS, "seconds": s, "bytes": n, "files": n, "probe": {...}}
 TEST_HOOK = None
+# the sandbox mode of a `run` that is not given one (the API always passes its own: sandbox.mode_from_env)
+SANDBOX_MODE = "preferred"
+# test-only: sandbox features the worker is to behave as if the kernel refused ("namespaces", "filesystem", "seccomp")
+SANDBOX_DENY: tuple = ()
 
 
 class Result:
     __slots__ = ("status", "reasons", "sha256", "bytes", "facts", "stages", "product", "out_dir", "worker_pid",
-                 "peak_rss_mib", "elapsed_s")
+                 "peak_rss_mib", "elapsed_s", "sandbox")
 
     def __init__(self):
         self.status, self.reasons, self.sha256, self.bytes, self.facts = None, [], None, 0, {}
         self.stages, self.product, self.out_dir, self.worker_pid, self.peak_rss_mib = [], None, None, None, None
-        self.elapsed_s = None
+        self.elapsed_s, self.sandbox = None, None
 
 
 def _limit_reason(code: str, stage: str, detail: str) -> dict:
@@ -207,85 +221,166 @@ _TOTAL_MSG = ("the pipeline's total time limit of {total:g} s ran out during the
 _TIME_MSG = ("the {stage} stage did not finish within its time limit of {limit:g} s (pipeline total {total:g} s); the "
              "file is kept isolated and nothing from it was converted — export a simpler model (one building, lower "
              "level of detail) and upload again")
+_CPU_MSG = ("the pipeline used its processor-time limit of {cpu:g} s during the {stage} stage; the file is kept isolated "
+            "and nothing from it was converted — export a simpler model (one building, lower level of detail) and "
+            "upload again")
 
 
-def run(content: bytes, *, declared_sha256=None, filename=None, max_bytes: int, limits: Limits, position=None,
-        out_dir: Path | None = None, product_id: str | None = None, hook=None) -> Result:
-    """Run the worker stages (intake … product) of one upload in a fresh worker process. Never raises for bad content
-    or a limit; see the module docstring."""
+class _Source:
+    """The upload: bytes in memory (tests, small callers) or a spooled file (the API). Streamed in ipc.CHUNK pieces and
+    hashed as it goes — the parent's own digest of exactly the bytes it sent."""
+
+    def __init__(self, content):
+        import hashlib
+        self._hash = hashlib.sha256()
+        self.sha256 = None
+        if isinstance(content, (bytes, bytearray, memoryview)):
+            self._view, self._path, self.size = memoryview(content), None, len(content)
+        else:
+            self._view, self._path = None, Path(content)
+            self.size = self._path.stat().st_size
+
+    def chunks(self):
+        if self._view is not None:
+            for i in range(0, self.size, ipc.CHUNK):
+                chunk = self._view[i:i + ipc.CHUNK]
+                self._hash.update(chunk)
+                yield chunk
+        else:
+            sent, buf = 0, bytearray(ipc.CHUNK)
+            with open(self._path, "rb", buffering=0) as fh:
+                while sent < self.size:
+                    n = fh.readinto(buf)
+                    if not n:
+                        raise ipc.ProtocolError("the spooled upload is shorter than it was")
+                    n = min(n, self.size - sent)
+                    self._hash.update(memoryview(buf)[:n])
+                    yield memoryview(buf)[:n]
+                    sent += n
+        self.sha256 = self._hash.hexdigest()
+
+    def digest(self) -> str:
+        if self.sha256 is None:
+            for _ in self.chunks():
+                pass
+        return self.sha256
+
+
+def run(content, *, declared_sha256=None, filename=None, max_bytes: int, limits: Limits, position=None,
+        out_dir: Path | None = None, product_id: str | None = None, hook=None, sandbox_mode: str | None = None,
+        work_dir: Path | None = None, cpu_s: int | None = None) -> Result:
+    """Run the worker stages (intake … product) of one upload in a fresh, sandboxed worker process. `content` is the
+    bytes or the path of the spooled upload. Never raises for bad content, a limit or a misbehaving worker; raises
+    sandbox.SandboxError when `sandbox_mode` is "required" and the worker could not establish the sandbox. See the
+    module docstring."""
     hook = TEST_HOOK if hook is None else hook
+    mode = sandbox_mode or SANDBOX_MODE
     res = Result()
-    res.bytes = len(content)
-    records: dict = {}
+    src = _Source(content)
+    res.bytes = src.size
     t_start = time.monotonic()
+    if src.size > max_bytes:                                   # never sent: the size limit is the protocol's own bound
+        res.sha256 = src.digest()
+        rec = _record_of(stages.intake_verdict(src.size, res.sha256, declared_sha256, max_bytes), "intake", res.sha256)
+        rec["facts"].setdefault("time_limit_s", limits.stage_s.get("intake"))
+        res.status, res.reasons = "quarantined", list(rec["reasons"])
+        res.stages = [rec] + [stages.not_run(n) for n in stages.WORKER_STAGES[1:]]
+        res.elapsed_s = round(time.monotonic() - t_start, 3)
+        return res
+    seq = ipc.Sequence()
+    records = seq.records
     deadline_total = t_start + limits.total_s
+    cpu_s = int(math.ceil(limits.total_s)) if cpu_s is None else int(cpu_s)
     p_r, c_w = os.pipe()                 # worker -> parent
     c_r, p_w = os.pipe()                 # parent -> worker
     env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8", "OPENBLAS_NUM_THREADS": "1",
            "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1", "NUMEXPR_NUM_THREADS": "1"}
-    boot = ("import resource,sys;"
-            f"m={limits.memory_mb}*1048576;resource.setrlimit(resource.RLIMIT_AS,(m,m));"
-            f"sys.path.insert(0,{str(IMPORT_ROOT)!r});"
-            "from PE.twin.bim import worker;"
-            f"worker._child({c_r},{c_w})")
-    workdir = None
-    proc = None
+    work = proc = None
     current = "startup"
-    started_at = {}
-    conn_in = Connection(p_r, writable=False)
-    conn_out = Connection(p_w, readable=False)
+    started_at: dict = {}
+    state = {"stage_deadline": deadline_total}
+    refused = None
     try:
-        import tempfile
-        workdir = tempfile.mkdtemp(prefix="pe-bim-worker-")
-        with open(os.path.join(workdir, "worker.stderr"), "wb") as err:
+        work = _make_work_dir(work_dir, out_dir)
+        scratch, staging = work / "scratch", work / "out"
+        for d in (work / "newroot", scratch):
+            d.mkdir()
+        import json as _json
+        cfg = {"mode": mode, "newroot": str(work / "newroot"), "cpu_s": cpu_s,
+               "scratch_bytes": limits.output_max_bytes + sandbox.SCRATCH_SLACK_BYTES,
+               "fsize_bytes": limits.output_max_bytes, "deny": list(SANDBOX_DENY)}
+        boot = _boot(limits.memory_mb, c_r, c_w, cfg)
+        with open(work / "worker.stderr", "wb") as err:
             proc = subprocess.Popen([sys.executable, "-B", "-E", "-s", "-c", boot], pass_fds=(c_r, c_w), env=env,
-                                    cwd=workdir, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
+                                    cwd=str(scratch), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
                                     start_new_session=True, close_fds=True)
         res.worker_pid = proc.pid
         os.close(c_r)
         os.close(c_w)
         c_r = c_w = None
-        stage_deadline = min(deadline_total, time.monotonic() + limits.stage_s["startup"])
+        state["stage_deadline"] = min(deadline_total, time.monotonic() + limits.stage_s["startup"])
 
-        def receive():
-            wait = min(stage_deadline, deadline_total) - time.monotonic()
-            if wait <= 0 or not conn_in.poll(wait):
-                raise _Timeout(current, "stage" if stage_deadline < deadline_total else "total")
+        def deadline() -> float:
+            return min(state["stage_deadline"], deadline_total)
+
+        def watch() -> None:
+            """The job's disk quota, checked every time the parent wakes while waiting for the worker (at least every
+            0.25 s) and once more before a product is taken."""
             try:
-                return conn_in.recv()
-            except (EOFError, OSError):
+                if (work / "worker.stderr").stat().st_size > sandbox.STDERR_MAX_BYTES:
+                    raise _Disk("the worker wrote more than its diagnostic allowance")
+            except FileNotFoundError:
+                pass
+            if _tree_bytes(scratch) > limits.output_max_bytes + sandbox.SCRATCH_SLACK_BYTES:
+                raise _Disk("output")
+
+        pipe_in = ipc.Pipe(p_r, deadline=deadline, watch=watch)
+        pipe_out = ipc.Pipe(p_w, deadline=deadline, watch=watch)
+
+        def receive() -> dict:
+            try:
+                return pipe_in.control()
+            except ipc.Deadline:
+                raise _Timeout(current, "stage" if state["stage_deadline"] < deadline_total else "total") from None
+            except ipc.Closed:
                 raise _Died(current) from None
 
-        msg = receive()
-        if msg[0] != "ready":
+        def send(message: dict, chunks=None) -> None:
+            try:
+                pipe_out.send(message)
+                if chunks is not None:
+                    pipe_out.send_data(chunks)
+            except ipc.Deadline:
+                raise _Timeout(current, "stage" if state["stage_deadline"] < deadline_total else "total") from None
+            except ipc.Closed:
+                raise _Died(current) from None
+
+        ready = seq.ready(receive())
+        res.sandbox = ready["sandbox"]
+        if mode == "required" and not sandbox.is_complete(res.sandbox):
+            refused = sandbox.SandboxError("the BIM worker could not establish the required sandbox: "
+                                           + "; ".join(res.sandbox.get("missing") or ["incomplete"]))
             raise _Died(current)
-        try:
-            conn_out.send(("job", {"content": content, "declared_sha256": declared_sha256, "filename": filename,
-                                   "max_bytes": max_bytes, "output_max_bytes": limits.output_max_bytes,
-                                   "hook": hook}))
-        except OSError:
-            raise _Died(current) from None
-        validated = None
-        product_sent = False
+        send({"t": "job", "size": src.size, "max_bytes": max_bytes, "declared_sha256": declared_sha256,
+              "filename": filename, "output_max_bytes": limits.output_max_bytes, "hook": hook}, src.chunks())
+        seq.sha256 = res.sha256 = src.sha256
         while True:
             msg = receive()
-            kind = msg[0]
+            kind = msg["t"]
             if kind == "start":
-                current = msg[1]
+                current = seq.start(msg)
                 started_at[current] = time.monotonic()
-                stage_deadline = min(deadline_total, started_at[current] + limits.stage_s[current])
+                state["stage_deadline"] = min(deadline_total, started_at[current] + limits.stage_s[current])
             elif kind == "done":
-                rec = msg[1]
-                if rec["stage"] == "product" and rec["outcome"] != "not_run":
+                rec = seq.done(msg)
+                if rec["stage"] == "product":
                     rec["input_sha256"] = (records.get("georeferencing") or {}).get("output_sha256")
                 rec["facts"].setdefault("time_limit_s", limits.stage_s.get(rec["stage"]))
-                records[rec["stage"]] = rec
                 current = "between stages"
-                stage_deadline = deadline_total
+                state["stage_deadline"] = deadline_total
             elif kind == "validated":
-                validated = msg[1]
-                res.status, res.reasons, res.sha256, res.facts = (validated["status"], validated["reasons"],
-                                                                   validated["sha256"], validated["facts"])
+                validated = seq.validated(msg)
+                res.status, res.reasons, res.facts = validated["status"], validated["reasons"], validated["facts"]
                 res.peak_rss_mib = validated.get("peak_rss_mib")
                 if res.status != "accepted":
                     break                                       # the worker ends by itself after a non-accepted file
@@ -300,33 +395,34 @@ def run(content: bytes, *, declared_sha256=None, filename=None, max_bytes: int, 
                 if extra_reasons:
                     geo["outcome"], geo["reasons"], geo["output_sha256"] = "failed", list(extra_reasons), None
                     res.status, res.reasons = "rejected", list(extra_reasons)
-                    _send_quietly(conn_out, ("stop",))
+                    _send_quietly(pipe_out, {"t": "stop"})
                     break
                 if out_dir is None:
-                    _send_quietly(conn_out, ("stop",))
+                    _send_quietly(pipe_out, {"t": "stop"})
                     break
-                try:
-                    conn_out.send(("convert", {"out_dir": str(out_dir), "product_id": product_id}))
-                except OSError:
-                    raise _Died("product") from None
-                product_sent = True
+                seq.expect_product()
+                current = "product"
+                send({"t": "convert", "product_id": product_id})
             elif kind == "product":
-                res.product = msg[1]
-                res.peak_rss_mib = msg[1].get("peak_rss_mib", res.peak_rss_mib)
+                info = seq.product(msg, limits.output_max_bytes)
+                res.peak_rss_mib = info.get("peak_rss_mib") if info.get("peak_rss_mib") is not None else res.peak_rss_mib
+                total = sum(int(f["bytes"]) for f in info["files"].values()) + int(info["manifest_bytes"])
+                if total > limits.output_max_bytes:              # refused before a byte of it is received
+                    raise _Output(total)
+                current = "product"
+                watch()
+                _receive_product(pipe_in, seq, info, staging, limits.output_max_bytes, receive)
+                res.product = {k: info[k] for k in ("manifest_sha256", "files", "manifest_bytes", "limitations")}
                 break
             elif kind == "product_failed":
-                res.status, res.reasons = msg[1]["status"], msg[1]["reasons"]
-                res.peak_rss_mib = msg[1].get("peak_rss_mib", res.peak_rss_mib)
+                failed = seq.product_failed(msg)
+                res.status, res.reasons = failed["status"], failed["reasons"]
+                res.peak_rss_mib = failed.get("peak_rss_mib") if failed.get("peak_rss_mib") is not None else res.peak_rss_mib
                 break
             else:
-                raise _Died(current)
-        if product_sent and res.product is not None:
-            total = sum(int(f["bytes"]) for f in res.product["files"].values()) + int(res.product["manifest_bytes"])
-            if total > limits.output_max_bytes:                  # the parent checks the worker's own check
-                records["product"].update(outcome="quarantined", output_sha256=None,
-                                          reasons=[_output_reason(total, limits.output_max_bytes)])
-                res.status, res.reasons, res.product = "quarantined", records["product"]["reasons"], None
+                raise ipc.ProtocolError("an unknown message kind")
         if res.product is not None:
+            _publish(staging, Path(out_dir))
             res.out_dir = Path(out_dir)
     except _Timeout as t:
         stage = t.stage if t.stage in stages.STAGES else _next_stage(records)
@@ -344,56 +440,182 @@ def run(content: bytes, *, declared_sha256=None, filename=None, max_bytes: int, 
         _kill(proc)
         _fail_stage(records, stage, "quarantined", [reason], started_at, limit)
         res.status, res.reasons, res.product = "quarantined", [reason], None
-    except _Died as d:
+    except (_Output, _Disk) as o:
         _kill(proc)
-        stage = d.stage if d.stage in stages.STAGES else _next_stage(records)
-        reason = _limit_reason("bim.internal_error", stage,
-                               f"the {stage.replace('_', ' ')} stage ended without a result (the worker process "
-                               f"stopped); the file is kept isolated and nothing was converted — report it to the "
-                               f"operator")
-        _fail_stage(records, stage, "quarantined", [reason], started_at, None)
+        if isinstance(o, _Disk) and o.what != "output":
+            stage = current if current in stages.STAGES else _next_stage(records)
+            reason = _internal_reason(stage, f"protocol: {o.what}")
+        else:
+            stage = "product" if "georeferencing" in records and records["georeferencing"]["outcome"] == "passed" \
+                else (current if current in stages.STAGES else _next_stage(records))
+            reason = _output_reason(getattr(o, "total", limits.output_max_bytes + 1), limits.output_max_bytes)
+            reason["stage"] = stage
+        _fail_stage(records, stage, "quarantined", [reason], started_at, limits.stage_s.get(stage))
+        res.status, res.reasons, res.product = "quarantined", [reason], None
+    except (_Died, ipc.ProtocolError, OSError) as d:
+        if isinstance(d, _Died) and proc is not None and refused is None:
+            try:                                    # the pipe closed: the launcher is about to pass the exit status on
+                proc.wait(timeout=1.0)
+            except subprocess.TimeoutExpired:
+                pass
+        _kill(proc)
+        stage = getattr(d, "stage", current)
+        stage = stage if stage in stages.STAGES else _next_stage(records)
+        if isinstance(d, ipc.ProtocolError):
+            # the worker spoke outside the protocol: it is treated as hostile — stopped, nothing of it is kept
+            logger.error("twin.bim.worker_protocol_violation pid=%s stage=%s what=%s", res.worker_pid, stage, d.what)
+            reason = _internal_reason(stage, f"protocol: {d.what}")
+            limit = None
+        elif proc is not None and proc.returncode in (-signal.SIGXCPU, sandbox.EXIT_CPU):
+            reason = _limit_reason("bim.time_limit", stage, _CPU_MSG.format(cpu=cpu_s, stage=stage.replace("_", " ")))
+            limit = limits.stage_s.get(stage)
+        else:
+            if isinstance(d, OSError):
+                logger.error("twin.bim.worker_io_error pid=%s stage=%s error=%s", res.worker_pid, stage, type(d).__name__)
+            reason = _internal_reason(stage, None)
+            limit = None
+        _fail_stage(records, stage, "quarantined", [reason], started_at, limit)
         res.status, res.reasons, res.product = "quarantined", [reason], None
     finally:
         _kill(proc)
-        for c in (conn_in, conn_out):
-            try:
-                c.close()
-            except OSError:
-                pass
-        for fd in (c_r, c_w):
+        for fd in (p_r, p_w, c_r, c_w):
             if fd is not None:
                 try:
                     os.close(fd)
                 except OSError:
                     pass
-        if workdir:
-            if res.status == "quarantined" and res.reasons and res.reasons[0].get("code") == "bim.internal_error":
+        if work is not None:
+            if res.status == "quarantined" and res.reasons and res.reasons[0].get("code") in ("bim.internal_error", "bim.time_limit"):
                 try:
-                    tail = Path(workdir, "worker.stderr").read_bytes()[-2000:].decode("utf-8", "replace")
-                    logger.warning("twin.bim.worker_died pid=%s stderr_tail=%r", res.worker_pid, tail)
+                    with open(work / "worker.stderr", "rb") as fh:
+                        fh.seek(max(0, os.fstat(fh.fileno()).st_size - 2000))
+                        tail = fh.read(2000).decode("utf-8", "replace")
+                    logger.warning("twin.bim.worker_died pid=%s exit=%s stderr_tail=%r", res.worker_pid,
+                                   None if proc is None else proc.returncode, tail)
                 except OSError:
                     pass
-            shutil.rmtree(workdir, ignore_errors=True)
+            shutil.rmtree(work, ignore_errors=True)
     if res.product is None and out_dir is not None:
-        _remove_partial(Path(out_dir))
+        shutil.rmtree(Path(out_dir), ignore_errors=True)          # as before H16: a failed run leaves no product at out_dir
+    if refused is not None:
+        raise refused
     if res.sha256 is None:
-        import hashlib
-        res.sha256 = hashlib.sha256(content).hexdigest()
+        res.sha256 = src.digest()
     res.stages = [records.get(name) or stages.not_run(name) for name in stages.WORKER_STAGES]
     res.elapsed_s = round(time.monotonic() - t_start, 3)
     return res
 
 
-def _send_quietly(conn, msg) -> None:
+SANDBOX_FILE = Path(__file__).with_name("sandbox.py")
+
+
+def _boot(memory_mb: int, c_r: int, c_w: int, cfg: dict) -> str:
+    """The worker's command line. In order: the address-space cap; sandbox.py loaded ON ITS OWN (standard library only)
+    and its phase 1 — rlimits, namespaces, the fork — while the process is still single-threaded; only then the twin
+    package (whose imports may start threads) and worker._child, which finishes the sandbox before it reads the job."""
+    import json as _json
+    return ("import resource,sys,json,importlib.util as u;"
+            f"m={int(memory_mb)}*1048576;resource.setrlimit(resource.RLIMIT_AS,(m,m));"
+            f"sp=u.spec_from_file_location('pe_bim_sandbox',{str(SANDBOX_FILE)!r});sb=u.module_from_spec(sp);"
+            "sp.loader.exec_module(sb);"
+            f"cfg=json.loads({_json.dumps(cfg)!r});cfg['report']=sb.begin(cfg,({c_r},{c_w}));"
+            # the twin package imports duckdb (tiles3d inventory) — never used by the BIM stages, and its import starts
+            # a thread pool: an empty stand-in keeps the worker single-threaded (anything that touched it would fail)
+            "import types;sys.modules['duckdb']=types.ModuleType('duckdb');"
+            f"sys.path.insert(0,{str(IMPORT_ROOT)!r});"
+            "from PE.twin.bim import worker;"
+            f"worker._child({c_r},{c_w},json.dumps(cfg))")
+
+
+def _make_work_dir(work_dir, out_dir) -> Path:
+    """The job's private directory: given by the API (under the BIM root's .work, same filesystem as the products), or
+    made beside the product directory, or — without a product directory — in the system's temporary directory."""
+    import secrets
+    import tempfile
+    if work_dir is not None:
+        work = Path(work_dir)
+        work.mkdir(parents=True, exist_ok=True)
+        return work
+    if out_dir is None:
+        return Path(tempfile.mkdtemp(prefix="pe-bim-worker-"))
+    parent = Path(out_dir).parent
+    parent.mkdir(parents=True, exist_ok=True)
+    work = parent / f".{Path(out_dir).name}.work-{secrets.token_hex(8)}"
+    work.mkdir()
+    return work
+
+
+def _tree_bytes(path: Path) -> int:
+    total = 0
     try:
-        conn.send(msg)
-    except (BrokenPipeError, OSError):
+        with os.scandir(path) as it:
+            for e in it:
+                try:
+                    if e.is_dir(follow_symlinks=False):
+                        total += _tree_bytes(Path(e.path))
+                    else:
+                        total += e.stat(follow_symlinks=False).st_size
+                except OSError:
+                    continue
+    except OSError:
+        return total
+    return total
+
+
+def _receive_product(pipe_in, seq, info: dict, staging: Path, limit: int, receive) -> None:
+    """Write the product files as the worker sends them — names from the fixed set only, sizes as announced, every byte
+    counted against the output limit BEFORE it is written, digests computed here and compared with the announced ones."""
+    import hashlib
+    staging.mkdir()
+    written = 0
+    order = [(n, int(info["files"][n]["bytes"]), info["files"][n]["sha256"]) for n in sorted(info["files"])]
+    order.append((ipc.MANIFEST_NAME, int(info["manifest_bytes"]), info["manifest_sha256"]))
+    for name, size, want in order:
+        seq.file(receive(), name, size)
+        h = hashlib.sha256()
+        fd = os.open(staging / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
+        try:
+            def sink(view, fd=fd, h=h):
+                nonlocal written
+                if written + len(view) > limit:
+                    raise _Output(written + len(view))
+                written += len(view)
+                h.update(view)
+                done = 0
+                while done < len(view):
+                    done += os.write(fd, view[done:])
+            try:
+                pipe_in.data(sink, size)
+            except ipc.Deadline:
+                raise _Timeout("product", "total") from None
+            except ipc.Closed:
+                raise _Died("product") from None
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        if h.hexdigest() != want:
+            raise ipc.ProtocolError("a product file's bytes do not have the announced digest")
+    seq.end(receive())
+
+
+def _publish(staging: Path, out_dir: Path) -> None:
+    """Atomic publication by the parent: the staged directory (fsynced) is renamed to its final name."""
+    from .product import _swap
+    from ..tiles3d import durable
+    durable._fsync_dir(staging)
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    _swap(staging, out_dir)
+
+
+def _send_quietly(pipe, msg: dict) -> None:
+    try:
+        pipe.send(msg)
+    except (ipc.Closed, ipc.Deadline, OSError):
         pass
 
 
 def _remove_partial(out_dir: Path) -> None:
-    """Remove what a product stage left behind (the directory and its building / old siblings), nothing else."""
-    shutil.rmtree(out_dir, ignore_errors=True)
+    """Remove what a product stage left behind beside `out_dir` (the building / old / work siblings), nothing else."""
     parent = out_dir.parent
     if parent.is_dir():
         for p in parent.glob(f".{out_dir.name}.*"):
@@ -406,6 +628,25 @@ def _output_reason(total: int, limit: int) -> dict:
                          f"was published — export a simpler model (lower level of detail) and upload again")
 
 
+def _internal_reason(stage: str, detail) -> dict:
+    reason = _limit_reason("bim.internal_error", stage,
+                           f"the {stage.replace('_', ' ')} stage ended without a result (the worker process "
+                           f"stopped); the file is kept isolated and nothing was converted — report it to the "
+                           f"operator")
+    if detail:
+        reason["message"] = (f"the worker process broke the pipeline's rules during the {stage.replace('_', ' ')} stage "
+                             f"and was stopped; the file is kept isolated and nothing was converted or stored — report "
+                             f"it to the operator")
+        reason["detail"] = str(detail)[:300]
+    return reason
+
+
+def _record_of(result, name: str, sha256: str) -> dict:
+    return stages.record(name, result.outcome, reasons=result.reasons, facts=result.facts, started_at=stages.now_iso(),
+                         duration_ms=0.0, input_sha256=sha256,
+                         output_sha256=result.output_sha256 if result.outcome == "passed" else None)
+
+
 class _Timeout(Exception):
     def __init__(self, stage, which):
         self.stage, self.which = stage, which
@@ -416,9 +657,20 @@ class _Died(Exception):
         self.stage = stage
 
 
+class _Output(Exception):
+    def __init__(self, total):
+        self.total = total
+
+
+class _Disk(Exception):
+    def __init__(self, what):
+        self.what = what
+
+
 def _next_stage(records: dict) -> str:
+    """The stage a failure outside any running stage is charged to: the first one without a passed record."""
     for name in stages.WORKER_STAGES:
-        if name not in records:
+        if name not in records or records[name].get("outcome") != "passed":
             return name
     return stages.WORKER_STAGES[-1]
 
@@ -434,21 +686,69 @@ def _fail_stage(records: dict, stage: str, outcome: str, reasons: list, started_
                                    started_at=stages.now_iso(),
                                    duration_ms=None if t0 is None else round((time.monotonic() - t0) * 1000.0, 3),
                                    input_sha256=prev)
+    for name in stages.WORKER_STAGES[stages.WORKER_STAGES.index(stage) + 1:]:
+        records.pop(name, None)                    # nothing a stopped worker said about a later stage is kept
 
 
 def _kill(proc) -> None:
-    """Kill the worker's whole process group and reap it (idempotent)."""
+    """Kill the worker's whole process group and reap it (idempotent). The group holds the launcher and the worker
+    proper; whatever the worker might have started lives in its PID namespace and dies with it (sandbox.py)."""
     if proc is None:
         return
-    if proc.poll() is None:
+    if proc.returncode is None:                # not reaped yet: the pid (= the group id) cannot have been reused
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):
             pass
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:          # pragma: no cover - SIGKILL is not ignorable
+            pass
+
+
+def selftest(mode: str, *, memory_mb: int = 512) -> dict:
+    """Start one worker, let it establish the sandbox and report (it is given no file). -> the sandbox report.
+    Raises sandbox.SandboxError when `mode` is "required" and the report is not complete (the API refuses to start)."""
+    work = Path(__import__("tempfile").mkdtemp(prefix="pe-bim-selftest-"))
+    p_r, c_w = os.pipe()
+    c_r, p_w = os.pipe()
+    proc = None
     try:
-        proc.wait(timeout=10)
-    except subprocess.TimeoutExpired:          # pragma: no cover - SIGKILL is not ignorable
-        pass
+        (work / "newroot").mkdir()
+        (work / "scratch").mkdir()
+        import json as _json
+        cfg = {"mode": mode, "newroot": str(work / "newroot"), "cpu_s": 10, "scratch_bytes": 1024 * 1024,
+               "fsize_bytes": 1024 * 1024, "deny": list(SANDBOX_DENY)}
+        boot = _boot(int(memory_mb), c_r, c_w, cfg)
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8", "OPENBLAS_NUM_THREADS": "1"}
+        with open(work / "worker.stderr", "wb") as err:
+            proc = subprocess.Popen([sys.executable, "-B", "-E", "-s", "-c", boot], pass_fds=(c_r, c_w), env=env,
+                                    cwd=str(work / "scratch"), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=err, start_new_session=True, close_fds=True)
+        os.close(c_r)
+        os.close(c_w)
+        c_r = c_w = None
+        end = time.monotonic() + 30.0
+        try:
+            report = ipc.check_ready(ipc.Pipe(p_r, deadline=lambda: end).control())["sandbox"]
+        except (ipc.Closed, ipc.Deadline, ipc.ProtocolError) as exc:
+            tail = (work / "worker.stderr").read_bytes()[-600:].decode("utf-8", "replace")
+            raise sandbox.SandboxError(f"the BIM worker did not start ({type(exc).__name__}): {tail}") from None
+    finally:
+        _kill(proc)
+        for fd in (p_r, p_w, c_r, c_w):
+            if fd is not None:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+        shutil.rmtree(work, ignore_errors=True)
+    if mode == "required" and not sandbox.is_complete(report):
+        raise sandbox.SandboxError("TWIN_BIM_SANDBOX=required, but this host does not let the BIM worker establish its "
+                                   "sandbox: " + "; ".join(report.get("missing") or ["incomplete"])
+                                   + " — see twin/bim/SECURITY.md (unprivileged user namespaces must be allowed), or "
+                                     "run the API unit with the hardening of deploy/twin-api.service.example")
+    return report
 
 
 # ---- the worker process ------------------------------------------------------------------------------------------
@@ -456,7 +756,7 @@ def _peak_rss_mib() -> float:
     return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0, 1)
 
 
-def _apply_hook(hook, stage: str) -> None:
+def _apply_hook(hook, stage: str, facts: dict | None = None) -> None:
     if not hook or hook.get("stage") != stage:
         return
     action = hook.get("action")
@@ -470,55 +770,119 @@ def _apply_hook(hook, stage: str) -> None:
             b = bytearray(chunk)                     # zero-filled: the pages are touched
             hold.append(b)
         del hold
+    elif action == "burn":
+        end = time.process_time() + float(hook.get("seconds", 60))
+        while time.process_time() < end:
+            pass
+    elif action == "stderr":
+        left = int(hook.get("bytes", 8 * 1024 * 1024))
+        while left > 0:
+            left -= os.write(2, b"x" * min(left, 65536))
+    elif action == "spill":
+        # many files, none over the per-file limit: only an AGGREGATE limit stops this
+        for i in range(int(hook.get("files", 8))):
+            with open(f"spill-{i}.bin", "wb") as fh:
+                fh.write(b"\0" * int(hook.get("bytes", 1024 * 1024)))
+    elif action == "fork" and facts is not None:
+        # a fork bomb, and a child that tries to outlive the worker in its own session
+        made, errors = 0, []
+        for _ in range(int(hook.get("files", 8))):
+            try:
+                pid = os.fork()
+            except OSError as exc:
+                errors.append(exc.errno)
+                continue
+            if pid == 0:
+                try:
+                    os.setsid()
+                except OSError:
+                    pass
+                time.sleep(float(hook.get("seconds", 60)))
+                os._exit(0)
+            made += 1
+        facts["_test_fork"] = {"children_started": made, "errors": errors}
+    elif action == "probe" and facts is not None:
+        facts["_test_probe"] = sandbox.probe(hook.get("probe") or {})
 
 
-def _child(rfd: int, wfd: int) -> None:
-    conn_in, conn_out = Connection(rfd, writable=False), Connection(wfd, readable=False)
-    conn_out.send(("ready", {"pid": os.getpid()}))
-    _kind, job = conn_in.recv()
+def _preload() -> None:
+    """Everything the stages import lazily, loaded BEFORE the filesystem view is entered."""
+    import errno, hashlib, json, secrets, socket, threading  # noqa: F401,E401
+    import numpy  # noqa: F401
+    from . import Validation, product  # noqa: F401
+    from .product import BimError, convert, verify_product  # noqa: F401
+
+
+def _child(rfd: int, wfd: int, cfg=None) -> None:
+    import json
+    from . import MAX_BYTES
+    cfg = json.loads(cfg) if cfg else {"mode": "preferred", "newroot": None, "cpu_s": int(TOTAL_S),
+                                       "scratch_bytes": 2 * MAX_BYTES, "fsize_bytes": 2 * MAX_BYTES, "deny": ["namespaces"]}
+    cfg["readonly"] = sandbox.runtime_paths(str(IMPORT_ROOT))
+    report = cfg.pop("report", None)
+    if report is None:
+        report = sandbox.begin(cfg, (rfd, wfd))
+    report = sandbox.finish(cfg, report, preload=_preload)
+    chan = ipc.Blocking(rfd, wfd)
+    chan.send({"t": "ready", "pid": os.getpid(), "sandbox": report})
+    try:
+        job = ipc.check_job(chan.control(), hard_max_bytes=MAX_BYTES)
+        content = bytearray(job["size"])                 # the ONE copy of the upload in this process
+        chan.data_into(memoryview(content))
+    except ipc.Closed:
+        os._exit(0)                                      # the parent only wanted the sandbox report (selftest)
+    except ipc.ProtocolError as exc:
+        os.write(2, f"job refused: {exc.what}\n".encode())
+        os._exit(4)
     hook = job.get("hook")
-    run_ = stages.Run(job["content"], declared_sha256=job["declared_sha256"], filename=job["filename"],
+    run_ = stages.Run(content, declared_sha256=job["declared_sha256"], filename=job["filename"],
                       max_bytes=job["max_bytes"])
-    del job["content"]
-    ledger = stages.run_stages(run_, stages.VALIDATION_STAGES, on_start=lambda n: conn_out.send(("start", n)),
-                               on_done=lambda r: conn_out.send(("done", r)),
-                               hook=(lambda n: _apply_hook(hook, n)) if hook else None)
-    del ledger
+    del content
+
+    def on_done(rec: dict) -> None:
+        if rec["stage"] == "profiling":
+            run_.content = None                          # the decoded text replaces the bytes
+        chan.send({"t": "done", "record": rec})
+
+    stages.run_stages(run_, stages.VALIDATION_STAGES, on_start=lambda n: chan.send({"t": "start", "stage": n}),
+                      on_done=on_done, hook=(lambda n: _apply_hook(hook, n, run_.facts)) if hook else None)
     facts = {k: v for k, v in run_.facts.items()}
     if hook and hook.get("action") == "env":
         facts["_test_env"] = dict(os.environ)          # test-only: what the worker's environment holds
-    conn_out.send(("validated", {"status": run_.status, "reasons": run_.reasons, "sha256": run_.sha256,
-                                 "facts": facts, "peak_rss_mib": _peak_rss_mib()}))
+    chan.send({"t": "validated", "status": run_.status, "reasons": run_.reasons, "sha256": run_.sha256,
+               "facts": facts, "peak_rss_mib": _peak_rss_mib()})
     if run_.status != "accepted":
         return
-    cmd = conn_in.recv()
-    if cmd[0] != "convert":
+    try:
+        cmd = ipc.check_command(chan.control())
+    except (ipc.Closed, ipc.ProtocolError):
         return
-    _product_stage(run_, cmd[1], job, conn_out, hook)
+    if cmd["t"] != "convert":
+        return
+    _product_stage(run_, cmd, job, chan, hook, report)
 
 
-def _product_stage(run_, cmd: dict, job: dict, conn_out, hook) -> None:
+def _product_stage(run_, cmd: dict, job: dict, chan, hook, report: dict) -> None:
+    import errno
     from . import Validation
-    from .product import BimError, convert, verify_product
-    out_dir, product_id, limit = Path(cmd["out_dir"]), cmd["product_id"], int(job["output_max_bytes"])
-    conn_out.send(("start", "product"))
+    from .product import MANIFEST_NAME, BimError, OutputTooLarge, convert, verify_product
+    out_dir, product_id, limit = Path("product"), cmd["product_id"], int(job["output_max_bytes"])
+    chan.send({"t": "start", "stage": "product"})
     started, t0 = stages.now_iso(), time.perf_counter()
-    in_sha = None
     reasons, facts, outcome, info = [], {"output_max_bytes": limit}, "passed", None
-    signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
-    resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
     try:
         if hook and hook.get("stage") == "product" and hook.get("action") == "conversion_failed":
             raise BimError("synthetic validator failure (test hook)")
-        _apply_hook(hook, "product")
+        _apply_hook(hook, "product", facts)
         if hook and hook.get("stage") == "product" and hook.get("action") == "write":
             out_dir.mkdir(parents=True, exist_ok=True)
             with open(out_dir / "oversized.bin", "wb") as fh:
                 fh.write(b"\0" * int(hook.get("bytes", limit + 1)))
         validation = Validation("accepted", [], run_.sha256, run_.size, run_.facts, run_.model)
-        product = convert(validation, out_dir, product_id=product_id)
+        product = convert(validation, out_dir, product_id=product_id, output_max_bytes=limit)
         verdict = verify_product(out_dir)
-        total = sum(int(f["bytes"]) for f in product.files.values()) + (out_dir / "bim-manifest.json").stat().st_size
+        manifest_bytes = (out_dir / MANIFEST_NAME).stat().st_size
+        total = sum(int(f["bytes"]) for f in product.files.values()) + manifest_bytes
         facts.update(files={k: dict(v) for k, v in product.files.items()}, manifest_sha256=product.manifest_sha256,
                      output_bytes=total, verified=bool(verdict["ok"]), profile=product.manifest.get("profile"),
                      converter=dict(product.manifest.get("converter") or {}))
@@ -530,32 +894,38 @@ def _product_stage(run_, cmd: dict, job: dict, conn_out, hook) -> None:
                                                                     "validator on re-reading; nothing was published"}]
         else:
             info = {"manifest_sha256": product.manifest_sha256, "files": dict(product.files),
-                    "manifest_bytes": (out_dir / "bim-manifest.json").stat().st_size,
+                    "manifest_bytes": manifest_bytes,
                     "limitations": list(product.manifest.get("limitations") or [])}
     except MemoryError:
         outcome, reasons = "quarantined", [_limit_reason(
             "bim.memory_limit", "product", "the product stage needed more memory than the pipeline's limit; nothing "
                                            "was published — export a simpler model and upload again")]
+    except OutputTooLarge as exc:
+        outcome, reasons = "quarantined", [_output_reason(exc.total, limit)]
     except OSError as exc:
-        import errno
-        if exc.errno == errno.EFBIG:
-            outcome, reasons = "quarantined", [_output_reason(limit + 1, limit)]
+        if exc.errno == errno.EFBIG or (exc.errno in (errno.ENOSPC, errno.EDQUOT) and report.get("filesystem_view")):
+            outcome, reasons = "quarantined", [_output_reason(limit + 1, limit)]      # the scratch space is the limit
         else:
             outcome, reasons = "failed", [_conversion_failed()]
     except Exception:                                   # the converter or the validator refused the output
         outcome, reasons = "failed", [_conversion_failed()]
     if outcome != "passed":
+        shutil.rmtree(out_dir, ignore_errors=True)
         _remove_partial(out_dir)
     rec = stages.record("product", outcome, reasons=reasons, facts=facts, started_at=started,
-                        duration_ms=round((time.perf_counter() - t0) * 1000.0, 3), input_sha256=in_sha,
+                        duration_ms=round((time.perf_counter() - t0) * 1000.0, 3), input_sha256=None,
                         output_sha256=info["manifest_sha256"] if info else None)
-    conn_out.send(("done", rec))
-    if info is not None:
-        info["peak_rss_mib"] = _peak_rss_mib()
-        conn_out.send(("product", info))
-    else:
-        conn_out.send(("product_failed", {"status": "quarantined" if outcome == "quarantined" else "rejected",
-                                          "reasons": reasons, "peak_rss_mib": _peak_rss_mib()}))
+    chan.send({"t": "done", "record": rec})
+    if info is None:
+        chan.send({"t": "product_failed", "status": "quarantined" if outcome == "quarantined" else "rejected",
+                   "reasons": reasons, "peak_rss_mib": _peak_rss_mib()})
+        return
+    chan.send({"t": "product", **info, "peak_rss_mib": _peak_rss_mib()})
+    for name in sorted(info["files"]) + [MANIFEST_NAME]:
+        path = out_dir / name
+        chan.send({"t": "file", "name": name, "bytes": path.stat().st_size})
+        chan.send_file(path)
+    chan.send({"t": "end"})
 
 
 def _conversion_failed() -> dict:

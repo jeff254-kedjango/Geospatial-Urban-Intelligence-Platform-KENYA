@@ -163,6 +163,9 @@ def test_ac_c10_1_update_delete_truncate_fail_for_every_role_by_grant_and_by_tri
     everything = ", ".join(TABLES)
     with fin.engine("owner").begin() as c:
         c.execute(text(f"GRANT UPDATE, DELETE, TRUNCATE ON {everything} TO {fin.role('commerce_app')}"))
+        # H17-01 (2026-12-23): … and the dispatcher's work table, which references the outbox (it is not append-only:
+        # the runtime role holds UPDATE / DELETE on it by the model — only TRUNCATE is the mistaken grant here)
+        c.execute(text(f"GRANT TRUNCATE ON receipt_outbox_due TO {fin.role('commerce_app')}"))
     try:
         with fin.engine("commerce_app").connect() as c, c.begin():
             establish(fin, c, fin.w["manager_a"])
@@ -173,6 +176,7 @@ def test_ac_c10_1_update_delete_truncate_fail_for_every_role_by_grant_and_by_tri
     finally:
         with fin.engine("owner").begin() as c:
             c.execute(text(f"REVOKE UPDATE, DELETE, TRUNCATE ON {everything} FROM {fin.role('commerce_app')}"))
+            c.execute(text(f"REVOKE TRUNCATE ON receipt_outbox_due FROM {fin.role('commerce_app')}"))
     assert len(matrix) == (5 + 5 + 1 + 1) * 3 and rows(fin, f"SELECT * FROM {table} ORDER BY 1") == before
     print(f"\n[AC-C10-1 {table}] {len(matrix)} prohibited operations refused: "
           f"{sum(v.endswith('grant') for v in matrix.values())} by grant, "

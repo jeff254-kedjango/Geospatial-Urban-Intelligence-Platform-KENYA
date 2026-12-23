@@ -19,7 +19,7 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from PE.weespas.services.auth_service import require_insar_telemetry_token
 from PE.weespas.services.celery_helpers import safe_delay
@@ -40,10 +40,11 @@ _INSAR_ACTIONS = {EVENT_INSAR_BUILDING_VIEW, EVENT_INSAR_EXPORT, EVENT_INSAR_BUN
 
 
 class InsarEvent(BaseModel):
-    action: str
-    building_id: Optional[int] = None   # the InSAR building viewed
-    aoi_code: Optional[str] = None      # the AOI (drives the breadth signal)
-    count: Optional[int] = None         # rows in an export (drives export weight)
+    # bounded to what the row holds (metering_events: action 32, target_ref / aoi_code / meta 64)
+    action: str = Field(..., max_length=32)
+    building_id: Optional[int] = Field(default=None, ge=0, le=2**63 - 1)   # the InSAR building viewed
+    aoi_code: Optional[str] = Field(default=None, max_length=64)           # the AOI (drives the breadth signal)
+    count: Optional[int] = Field(default=None, ge=0, le=10**12)            # rows in an export (drives export weight)
 
 
 @router.post("/event", status_code=status.HTTP_202_ACCEPTED)

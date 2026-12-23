@@ -41,3 +41,6 @@
     animation: none;
   }
 }
+
+/* The <main> takes focus from the skip link only (tabindex="-1"): no ring around the whole page. */
+.page-transition:focus { outline: none; }

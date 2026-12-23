@@ -218,6 +218,13 @@ CATALOGUE: tuple[Permission, ...] = (
     _p("customers.attachment.send", "Send an image or a voice note in a customer conversation", OPERATION),
     _p("customers.control.manage", "Block or unblock a customer for the shop, or end a customer conversation for the "
        "shop", OPERATION),
+    # Contact visibility (Owner direction of 2026-12-22): ONE key ADDED. A person who subscribes to a shop and accepts
+    # the notice lets the shop see their full phone number; this is the permission that reads it (the shop's
+    # subscribers list, routers/contact_visibility.py). Its own key — not customers.profile.read — because a phone
+    # number is not a "profile field the customer has chosen to show" on the shop floor, and because every read is
+    # ATTRIBUTED (sensitive): who was served whose number, when (permission_decisions.detail names the subscribers,
+    # never a number). Staff: default deny, like every operation (OD-29: the bundles are empty).
+    _p("customers.phone.read", "Read the shop's subscribers who share their phone number, with the number", OPERATION),
     # --- 8. staff invitations, assignments, permission changes, delegation -------------------------------------------
     # OD-30 (decided 2026-12-08). The routes declare the GENERAL permission (staff_management: the Owner, and a
     # Manager for the Staff of its scope); the SPECIFIC one — by the role granted, removed or deactivated — is checked

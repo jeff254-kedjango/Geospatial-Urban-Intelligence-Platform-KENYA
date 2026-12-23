@@ -13,7 +13,9 @@
 // The profile is fetched LAZILY (only while the card is open) via useShopProfile — no N+1 across
 // the feed.
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { useShopProfile, useToggleShopFollow } from '../../hooks/useShopProfile';
+import { useShopProfile } from '../../hooks/useShopProfile';
+import { useFollowWithNotice } from './follow/useFollowWithNotice';
+import './follow/follow.css';
 import useSuccessFeedback from '../../hooks/useSuccessFeedback';
 import Icon from '../ui/Icon';
 import ShopAvatar from './ShopAvatar';
@@ -29,6 +31,9 @@ interface ShopHoverCardProps {
   children: React.ReactNode;
   /** Open the seller's public storefront (the "Profile" button + a fallback). */
   onOpenProfile: () => void;
+  /** The trigger's accessible name — the avatar inside is a picture or an initial, which names nothing (axe
+   *  button-name, critical: UX sweep F-14). */
+  label?: string;
 }
 
 // Coarse pointer ⇒ touch device: we trigger on tap, not hover. Evaluated once at mount (a device
@@ -39,7 +44,7 @@ function isCoarsePointer(): boolean {
     && window.matchMedia('(pointer: coarse)').matches;
 }
 
-const ShopHoverCard: React.FC<ShopHoverCardProps> = ({ session, shopId, children, onOpenProfile }) => {
+const ShopHoverCard: React.FC<ShopHoverCardProps> = ({ session, shopId, children, onOpenProfile, label = 'About this shop' }) => {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<number | null>(null);
@@ -47,7 +52,6 @@ const ShopHoverCard: React.FC<ShopHoverCardProps> = ({ session, shopId, children
   const panelId = useId();
 
   const { data, isLoading, isError } = useShopProfile(session, shopId, open);
-  const toggleFollow = useToggleShopFollow(session, shopId);
 
   const cancelClose = () => {
     if (closeTimer.current) { window.clearTimeout(closeTimer.current); closeTimer.current = null; }
@@ -82,10 +86,12 @@ const ShopHoverCard: React.FC<ShopHoverCardProps> = ({ session, shopId, children
   const onTriggerClick = () => { if (coarse.current) setOpen((o) => !o); };
 
   const followFeedback = useSuccessFeedback();
-  const handleFollow = () => {
-    if (!session || toggleFollow.isPending) return;
-    toggleFollow.mutate(undefined, { onSuccess: followFeedback.confirm });
-  };
+  // "Notify" opens the phone-number notice first; only its confirmation subscribes (follow/useFollowWithNotice.tsx).
+  const follow = useFollowWithNotice({
+    session, shopId, following: data?.following === true, shopName: data?.name ?? 'this shop',
+    onDone: followFeedback.confirm,
+  });
+  const handleFollow = () => { if (session) follow.press(); };
 
   const handleProfile = () => { setOpen(false); onOpenProfile(); };
 
@@ -98,6 +104,7 @@ const ShopHoverCard: React.FC<ShopHoverCardProps> = ({ session, shopId, children
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
+        aria-label={label}
         data-testid="shop-avatar-trigger"
       >
         {children}
@@ -154,9 +161,9 @@ const ShopHoverCard: React.FC<ShopHoverCardProps> = ({ session, shopId, children
                   type="button"
                   className={`shop-hovercard__btn${data.following ? ' shop-hovercard__btn--following' : ' shop-hovercard__btn--primary'}`}
                   onClick={handleFollow}
-                  disabled={!session || toggleFollow.isPending}
+                  disabled={!session || follow.pending}
                   aria-pressed={data.following}
-                  aria-busy={toggleFollow.isPending || undefined}
+                  aria-busy={follow.pending || undefined}
                   {...followFeedback.feedbackProps}
                   data-icon-motion="bell"
                   data-testid="shop-hovercard-notify"
@@ -173,10 +180,17 @@ const ShopHoverCard: React.FC<ShopHoverCardProps> = ({ session, shopId, children
                   Store Front
                 </button>
               </div>
+              {data.following ? (
+                <p className="pv-hint" role="status" data-testid="shop-hovercard-phone-visibility" data-state={data.phone_visibility ?? 'none'}>
+                  {data.phone_visibility === 'visible' ? 'This shop can see your phone number.' : 'This shop cannot see your phone number.'}
+                </p>
+              ) : null}
+              {follow.error ? <p className="pv-hint" role="alert" data-testid="shop-hovercard-follow-error">{follow.error}</p> : null}
             </>
           )}
         </div>
       )}
+      {follow.dialog}
     </div>
   );
 };

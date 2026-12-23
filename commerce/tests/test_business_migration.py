@@ -222,7 +222,10 @@ def _snapshot(url: str) -> dict:
                                                              # 2026-12-16: the development-data contract (dev/seed/;
                                                              # its own tests: dev/seed/tests) — new tables, no data
                                                              "synthetic_provenance", "dev_shop_placements",
-                                                             "dev_simulated_sales"}):
+                                                             "dev_simulated_sales",
+                                                             # H17-01 (2026-12-23): the delivery work tables (their
+                                                             # own upgrade test: tests/test_h17_outbox.py)
+                                                             "receipt_outbox_due", "shop_order_notice_due"}):
             out["counts"][table] = c.execute(text(f"SELECT count(*) FROM {table}")).scalar()   # nosec B608
         cast = "CAST({} AS TEXT)" if eng.dialect.name == "sqlite" else "{}::text"
         shop_cols = ", ".join(cast.format(col) if col in ("created_at", "building_identity_checked_at") else col

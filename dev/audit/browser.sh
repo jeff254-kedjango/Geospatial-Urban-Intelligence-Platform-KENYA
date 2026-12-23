@@ -41,7 +41,13 @@ esac
   echo "# command: PE_SKIP_NPM_CI=${PE_SKIP_NPM_CI:-0} ${cmd[*]}"
   echo "# audit-runner: setup complete"
 } >> "$log"
-"${cmd[@]}" >> "$log" 2>&1
+# 2026-12-22: the run goes through ci/netns.sh — a private network namespace (loopback + one dummy interface, no route
+# out). The stacks are 127.0.0.1 only; on a host whose address flaps, Chromium otherwise aborts page loads
+# (net::ERR_NETWORK_CHANGED) and a journey fails for a reason that is not the application's. Where a namespace cannot be
+# made (or PE_NO_NETNS=1) the wrapper runs the command unchanged. Already inside one (pe-audit started under
+# ci/netns.sh): a nested namespace is harmless.
+echo "# network: ci/netns.sh (private namespace when available; PE_NO_NETNS=${PE_NO_NETNS:-0})" >> "$log"
+"$repo/ci/netns.sh" "${cmd[@]}" >> "$log" 2>&1
 rc=$?
 [ -f "$report" ] && cp "$report" "$out"
 echo "# audit-runner: exit=$rc finished $(date -Is)" >> "$log"

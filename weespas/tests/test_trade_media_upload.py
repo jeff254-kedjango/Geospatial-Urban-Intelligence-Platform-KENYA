@@ -44,6 +44,20 @@ def client(tmp_path, monkeypatch):
     app.dependency_overrides.pop(get_current_user, None)
 
 
+def _image(fmt: str) -> bytes:
+    """A real (tiny) image. Hardening 2026-12-22 (weespas-followup item 8): the route now checks that the bytes ARE
+    an accepted image — it used to store whatever was sent under the declared type (pinned here with b"pngdata")."""
+    import io
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new("RGB", (8, 8), (10, 120, 200)).save(out, format=fmt)
+    return out.getvalue()
+
+
+# the first bytes of an MP4 (an ISO-BMFF `ftyp` box): the route now checks the container, not only the declared type
+MP4 = b"\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom" + b"\x00" * 16
+
+
 def _files_on_disk(*dirs) -> int:
     return sum(len(list(d.iterdir())) for d in dirs)
 
@@ -53,9 +67,9 @@ def test_upload_images_and_video_happy_path(client):
     resp = c.post(
         URL,
         files=[
-            ("images", ("a.jpg", b"\xff\xd8imagedata", "image/jpeg")),
-            ("images", ("b.png", b"pngdata", "image/png")),
-            ("video", ("clip.mp4", b"smallvideobytes", "video/mp4")),
+            ("images", ("a.jpg", _image("JPEG"), "image/jpeg")),
+            ("images", ("b.png", _image("PNG"), "image/png")),
+            ("video", ("clip.mp4", MP4, "video/mp4")),
         ],
     )
     assert resp.status_code == 201, resp.text

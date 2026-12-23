@@ -16,6 +16,7 @@ const ContentModeToggle: React.FC<ContentModeToggleProps> = ({ mode, onChange })
       type="button"
       role="tab"
       aria-selected={mode === 'image'}
+      aria-label="Images"
       className={`content-mode-toggle__btn ${mode === 'image' ? 'content-mode-toggle__btn--active' : ''}`}
       onClick={() => onChange('image')}
     >
@@ -26,6 +27,7 @@ const ContentModeToggle: React.FC<ContentModeToggleProps> = ({ mode, onChange })
       type="button"
       role="tab"
       aria-selected={mode === 'video'}
+      aria-label="Videos"
       className={`content-mode-toggle__btn ${mode === 'video' ? 'content-mode-toggle__btn--active' : ''}`}
       onClick={() => onChange('video')}
     >

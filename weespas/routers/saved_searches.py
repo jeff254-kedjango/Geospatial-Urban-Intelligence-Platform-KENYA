@@ -109,6 +109,10 @@ def create_saved_search(
 ):
     # Soft cap — block creation once the user is over the limit so the
     # list query stays bounded. The user can delete an old one to make room.
+    # Counted and inserted under the account's row lock (FOR NO KEY UPDATE: it waits for another creation of the
+    # same account, not for rows that merely refer to it): as count-then-insert, twenty simultaneous requests at
+    # 24 presets each counted 24 and all inserted.
+    db.query(User.id).filter(User.id == user.id).with_for_update(key_share=True).first()
     count = db.query(SavedSearch).filter(SavedSearch.user_id == user.id).count()
     if count >= MAX_PER_USER:
         raise HTTPException(

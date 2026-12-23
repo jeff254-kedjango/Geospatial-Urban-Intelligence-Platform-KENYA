@@ -1,0 +1,15 @@
+/* "Skip to main content" — off screen until it has the keyboard focus, then a pill at the top-left above everything. */
+.skip-link {
+  position: fixed;
+  z-index: calc(var(--z-toast, 600) + 10);
+  top: var(--space-2);
+  left: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-full);
+  background: var(--action-bg);
+  color: var(--action-fg);
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; outline: 2px solid var(--focus-ring-color); outline-offset: 2px; }

@@ -21,13 +21,31 @@ from PE.weespas.models.user import User
 from PE.weespas.models.insar_link import (
     FLAG_CLEARED, FLAG_UNSAFE, FLAG_AUTH_UNSAFE,
 )
-from PE.weespas.services.auth_service import require_certifier, require_staff
+from PE.weespas.models.user import UserRole
+from PE.weespas.services.auth_service import current_sid, require_certifier, require_staff
+from PE.weespas.services import engineer_certification
 from PE.weespas.services import structural_flag_service as svc
+from PE.weespas.services import twin_condition_client as twin
+from PE.weespas.services import twin_credential_client
 from PE.weespas.services import structural_flag_export as export_svc
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/structural-flags", tags=["structural-flags"])
+
+
+def _require_credential_in_force(actor: User) -> None:
+    """A `professional` records a judgement only with a credential IN FORCE in the Twin (06 §6.1 – §6.2; m13
+    core-evidence-inventory §6: "require a credential in force in the twin before a professional's flag is
+    accepted"). An authority, staff and admin act on their own role, as before. FAIL CLOSED: a Twin that cannot
+    answer refuses the write (services/twin_credential_client.py)."""
+    if actor.has_role(UserRole.AUTHORITY) or actor.has_role(UserRole.STAFF) or actor.has_role(UserRole.ADMIN):
+        return
+    try:
+        twin_credential_client.credential_in_force(str(actor.id), current_sid(actor), int(actor.auth_epoch or 0))
+    except twin.TwinConditionError as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message},
+                            headers={"Retry-After": "30"} if exc.status in (502, 503, 504) else None) from None
 
 
 class FlagCreate(BaseModel):
@@ -60,7 +78,9 @@ def create_flag(
     actor: User = Depends(require_certifier),
 ) -> FlagOut:
     """Record a structural judgement for one building. Role + state rules enforced
-    in the service (only an authority may set AUTH_UNSAFE)."""
+    in the service (only an authority may set AUTH_UNSAFE). A professional needs a credential in
+    force in the Twin."""
+    _require_credential_in_force(actor)
     flag = svc.record_flag(
         db,
         actor=actor,
@@ -86,6 +106,14 @@ def create_flag(
     except Exception:  # pragma: no cover - defensive; never block a recorded flag
         logger.exception("structural-flag export/trigger failed for aoi=%s (flag still "
                          "recorded)", body.aoi_code)
+    # The listing's "engineer certified" signal is DERIVED from this record (services/engineer_certification.py):
+    # recompute it for the listings linked to this building. Best-effort here — the periodic reconcile repeats it.
+    try:
+        engineer_certification.reconcile_building(db, aoi_code=body.aoi_code,
+                                                  insar_building_id=body.insar_building_id)
+    except Exception:  # pragma: no cover - defensive; the flag is recorded, the reconcile task follows
+        db.rollback()
+        logger.exception("engineer-certification reconcile failed for aoi=%s (flag still recorded)", body.aoi_code)
     return FlagOut.model_validate(flag)
 
 

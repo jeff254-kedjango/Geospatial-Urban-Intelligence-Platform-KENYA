@@ -19,6 +19,7 @@ import CategoryIcon from './CategoryIcon';
 import Icon from '../ui/Icon';
 import TrustedImage from '../ui/TrustedImage';
 import './TrendingPills.css';
+import LoadError from '../ui/LoadError';
 
 interface TrendingPillsProps {
   session: CommerceSession | null;
@@ -32,7 +33,7 @@ interface TrendingPillsProps {
 }
 
 const TrendingPills: React.FC<TrendingPillsProps> = ({ session, lat, lng, onSelectSeller, offset = 0, testId = 'trending-pills', deferred = false }) => {
-  const { data } = useTrending(deferred ? null : session, lat, lng);
+  const { data, isError, error } = useTrending(deferred ? null : session, lat, lng);
   const scroller = useRef<HTMLUListElement>(null);
   const cards = useMemo(() => {
     const q = data?.cards ?? [];
@@ -64,7 +65,10 @@ const TrendingPills: React.FC<TrendingPillsProps> = ({ session, lat, lng, onSele
           </button>
         </div>}
       </header>
-      {!loading && cards.length === 0 ? (
+      {isError && cards.length === 0 ? (
+        // a failure is a failure: not the skeleton for ever, and not "quiet near you" (UX sweep F-03)
+        <LoadError what="what’s trending" error={error} testId={`${testId}-error`} />
+      ) : !loading && cards.length === 0 ? (
         <p className="tr-pills__quiet" data-testid={`${testId}-quiet`}>Quiet near you — no shop is boosting right now.</p>
       ) : (
       <ul ref={scroller} className="tr-pills__row" data-testid={`${testId}-row`}>

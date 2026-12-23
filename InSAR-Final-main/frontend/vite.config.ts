@@ -9,10 +9,21 @@ import { vendorChunk } from "./src/lib/chunks";
 //     DIRECT cross-origin Bearer call, NOT proxied (Weespas CORS allows :5173–:5176).
 //     This dev server is pinned to :5173 below; the Weespas FE owns :5174.
 //   VITE_TWIN_API — base URL of the twin API (default: same-origin /twin-api, proxied below).
+// Sent with every answer of the dev and preview servers — and to be sent by the static host of a deployment
+// (deploy/twin-frontend.conf): the client is never shown inside another site's frame (UX sweep F-01: it was framable),
+// its URL is never passed on as a Referer (F-20: the sign-in hand-over), and a served file is what its type says.
+const SECURITY_HEADERS = {
+  "X-Frame-Options": "DENY",
+  "Content-Security-Policy": "frame-ancestors 'none'",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+};
+
 export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    headers: SECURITY_HEADERS,
     proxy: {
       // Proxy API in dev so the UI can use same-origin fetches and we keep
       // CORS untouched in prod-shaped deployments.
@@ -36,7 +47,7 @@ export default defineConfig({
   // `vite preview` (a production build served locally; twin/e2e/stack.py --web-build): the dev proxy above applies to
   // it as well. Cross-origin isolation is what performance.measureUserAgentSpecificMemory() needs (05 P-09).
   preview: {
-    headers: { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "credentialless" },
+    headers: { ...SECURITY_HEADERS, "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "credentialless" },
   },
   // The map libraries are chunks of their own (14 §15): the entry is only the application's shell, so the 3D view asks
   // for its scene and starts its tile-stream worker without waiting for ~0.5 MB (gzip) of map code it does not need

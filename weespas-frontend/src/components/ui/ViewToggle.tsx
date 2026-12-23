@@ -16,6 +16,7 @@ const ViewToggle: React.FC<ViewToggleProps> = ({ mode, onChange }) => (
       type="button"
       role="tab"
       aria-selected={mode === 'list'}
+      aria-label="List"
       className={`view-toggle__btn ${mode === 'list' ? 'view-toggle__btn--active' : ''}`}
       onClick={() => onChange('list')}
     >
@@ -26,6 +27,7 @@ const ViewToggle: React.FC<ViewToggleProps> = ({ mode, onChange }) => (
       type="button"
       role="tab"
       aria-selected={mode === 'map'}
+      aria-label="Map"
       className={`view-toggle__btn ${mode === 'map' ? 'view-toggle__btn--active' : ''}`}
       onClick={() => onChange('map')}
     >

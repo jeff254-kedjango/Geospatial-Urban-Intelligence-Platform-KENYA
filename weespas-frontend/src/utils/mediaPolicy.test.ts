@@ -12,6 +12,7 @@ import {
   type MediaTrustConfig,
 } from './mediaPolicy';
 import vectors from './trustedMedia.vectors.json';
+import { readText } from '../test-utils/themeCss';
 
 interface VectorCase {
   config: string;
@@ -178,5 +179,56 @@ describe('map tile origins', () => {
     for (const [path, code] of Object.entries(mapSources)) {
       expect(/\bsubdomains\s*:/.test(code), path).toBe(false);
     }
+  });
+});
+
+// UX sweep F-01 (2026-12-22): the headers a host sends with the application, and the whole-application policy.
+describe('security headers and the whole-application policy', () => {
+  it('SECURITY_HEADERS refuse framing, shorten the Referer and forbid sniffing — and equal the host snippet', async () => {
+    const { SECURITY_HEADERS } = await import('./mediaPolicy');
+    expect(SECURITY_HEADERS).toEqual({
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    const snippet = readText('../deploy/snippets/frontend-security-headers.conf');
+    const sent = Object.fromEntries([...snippet.matchAll(/^add_header\s+(\S+)\s+"([^"]*)"\s+always;$/gm)].map((m) => [m[1], m[2]]));
+    expect(sent).toEqual(SECURITY_HEADERS);
+    // the reference host config includes the snippet wherever it sets headers
+    const host = readText('../deploy/weespas-frontend.conf');
+    const live = host.split('\n').filter((line: string) => !line.trim().startsWith('#')).join('\n');
+    expect(live.match(/include snippets\/frontend-security-headers\.conf;/g)).toHaveLength(live.match(/include snippets\/weespas-image-csp\.conf;/g)!.length);
+  });
+
+  it('the whole-application policy names every origin class once and nothing wider', async () => {
+    const { applicationContentSecurityPolicy, imgSrcSources } = await import('./mediaPolicy');
+    const config = {
+      apiBaseUrl: 'https://api.weespas.example/api/v1', mediaOrigins: 'https://cdn.weespas.example',
+      connectOrigins: 'https://commerce.weespas.example, not-an-origin', inlineScriptHashes: ["'sha256-AAAA'"],
+    };
+    const directives = Object.fromEntries(applicationContentSecurityPolicy(config).split('; ').map((d) => {
+      const [name, ...sources] = d.split(' ');
+      return [name, sources];
+    }));
+    expect(directives['default-src']).toEqual(["'self'"]);
+    expect(directives['script-src']).toEqual(["'self'", "'sha256-AAAA'"]);                 // no 'unsafe-inline', no 'unsafe-eval'
+    expect(directives['connect-src']).toEqual(["'self'", 'https://api.weespas.example', 'https://commerce.weespas.example']);
+    expect(directives['img-src']).toEqual(imgSrcSources(config));                          // the enforced image policy, unchanged
+    expect(directives['media-src']).toEqual(["'self'", 'https://api.weespas.example', 'https://cdn.weespas.example', 'blob:', 'data:']);
+    expect(directives['font-src']).toEqual(["'self'", 'https://fonts.gstatic.com', 'data:']);
+    expect(directives['style-src']).toEqual(["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com']);
+    expect(directives['object-src']).toEqual(["'none'"]);
+    expect(directives['frame-src']).toEqual(["'none'"]);
+    expect(directives['frame-ancestors']).toEqual(["'none'"]);
+    expect(directives['base-uri']).toEqual(["'self'"]);
+    expect(directives['form-action']).toEqual(["'self'"]);
+    // no wildcard, no scheme-wide network source anywhere
+    for (const [name, sources] of Object.entries(directives)) {
+      for (const source of sources as string[]) {
+        expect(source, name).not.toMatch(/^\*|^https?:$|^wss?:$/);
+      }
+    }
+    // an API on the frontend's own origin: 'self' covers it
+    expect(applicationContentSecurityPolicy({ apiBaseUrl: '/api/v1' })).toContain("connect-src 'self';");
   });
 });

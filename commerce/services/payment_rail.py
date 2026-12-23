@@ -37,6 +37,14 @@ class RailResult:
 
 @runtime_checkable
 class PaymentRail(Protocol):
+    """IDEMPOTENCY CONTRACT (H17-B4, 2026-12-23). ``order_id`` is the rail's idempotency reference: a rail MUST
+    treat a repeated ``record_obligation`` / ``collect_commission`` for the same ``order_id`` as the SAME obligation
+    / collection — move money at most once and answer the first result again. The settlement calls the rail with no
+    transaction open and no row locked, and an order left in SETTLING (a crash, a time-out, a second request while
+    the first is at the rail) is completed by calling the rail AGAIN under that reference
+    (services/settlement.py ``_settle``). A rail that cannot honour this must not be wired in. The stub does
+    trivially: it moves nothing and its reference is derived from the order id."""
+
     def record_obligation(self, *, order_id: str, locked_price_cents: int,
                           seller_id: str) -> RailResult: ...
 

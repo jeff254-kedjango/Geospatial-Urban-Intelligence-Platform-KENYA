@@ -137,21 +137,29 @@ def test_customer_details_reach_a_member_only_by_the_customers_choice_and_the_me
     entry = world.presence(member, a)[0]
     assert entry["label"].startswith("Visitor ") and entry["named"] is False and entry["avatar"] is None
     profile = world.client.get(f"{API}/shops/{a}/conversations/{cid}/customer", headers=world.h(member)).json()
-    assert profile["phone"] is None and profile["phone_shared"] is False and "Quiet" not in str(profile)
+    # Owner direction of 2026-12-22: a conversation never carries a phone number — the profile has no such field
+    assert "phone" not in profile and "phone_shared" not in profile and "Quiet" not in str(profile)
     doc = world.client.get(f"{API}/shops/{a}/sync", headers=world.h(member)).json()
     assert quiet.name not in str(doc) and quiet.phone not in str(doc) and str(quiet.id) not in str(doc)
     assert quiet.email not in str(doc)
     # the customer chooses to be named — still no phone number
     r = world.client.put(f"{API}/me/settings", json={"presence_visibility": "named"}, headers=world.h(quiet))
-    assert r.json()["share_phone_with_shops"] is False
+    assert "share_phone_with_shops" not in r.json()                        # the account-wide setting is retired
     world.enter(quiet, a)
     assert world.presence(member, a)[0]["label"] == "Quiet Customer"
     profile = world.client.get(f"{API}/shops/{a}/conversations/{cid}/customer", headers=world.h(member)).json()
-    assert profile["label"] == "Quiet Customer" and profile["phone"] is None
-    # … and only the explicit setting releases the phone number, to a member holding customers.profile.read
-    world.client.put(f"{API}/me/settings", json={"share_phone_with_shops": True}, headers=world.h(quiet))
-    profile = world.client.get(f"{API}/shops/{a}/conversations/{cid}/customer", headers=world.h(member)).json()
-    assert profile["phone"] == quiet.phone and profile["phone_shared"] is True
+    assert profile["label"] == "Quiet Customer" and "phone" not in profile
+    # Owner direction of 2026-12-22 (until then: "only the explicit setting releases the phone number, to a member
+    # holding customers.profile.read"). The setting is RETIRED: the API refuses it, and a row that still carries it
+    # from before releases nothing — a shop sees a number only for a subscription with an accepted notice
+    # (tests/test_contact_visibility.py), never in a conversation.
+    r = world.client.put(f"{API}/me/settings", json={"share_phone_with_shops": True}, headers=world.h(quiet))
+    assert r.status_code == 422
+    quiet.share_phone_with_shops = True                                    # as an account of the old rule had it
+    world.db.commit()
+    r = world.client.get(f"{API}/shops/{a}/conversations/{cid}/customer", headers=world.h(member))
+    assert "phone" not in r.json() and quiet.phone not in r.text
+    assert "share_phone_with_shops" not in world.client.get(f"{API}/me/settings", headers=world.h(quiet)).json()
     # the pseudonym is per shop: another shop cannot correlate the same person
     assert store.pseudonym("shop-a", str(quiet.id)) != store.pseudonym("shop-b", str(quiet.id))
 

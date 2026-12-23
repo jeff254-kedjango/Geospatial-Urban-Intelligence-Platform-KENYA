@@ -183,7 +183,9 @@ def request_deletion(
     if target.role == UserRole.ADMIN or target.has_role(UserRole.ADMIN):
         raise HTTPException(status_code=403, detail="Cannot request deletion of an admin")
 
-    # Check for existing pending request
+    # Check for existing pending request — serialised on the target's row (FOR NO KEY UPDATE), so the check and
+    # the insert are one decision: two simultaneous requests cannot both find none and both file one
+    db.query(User.id).filter(User.id == body.target_user_id).with_for_update(key_share=True).first()
     existing = db.query(DeletionRequest).filter(
         DeletionRequest.target_user_id == body.target_user_id,
         DeletionRequest.status == "pending",
@@ -232,3 +234,73 @@ def my_deletion_requests(
         "limit": limit,
         "items": serialize_deletion_requests(db, items),
     }
+
+
+# ===================== PAYMENTS THE SWEEP COULD NOT RESOLVE (manual review) =====================
+# services/billing_tasks.py hands an intent to staff when the provider can no longer be asked about it (past the
+# query horizon, or the push's ids were never stored and its callback never came). A person compares it with the
+# M-Pesa statement. NOTHING here credits by itself: "re-check" asks the provider again and settles only on its
+# confirmation; "close" records that no payment was found.
+
+def _review_item(intent) -> dict:
+    digits = "".join(ch for ch in (intent.phone or "") if ch.isdigit())
+    return {
+        "id": intent.id, "user_id": intent.user_id, "tier": intent.tier, "amount_kes": intent.amount_kes,
+        "phone_hint": ("…" + digits[-4:]) if len(digits) >= 4 else None,      # enough to find it on the statement
+        "merchant_request_id": intent.merchant_request_id, "checkout_request_id": intent.checkout_request_id,
+        "provider_result_code": intent.result_code, "status": intent.status,
+        "created_at": intent.created_at, "last_checked_at": intent.updated_at,
+        "can_recheck": bool(intent.checkout_request_id),
+    }
+
+
+@router.get("/staff/billing/manual-review", summary="Payments that need a manual review", tags=["Staff"])
+def billing_manual_review(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    current_user: User = Depends(require_staff),
+    db: Session = Depends(get_db),
+):
+    from PE.weespas.models.billing import INTENT_MANUAL_REVIEW, PaymentIntent
+    query = db.query(PaymentIntent).filter(PaymentIntent.status == INTENT_MANUAL_REVIEW)
+    total = query.count()
+    items = query.order_by(PaymentIntent.created_at.asc()).offset(skip).limit(limit).all()
+    return {"total": total, "skip": skip, "limit": limit, "items": [_review_item(i) for i in items]}
+
+
+@router.post("/staff/billing/manual-review/{intent_id}/recheck",
+             summary="Ask the payment provider again about one payment under review", tags=["Staff"])
+def billing_manual_review_recheck(
+    intent_id: str = Path(..., max_length=64),
+    current_user: User = Depends(require_staff),
+    db: Session = Depends(get_db),
+):
+    import logging
+    from PE.weespas.core.config import settings
+    from PE.weespas.services import billing_service
+    if not settings.is_billing_enabled:
+        raise HTTPException(503, "billing not configured")
+    outcome = billing_service.manual_review_recheck(db, intent_id)
+    if outcome == "not_found":
+        raise HTTPException(404, "payment not found")
+    if outcome == "not_in_review":
+        raise HTTPException(409, "this payment is not under manual review")
+    logging.getLogger("pe.audit.billing").info(
+        "billing.manual_review.recheck intent=%s staff=%s outcome=%s", intent_id, current_user.id, outcome)
+    return {"id": intent_id, "outcome": outcome, "credited": outcome == "granted"}
+
+
+@router.post("/staff/billing/manual-review/{intent_id}/close",
+             summary="Record that no payment was found for a payment under review", tags=["Staff"])
+def billing_manual_review_close(
+    intent_id: str = Path(..., max_length=64),
+    current_user: User = Depends(require_staff),
+    db: Session = Depends(get_db),
+):
+    import logging
+    from PE.weespas.services import billing_service
+    if not billing_service.manual_review_close(db, intent_id):
+        raise HTTPException(409, "this payment is not under manual review")
+    logging.getLogger("pe.audit.billing").info(
+        "billing.manual_review.closed intent=%s staff=%s", intent_id, current_user.id)
+    return {"id": intent_id, "status": "failed"}

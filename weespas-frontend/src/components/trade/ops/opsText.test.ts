@@ -230,6 +230,8 @@ const CODES = [
   // contract §12 (added after CONTRACT-READY)
   'supplier-not-applicable', 'offer-scope-invalid', 'basket-mixed-currency', 'time-invalid', 'hours-too-many-intervals',
   'weekday-invalid', 'status-unknown', 'cursor-invalid', 'attributes-invalid',
+  // hardening round 2026-12-22
+  'order-total-too-large', 'item-has-open-orders', 'variant-has-open-orders', 'order-notes-limit',
 ];
 
 describe('opsRefusalMessage', () => {

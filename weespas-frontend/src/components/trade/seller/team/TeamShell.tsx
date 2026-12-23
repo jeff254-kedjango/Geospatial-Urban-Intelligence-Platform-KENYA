@@ -12,6 +12,7 @@ import '../sellerForm.css';
 import '../../../../pages/SellerConsolePage.css';
 import './team.css';
 import RadarLoader from '../../../ui/RadarLoader';
+import LoadError from '../../../ui/LoadError';
 
 interface TeamShellProps {
   title: string;
@@ -24,6 +25,10 @@ interface TeamShellProps {
   nav?: React.ReactNode;
   /** Where the sign-in link returns to (the `next` of /login; default: the seller console). */
   gateNext?: string;
+  /** What could not be done when the page's session cannot be opened ("Couldn’t …"). The shell is used by the
+   *  seller's team pages AND by the customer's own orders page — a customer was told "Couldn’t start a seller
+   *  session" (UX sweep F-23), so that page says what it is. Default: the seller's wording. */
+  sessionAction?: string;
   /** A shop-administration screen (run the shop, its people, suppliers): the action hierarchy of
    *  sellerForm.css (`.seller-console--admin`) applies. Customer-facing pages leave it off. */
   admin?: boolean;
@@ -32,7 +37,7 @@ interface TeamShellProps {
 
 const TeamShell: React.FC<TeamShellProps> = ({
   title, eyebrow = 'Staff and roles', backToRoles, gateText = 'Sign in to see your roles and invitations.', nav,
-  gateNext = 'trade/sell', admin = false, children,
+  gateNext = 'trade/sell', sessionAction = 'start a seller session', admin = false, children,
 }) => {
   const rootClass = admin ? 'seller-console seller-console--admin' : 'seller-console';
   const { isAuthenticated } = useAuth();
@@ -67,9 +72,7 @@ const TeamShell: React.FC<TeamShellProps> = ({
 
       {isLoading && <p className="seller-console__state" role="status"><RadarLoader size="sm" decorative inline />Connecting…</p>}
       {error && (
-        <p className="seller-console__state seller-console__state--error" role="alert">
-          Couldn’t start a seller session. {error.message}
-        </p>
+        <LoadError what="this page" action={sessionAction} error={error} testId="team-session-error" />
       )}
       {session && <div className="team">{children(session)}</div>}
     </div>

@@ -4,8 +4,10 @@
 // sessionStorage so it survives route changes and reloads), the quick prompts on screen, the
 // customer's privacy settings, and the customer's call.
 //
-// POLLING. Signed in and the tab visible: every 1 s while a shop page is open, the chat window is
-// expanded or a call is live; otherwise every 15 s (unread badges). Signed out or hidden: never.
+// POLLING (store.ts). Signed in and the tab visible: every 1 s while the chat window is expanded or a call is
+// live; every 2.5 s while a shop page is open with nothing else going on (a quick prompt must still arrive in its
+// 10 s); otherwise every 15 s (unread badges). Consecutive failures double the wait (to 60 s at most); a 401 / 403
+// stops the loop until the session changes. Signed out or hidden: never.
 //
 // PROMPTS. A prompt's 10 seconds are counted by the SERVER; each sync says how many ms are left.
 // On first receipt a local timer is set for exactly that long (measured from when the request was
@@ -26,7 +28,8 @@ import { useShopFloorCall } from '../../hooks/useShopFloorCall';
 import { reconcileById, sameJson } from './format';
 import { resetMicConsent } from './mic';
 import {
-  FAST_POLL_MS, SLOW_POLL_MS, ShopFloorContext, type SfPromptCard, type SfWindowState, type ShopFloorValue,
+  FAST_POLL_MS, SHOP_POLL_MS, SLOW_POLL_MS, ShopFloorContext, isFinalRefusal, pollDelay,
+  type SfPromptCard, type SfWindowState, type ShopFloorValue,
 } from './store';
 
 const STORAGE_KEY = 'weespas.shopfloor.window';
@@ -192,7 +195,7 @@ export const ShopFloorProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (next !== promptsRef.current) setPrompts(next);
   }, [removePrompt, setPrompts]);
 
-  const fast = shopPages > 0 || windowState === 'expanded' || callLive;
+  const cadence = windowState === 'expanded' || callLive ? FAST_POLL_MS : shopPages > 0 ? SHOP_POLL_MS : SLOW_POLL_MS;
   const polling = !!token && visible;
 
   useEffect(() => {
@@ -206,24 +209,28 @@ export const ShopFloorProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (!token || !polling) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let failures = 0;
     const tick = async () => {
       timer = null;
       const sentAt = now();
       const epoch = settingsEpoch.current;
       try {
         const sync = await fetchCustomerSync(token);
+        failures = 0;
         if (!stopped) applySync(sync, sentAt, epoch);
-      } catch {
+      } catch (err) {
         /* a missed poll: the next one catches up; prompt timers do not depend on it */
+        if (err instanceof ShopFloorError && isFinalRefusal(err.status)) return;   // asking again cannot change it
+        failures += 1;
       }
-      if (!stopped) timer = setTimeout(tick, fast ? FAST_POLL_MS : SLOW_POLL_MS);
+      if (!stopped) timer = setTimeout(tick, pollDelay(cadence, failures));
     };
     void tick();
     return () => {
       stopped = true;
       if (timer !== null) clearTimeout(timer);
     };
-  }, [token, polling, fast, applySync]);
+  }, [token, polling, cadence, applySync]);
 
   // signed out: nothing of the previous person stays
   const hadToken = useRef(false);
@@ -269,7 +276,7 @@ export const ShopFloorProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     openConversation(conversation.id);
   }, [token, patchConversation, openConversation]);
 
-  const saveSettings = useCallback(async (patch: Partial<Pick<SfSettings, 'presence_visibility' | 'share_phone_with_shops'>>) => {
+  const saveSettings = useCallback(async (patch: Partial<Pick<SfSettings, 'presence_visibility'>>) => {
     if (!token) return;
     settingsEpoch.current += 1;      // a sync already in flight must not put the old value back
     const saved = await updateSettings(token, patch);

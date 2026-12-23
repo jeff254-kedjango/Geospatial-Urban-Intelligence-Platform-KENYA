@@ -65,8 +65,7 @@ export const SHOP = { shop_id: 'shop-1', name: 'Mama Mboga', avatar_url: null, d
 
 export const settings = (over: Partial<SfSettings> = {}): SfSettings => ({
   presence_visibility: 'pseudonymous',
-  share_phone_with_shops: false,
-  defaults: { presence_visibility: 'pseudonymous', share_phone_with_shops: false },
+  defaults: { presence_visibility: 'pseudonymous' },
   status: 'interim defaults',
   ...over,
 });

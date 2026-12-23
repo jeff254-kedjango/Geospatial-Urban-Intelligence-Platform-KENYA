@@ -274,12 +274,10 @@ describe('ShopFloorChatWindow', () => {
     ] as const)('says how shops see a %s customer', async (visibility, text) => {
       await open({ settings: settings({ presence_visibility: visibility }) });
       expect(screen.getByTestId('sf-privacy-indicator')).toHaveTextContent(text);
-      expect(screen.getByTestId('sf-privacy-indicator')).toHaveTextContent('Phone number: not shared');
-    });
-
-    it('says when the phone number is shared', async () => {
-      await open({ settings: settings({ share_phone_with_shops: true }) });
-      expect(screen.getByTestId('sf-privacy-indicator')).toHaveTextContent('Phone number: shared with shops you talk to');
+      // Owner direction of 2026-12-22 (until then: "Phone number: not shared" / "shared with shops you talk to",
+      // from the account-wide setting). A chat never shows the number; a shop the person subscribes to can see it.
+      expect(screen.getByTestId('sf-privacy-indicator')).toHaveTextContent(
+        'Phone number: not shown in chats. Shops you subscribe to can see it.');
     });
 
     it('marks development data and unknown provenance; a real shop has no badge', async () => {
@@ -321,10 +319,13 @@ describe('ShopFloorChatWindow', () => {
       expect(api.of('PUT', '/me/settings')[0].body).toEqual({ presence_visibility: 'hidden' });
       await waitFor(() => expect(screen.getByTestId('sf-privacy-indicator')).toHaveTextContent('hidden — shops cannot see you'));
 
-      fireEvent.click(screen.getByTestId('sf-privacy-phone-toggle'));
-      await waitFor(() => expect(api.of('PUT', '/me/settings')).toHaveLength(2));
-      expect(api.of('PUT', '/me/settings')[1].body).toEqual({ share_phone_with_shops: true });
-      await waitFor(() => expect(screen.getByTestId('sf-privacy-indicator')).toHaveTextContent('shared with shops you talk to'));
+      // 2026-12-22: the "share my phone number" switch is gone — the rule is stated, with the place to manage it
+      expect(screen.queryByTestId('sf-privacy-phone-toggle')).toBeNull();
+      const rule = screen.getByTestId('sf-privacy-phone-rule');
+      expect(rule).toHaveTextContent('never shown in a chat');
+      expect(rule).toHaveTextContent('unsubscribing or blocking the shop withdraws it at once');
+      expect(screen.getByTestId('sf-privacy-phone-manage')).toHaveAttribute('href', '/account/phone-visibility');
+      expect(api.of('PUT', '/me/settings')).toHaveLength(1);
       fireEvent.click(screen.getByTestId('sf-privacy-close'));
       expect(screen.queryByTestId('sf-privacy-popover')).toBeNull();
     });

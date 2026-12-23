@@ -202,7 +202,8 @@ TWIN="${E2E_TWIN:-}"
 if [ -z "$TWIN" ]; then          # not stated: on only when the run NAMES the journey that needs it (ci/test-e2e.sh, the audit tool)
   TWIN=0
   # M14 (2026-12-20): the discovery journey needs the twin's registry too (a development identity to link shops to)
-  for arg in "$@"; do case "$arg" in *property-condition.e2e.cjs*|*m14-discovery.e2e.cjs*) TWIN=1 ;; esac; done
+  # M13 (2026-12-22): the owner's inspection journey runs on the same twin side (its evidence store is in the run directory)
+  for arg in "$@"; do case "$arg" in *property-condition.e2e.cjs*|*m14-discovery.e2e.cjs*|*property-inspection.e2e.cjs*) TWIN=1 ;; esac; done
 fi
 TWIN_PORT="${E2E_TWIN_PORT:-18016}"
 # the genuine M4 candidate the development identity is issued for (internal engineering data: kept outside the repository)
@@ -352,6 +353,7 @@ echo "frontend: building…"
 # artifact, never a deployable one — `image-csp.mjs verify` rejects it without --allow-loopback.
 ( cd "$FRONTEND_DIR" && VITE_API_BASE_URL="http://127.0.0.1:$API_PORT/api/v1" \
     VITE_MEDIA_ORIGINS="http://127.0.0.1:$MEDIA_PORT" WEESPAS_ALLOW_LOOPBACK_BUILD=1 \
+    VITE_CONNECT_ORIGINS="http://127.0.0.1:$COMMERCE_PORT" \
     node "$VITE_JS" build --outDir "$RUN_DIR/dist" --emptyOutDir --logLevel warn ) >"$RUN_DIR/build.log" 2>&1 \
   || { echo "frontend build failed:" >&2; tail -n 30 "$RUN_DIR/build.log" >&2; exit 1; }
 # The same check a deployment runs, on this artifact: its policy names exactly the API and media

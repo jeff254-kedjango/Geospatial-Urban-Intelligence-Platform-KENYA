@@ -78,7 +78,7 @@ import json
 import secrets
 import time
 from dataclasses import dataclass
-from typing import Iterable, Optional, Sequence
+from typing import Iterable, Mapping, Optional, Sequence
 
 from sqlalchemy import text
 
@@ -821,13 +821,24 @@ def process_presenter() -> Presenter:
         return _presenter
 
 
-def establish(conn, assertion: str, audience: str, presenter: Optional[Presenter] = None) -> dict:
+def establish(conn, assertion: str, audience: str, presenter: Optional[Presenter] = None, *,
+              local_settings: Optional[Mapping[str, str]] = None) -> dict:
     """Present ``assertion`` in the transaction open on ``conn`` (a SQLAlchemy Connection): the database's challenge
-    for this transaction, the proof, ``pe_auth.establish``. Raises (the database refused: fail closed)."""
+    for this transaction, the proof, ``pe_auth.establish``. Raises (the database refused: fail closed).
+
+    ``local_settings`` (2026-12-23, docs/commerce/concurrency-and-load.md §6): TRANSACTION-LOCAL custom settings a
+    service applies beside its principal (Commerce: the heartbeat session), written by the SAME statement —
+    ``set_config(name, value, true)`` after ``pe_auth.establish`` in its select list — instead of a round trip of
+    their own. Nothing about the verification changes: the statement is the one above with further columns; a
+    refusal raises before any of them is kept (the statement fails as a whole and the transaction is aborted)."""
     presenter = presenter or process_presenter()
     challenge = conn.execute(text(f"SELECT {SCHEMA}.challenge()")).scalar()
-    return conn.execute(text(f"SELECT {SCHEMA}.establish(:a, :aud, :p)"),
-                        {"a": assertion, "aud": audience, "p": presenter.proof(challenge, assertion)}).scalar()
+    sql = f"SELECT {SCHEMA}.establish(:a, :aud, :p)"
+    params = {"a": assertion, "aud": audience, "p": presenter.proof(challenge, assertion)}
+    for i, (name, value) in enumerate((local_settings or {}).items()):
+        sql += f", set_config(:n{i}, :v{i}, true)"
+        params[f"n{i}"], params[f"v{i}"] = name, value
+    return conn.execute(text(sql), params).scalar()
 
 
 def establish_cursor(cur, assertion: str, audience: str, presenter: Optional[Presenter] = None) -> None:

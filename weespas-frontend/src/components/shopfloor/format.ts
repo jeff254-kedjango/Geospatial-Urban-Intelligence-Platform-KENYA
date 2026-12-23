@@ -8,6 +8,8 @@ export const MESSAGE_POLL_MS = 1000;
 export const STATUS_REFRESH_EVERY = 3;
 export const VOICE_NOTE_MAX_MS = 120_000;
 export const CONSOLE_POLL_MS = 1000;
+/** … and while no conversation is open in the console (presence, calls, prompt states): UX sweep F-04. */
+export const CONSOLE_IDLE_POLL_MS = 2500;
 /** Messages of one sender closer together than this are drawn as one group. */
 export const GROUP_GAP_MS = 5 * 60_000;
 

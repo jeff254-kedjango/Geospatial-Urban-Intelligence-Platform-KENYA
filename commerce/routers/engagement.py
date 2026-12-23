@@ -14,11 +14,21 @@ from PE.commerce.core.tenancy import scoped_db
 from PE.commerce.schemas import engagement as schemas
 from PE.commerce.schemas.catalog import to_listing_out
 from PE.commerce.services import engagement
+from PE.commerce.services.operations import OperationError, http_error
 from PE.commerce.core.permissions import DISCOVERY, OWNER_ACCOUNT, PLATFORM, SELF, declare
 
 router = APIRouter(tags=["engagement"])
 
 _NOT_FOUND = "Not found"  # uniform — never reveals cross-owner / inactive existence
+
+
+def _paged(read):
+    """Run a cursor-paginated read: a cursor that cannot be read is 422 ``cursor-invalid`` (H17) — it used to be
+    dropped silently, and the first page came back again."""
+    try:
+        return read()
+    except OperationError as exc:
+        raise http_error(exc)
 
 
 def _page_size(limit: int | None) -> int:
@@ -52,9 +62,9 @@ def my_saves(
     principal: CommercePrincipal = Depends(get_current_principal),
 ) -> schemas.SavedListingPage:
     """The caller's saved listings, newest-first, cursor-paginated."""
-    rows, next_cursor = engagement.list_my_saves(
+    rows, next_cursor = _paged(lambda: engagement.list_my_saves(
         db, principal.sub, cursor=cursor, limit=_page_size(limit)
-    )
+    ))
     items = [
         schemas.SavedListingOut(saved_at=saved.created_at,
                                 listing=schemas.to_saved_listing_item(to_listing_out(listing)))
@@ -91,9 +101,9 @@ def my_inquiries(
     principal: CommercePrincipal = Depends(get_current_principal),
 ) -> schemas.InquiryPage:
     """The caller's seller inbox — inquiries addressed to their shops, newest-first."""
-    rows, next_cursor = engagement.list_my_inquiries(
+    rows, next_cursor = _paged(lambda: engagement.list_my_inquiries(
         db, principal.sub, cursor=cursor, limit=_page_size(limit)
-    )
+    ))
     items = [
         schemas.InquiryOut(
             id=str(inq.id),
@@ -158,7 +168,7 @@ def list_comments(
     """A listing's public comment thread, newest-first, cursor-paginated. 404 if missing/inactive.
     Each comment carries its like count + whether THIS caller liked it — both from single batch
     aggregates over the page's ids (no N+1)."""
-    result = engagement.list_comments(db, listing_id, cursor=cursor, limit=_page_size(limit))
+    result = _paged(lambda: engagement.list_comments(db, listing_id, cursor=cursor, limit=_page_size(limit)))
     if result is None:
         raise HTTPException(status_code=404, detail=_NOT_FOUND)
     rows, next_cursor = result

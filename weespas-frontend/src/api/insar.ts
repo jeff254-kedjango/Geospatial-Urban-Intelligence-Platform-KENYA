@@ -153,13 +153,16 @@ export async function getConfirmedListings(
  *  against its OWN configured Weespas origin, so a hand-crafted link can't redirect
  *  the chip off-site. Defaults to the current location when not supplied. */
 export function buildInsarUrl(session: InsarSession, returnPath?: string): string {
-  const params = new URLSearchParams({ wt: session.token });
+  // The token travels in the FRAGMENT (`#wt=…`): never sent to the InSAR host's server, so never in its access log
+  // or in a Referer (UX sweep F-20). The fly-to target and the return path are not secrets and stay in the query.
+  const params = new URLSearchParams();
   if (session.aoi_code) params.set('aoi', session.aoi_code);
   if (session.building_id != null) params.set('building', String(session.building_id));
   const ret = returnPath ?? currentReturnPath();
   if (ret) params.set('return', ret);
   const base = session.insar_url.replace(/\/$/, '');
-  return `${base}/?${params.toString()}`;
+  const query = params.toString();
+  return `${base}/${query ? `?${query}` : ''}#wt=${encodeURIComponent(session.token)}`;
 }
 
 /** The current Weespas location as a same-origin relative path for the InSAR back-chip.

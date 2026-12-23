@@ -695,6 +695,14 @@ class ShopOrderAcceptanceOut(BaseModel):
     source: str
 
 
+class BuyerContactOut(BaseModel):
+    """Who bought — as the shop's members may see it for a transaction (Owner direction of 2026-12-22): the buyer's
+    name as the account holds it and the PARTIAL phone number, masked by Weespas (never the full number; None when
+    Weespas did not answer). services/contact_visibility.py."""
+    name: Optional[str] = None
+    phone_masked: Optional[str] = None
+
+
 class ShopOrderOut(BaseModel):
     """A shop order. ``financial_state`` is the state word of its WP-C10 financial chain ("none": no payment
     recorded); the order itself is still not money — payments, records and receipts are WP-C10's."""
@@ -722,6 +730,7 @@ class ShopOrderOut(BaseModel):
     updated_at: datetime
     buyer_uuid: Optional[str] = None            # member view only
     buyer_name: Optional[str] = None            # member view only
+    buyer_contact: Optional[BuyerContactOut] = None     # member view only: name + partial phone number
 
 
 class ShopOrderPage(BaseModel):

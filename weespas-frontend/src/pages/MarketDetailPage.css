@@ -7,7 +7,9 @@
 .market-detail {
   max-width: 880px;
   margin: 0 auto;
-  padding: var(--space-6, 24px) var(--space-4, 16px) var(--space-8, 32px);
+  /* Top padding clears the FIXED navbar (--navbar-total), as ShopPage.css does: without it the first line of the
+     page (the breadcrumb / back link) lay under the bar and could not be clicked (UX sweep F-12). */
+  padding: calc(var(--navbar-total, 88px) + var(--space-2, 8px)) var(--space-4, 16px) var(--space-8, 32px);
   display: flex;
   flex-direction: column;
   gap: var(--space-4, 16px);
@@ -16,7 +18,7 @@
 .market-detail--gate {
   align-items: center;
   text-align: center;
-  padding-top: var(--space-10, 48px);
+  padding-top: calc(var(--navbar-total, 88px) + var(--space-6, 24px));
 }
 
 .market-detail__cta {

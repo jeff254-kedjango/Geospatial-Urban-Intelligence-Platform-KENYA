@@ -23,6 +23,7 @@ import CategoryIcon from './CategoryIcon';
 import Icon from '../ui/Icon';
 import TrustedImage from '../ui/TrustedImage';
 import './TrendingRail.css';
+import LoadError from '../ui/LoadError';
 
 // One product row's footprint, in px, kept in lockstep with TrendingRail.css. The board fits
 // floor((boardHeight + GAP) / (ROW_H + GAP)) of these — that fitted count is how many fixed,
@@ -45,7 +46,7 @@ interface TrendingRailProps {
 }
 
 const TrendingRail: React.FC<TrendingRailProps> = ({ session, lat, lng, onSelectSeller }) => {
-  const { data } = useTrending(session, lat, lng);
+  const { data, isError, error } = useTrending(session, lat, lng);
   const queue = data?.cards ?? [];
   // The server's candidate cap is the UPPER bound on how many cards we'd ever show; the actual
   // number of fixed slots is how many fit THIS viewport (measured below), so the board never scrolls.
@@ -106,7 +107,7 @@ const TrendingRail: React.FC<TrendingRailProps> = ({ session, lat, lng, onSelect
   // (useTrending gates on `!!session`). We only want the skeleton to shimmer when a fetch is
   // genuinely pending — not indefinitely on the no-session path. Split the empty visual on the
   // narrower boundary "session present AND data still undefined".
-  const isLoading = !!session && data === undefined;
+  const isLoading = !!session && data === undefined && !isError;
   const searching = search.trim() !== '';
 
   // No session ⇒ no locality to trend in. Bail after all hooks have been called so we don't
@@ -162,7 +163,7 @@ const TrendingRail: React.FC<TrendingRailProps> = ({ session, lat, lng, onSelect
         ) : (
           <span className="trending-rail__sub">
             {isEmpty
-              ? (isLoading ? 'Loading…' : 'quiet in your area')
+              ? (isLoading ? 'Loading…' : isError ? 'not loaded' : 'quiet in your area')
               : `${data?.active_count ?? cards.length} boosting now`}
           </span>
         )}
@@ -185,6 +186,11 @@ const TrendingRail: React.FC<TrendingRailProps> = ({ session, lat, lng, onSelect
             // rail's fit-count math measures the same board when data lands. aria-hidden: purely
             // visual, screen readers already hear "Loading…" from the head sub-line.
             <SkeletonBoard aria-hidden="true" />
+          ) : isError ? (
+            // a failure is not "nothing trending": say so, with a way to ask again (UX sweep F-03)
+            <li className="trending-rail__placeholder trending-rail__placeholder--error">
+              <LoadError what="what’s trending" error={error} testId="trending-rail-error" />
+            </li>
           ) : (
             <li className="trending-rail__placeholder" data-testid="trending-rail-empty">
               <Icon name="bolt" size={20} className="trending-rail__placeholder-icon" />

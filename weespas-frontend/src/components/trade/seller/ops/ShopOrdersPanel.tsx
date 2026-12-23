@@ -13,6 +13,7 @@ import type { PermissionsMineOut } from '../../../../api/governance';
 import { CANCEL_REASON_MAX, CANCEL_REASON_MIN, FULFILMENT_NOTE_MAX, FULFILMENT_STATUSES, OPS_PERMISSION } from '../../../../api/shopOperations';
 import { formatWhen } from '../team/teamText';
 import OrderView from '../../ops/OrderView';
+import BuyerContact from '../../ops/BuyerContact';
 import AwaitingOrders from './AwaitingOrders';
 import { acceptanceLabel } from '../../ops/acceptanceText';
 import OrderMoneyPanel from '../finance/OrderMoneyPanel';
@@ -168,7 +169,7 @@ const ShopOrdersPanel: React.FC<ShopOrdersPanelProps> = ({ session, shopId, mine
             <caption className="team__sr">Shop orders of this branch, newest first</caption>
             <thead>
               <tr>
-                <th scope="col">Placed</th><th scope="col">Customer</th><th scope="col">How</th><th scope="col">Fulfilment</th>
+                <th scope="col">Placed</th><th scope="col">Buyer</th><th scope="col">How</th><th scope="col">Fulfilment</th>
                 <th scope="col">Lines</th><th scope="col">Order total</th><th scope="col"><span className="team__sr">Actions</span></th>
               </tr>
             </thead>
@@ -177,7 +178,7 @@ const ShopOrdersPanel: React.FC<ShopOrdersPanelProps> = ({ session, shopId, mine
                 <tr key={o.id} data-testid="shop-order-row" data-order-id={o.id} data-status={o.fulfilment_status}
                     aria-current={open === o.id ? 'true' : undefined}>
                   <td>{formatWhen(o.created_at)}</td>
-                  <td>{o.buyer_name || '—'}</td>
+                  <td><BuyerContact order={o} fallback="—" stacked /></td>
                   <td>{methodLabel(o.fulfilment_method)}</td>
                   <td>{acceptanceLabel(o, 'shop') ?? fulfilmentLabel(o.fulfilment_status)}</td>
                   <td className="ops__num">{o.line_count}</td>

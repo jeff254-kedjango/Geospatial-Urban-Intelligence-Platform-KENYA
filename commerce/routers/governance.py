@@ -37,7 +37,7 @@ Errors: ``detail`` is ``{"code": "<word>", ...}``.
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from PE.commerce.core.auth import CommercePrincipal, get_current_principal, require_scope
@@ -276,12 +276,16 @@ def permission_decisions(
     shop_id: Optional[str] = None,
     limit: int = 100,
     before: Optional[datetime] = None,
+    before_id: Optional[str] = Query(default=None, max_length=64),
     db: Session = Depends(scoped_db),
     ctx: Authorised = Depends(authorised),
 ) -> schemas.DecisionsOut:
     """The attribution log of the business, newest first: the acting person, the shop, the permission used, the
-    outcome and — where approval was required — the approver. ``before``: page by ``created_at``."""
-    rows = memberships.business_decisions(db, ctx.authority, shop_id=shop_id, limit=limit, before=before)
+    outcome and — where approval was required — the approver. Paging: ``before`` = the ``created_at`` of the last
+    row received and ``before_id`` = its ``decision_id`` (rows sharing that instant are not skipped — H17);
+    ``before`` alone: rows strictly older."""
+    rows = memberships.business_decisions(db, ctx.authority, shop_id=shop_id, limit=limit, before=before,
+                                          before_id=before_id)
     return schemas.DecisionsOut(business_id=business_id, decisions=[schemas.to_decision_out(d) for d in rows])
 
 

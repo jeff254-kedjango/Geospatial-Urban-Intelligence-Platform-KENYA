@@ -69,9 +69,12 @@ def _revenue_series(db: Session, seller_id: str, now: datetime) -> RevenueSeries
     the scorer uses, so the chart can never disagree with the score's revenue term.
     """
     window_start = now - timedelta(days=credit_score.REVENUE_WINDOW_DAYS)
+    # H17-B2 (2026-12-23): the series is in ONE currency — the dominant one, the scorer's — and sums the receipts of
+    # that currency only (it added every receipt's cents and labelled the total with the dominant currency).
+    currency = _currency_of(db, seller_id, window_start)
     rows = (
         db.query(Receipt.issued_at, Receipt.net_to_seller_cents)
-        .filter(Receipt.seller_id == seller_id, Receipt.issued_at >= window_start)
+        .filter(Receipt.seller_id == seller_id, Receipt.issued_at >= window_start, Receipt.currency == currency)
         .all()
     )
     bucket_count = -(-credit_score.REVENUE_WINDOW_DAYS // _SERIES_BUCKET_DAYS)  # ceil → 13
@@ -87,7 +90,7 @@ def _revenue_series(db: Session, seller_id: str, now: datetime) -> RevenueSeries
         bucket_days=_SERIES_BUCKET_DAYS,
         bucket_count=bucket_count,
         window_days=credit_score.REVENUE_WINDOW_DAYS,
-        currency=_currency_of(db, seller_id, window_start),
+        currency=currency,
     )
 
 

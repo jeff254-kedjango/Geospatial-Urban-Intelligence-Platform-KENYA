@@ -145,11 +145,6 @@ const ViewerRow: React.FC<{ v: LiveViewerOut }> = ({ v }) => {
           )}
         </span>
         <span className="viewing-card__viewer-activity">{activityLine}</span>
-        {v.phone && (
-          <a className="viewing-card__viewer-phone" href={`tel:${v.phone}`}>
-            {v.phone}
-          </a>
-        )}
       </div>
     </li>
   );

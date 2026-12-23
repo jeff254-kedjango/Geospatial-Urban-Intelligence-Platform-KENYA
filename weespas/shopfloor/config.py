@@ -56,6 +56,11 @@ LIMIT_DEFAULTS: dict[str, tuple[Limit, str, str]] = {
     "call_customer": (Limit(3, 300), "calls one customer starts to one shop",
                       "a missed call may be retried; ringing a shop repeatedly is abuse"),
     "report_user": (Limit(10, 3600), "reports one person files", "bounds flooding the moderation queue"),
+    # Owner direction of 2026-12-22 (contact visibility): a block without a conversation writes a row for any shop
+    # id, so it is bounded. Derived from "message_user" (60 — the ceiling of one person's ordinary writes): an hour
+    # must be enough to block every shop of a long "who can see my number" list in one sitting.
+    "block_user": (Limit(60, 3600), "shops one person blocks without a conversation",
+                   "blocking every followed shop in one sitting stays under it; filling the table with ids does not"),
 }
 
 

@@ -14,7 +14,7 @@ role_requested)`. Bolting `kind` onto the existing table forces every
 existing deletion-flow SQL filter to add `WHERE kind='deletion'` and
 forfeits a precisely-indexed `role_requested` lookup.
 """
-from sqlalchemy import Column, String, DateTime, Text, ForeignKey, Index
+from sqlalchemy import Column, String, DateTime, Text, ForeignKey, Index, text
 from sqlalchemy.sql import func
 import uuid
 from PE.weespas.core.database import Base
@@ -66,4 +66,9 @@ class RoleApplication(Base):
         # every INSERT — used by the duplicate-suppression check in the
         # router.
         Index("ix_role_apps_applicant_status", "applicant_id", "status"),
+        # THE DATABASE'S OWN WORD (hardening round 2026-12-22; revision c7d8e9f0a1b2 adds it to an existing database,
+        # after closing duplicates): one PENDING application per (applicant, role). The router's row lock already
+        # serialises a double submission — this is the backstop for a writer that does not go through it.
+        Index("uq_role_apps_one_pending", "applicant_id", "role_requested", unique=True,
+              postgresql_where=text("status = 'pending'"), sqlite_where=text("status = 'pending'")),
     )

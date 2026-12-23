@@ -30,7 +30,7 @@ from sqlalchemy import Float, and_, cast
 from sqlalchemy.orm import Session
 
 from PE.commerce.core.config import settings
-from PE.commerce.models.listing import Listing
+from PE.commerce.models.listing import POST_KIND_PRODUCT, Listing
 from PE.commerce.models.seller import Seller, Shop
 from PE.commerce.services import proximity, quick_buys, ranking
 
@@ -206,6 +206,15 @@ def launch_flash_sale(
         return None
     if listing.pricing_mode == "bargain":
         raise FlashSaleError("a flash sale can only run on a fixed-price listing")
+    # H16-14 (2026-12-22): a flash price is a REDUCTION OF THIS ITEM'S OWN PRICE. The only test was "below the
+    # comparable market" — so a cheap item among dear comparables could launch a "flash sale" ABOVE its own price,
+    # and a legacy order then locked at it. An item with variants is priced per variant (services/pricing.py never
+    # applies a flash price to it) and a post is not for sale: neither can be bought at a flash price, so neither
+    # is advertised with one.
+    if listing.post_kind != POST_KIND_PRODUCT or listing.has_variants:
+        raise FlashSaleError("a flash sale can only run on a product without variants")
+    if flash_price_cents >= int(listing.price_cents):
+        raise FlashSaleError("flash_price_cents must be below the listing's own price")
 
     now = now or datetime.now(timezone.utc)
     score, reference = compute_flash_score(db, listing, flash_price_cents, now)
@@ -250,8 +259,8 @@ def active_flash_price(listing, now: datetime | None = None) -> int | None:
     now = ranking._as_utc(now or datetime.now(timezone.utc))
     started = ranking._as_utc(listing.flash_started_at)
     expires = ranking._as_utc(listing.flash_expires_at)
-    if started <= now < expires:
-        return int(listing.flash_price_cents)
+    if started <= now < expires and int(listing.flash_price_cents) < int(listing.price_cents):
+        return int(listing.flash_price_cents)                # (a price lowered below it since: no reduction — H16-14)
     return None
 
 

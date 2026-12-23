@@ -151,18 +151,24 @@ def _apply(session: Session, connection, *, reapply: bool = False) -> None:
     scope = scope_of(session)
     view_session = scope.view_session if scope is not None else None
     assertion = _assertion_for(scope)
+    # The heartbeat context is always written, even empty: that of a transaction is exactly the bound scope's. It is
+    # written by the statement that establishes (or drops) the principal — one round trip, not two: under load the
+    # statements that only set the context were a measurable part of every request (docs/commerce/
+    # concurrency-and-load.md §6).
     if assertion is not None:
         # PostgreSQL verifies it — and this process's proof of possession for THIS transaction — and binds its
         # account to the transaction; a refusal raises (fail closed).
         from PE.ops.db import assertions
-        assertions.establish(connection, assertion, ASSERTION_AUDIENCE)
+        assertions.establish(connection, assertion, ASSERTION_AUDIENCE,
+                             local_settings={VIEW_SESSION_GUC: view_session or ""})
     elif reapply:
         # the scope changed inside a transaction that may hold another principal's binding: drop it
-        connection.execute(text("SELECT pe_auth.clear()"))
+        connection.execute(text("SELECT pe_auth.clear(), set_config(:n, :v, true)"),
+                           {"n": VIEW_SESSION_GUC, "v": view_session or ""})
+    else:
+        connection.execute(text("SELECT set_config(:n, :v, true)"), {"n": VIEW_SESSION_GUC, "v": view_session or ""})
     if scope is not None and scope.principal is not None and assertion is None:
         logger.error("tenancy: principal bound without a database assertion — the database will deny its private rows")
-    # Always written, even empty: the heartbeat context of a transaction is exactly the bound scope's.
-    connection.execute(text("SELECT set_config(:n, :v, true)"), {"n": VIEW_SESSION_GUC, "v": view_session or ""})
     for hook in CONTEXT_HOOKS:
         hook(session, connection, scope)
 

@@ -15,7 +15,9 @@ Idempotency helpers:
 from __future__ import annotations
 
 import logging
+import os
 import socket
+import uuid
 from typing import Any, Callable
 
 from PE.weespas.services.cache import redis_client
@@ -75,6 +77,24 @@ _BEAT_LEASE_TTL = 60          # seconds — must be > renewal interval
 _BEAT_LEASE_RENEWAL = 30      # seconds
 
 
+# Who holds the lease: THIS PROCESS — not the host. With the hostname as the owner, two beat replicas that share
+# one (two processes on a host, containers started with the same name) were the same owner: when the lease lapsed and
+# the standby took it, the old leader's renewal found "its" name in the key and carried on — two leaders, every
+# schedule entry fired twice, for as long as both ran. One token per process, made once.
+_NODE_ID = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex}"
+
+# Renew only what is ours, in ONE step. As GET-then-EXPIRE the lease could lapse and be taken by another replica
+# between the two commands: the EXPIRE then extended the OTHER replica's lease and this one still answered "leader".
+# KEYS[1] = lease key, ARGV[1] = owner token, ARGV[2] = ttl seconds. Returns 1 when renewed, 0 when not ours.
+_RENEW_LUA = """
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  redis.call('EXPIRE', KEYS[1], ARGV[2])
+  return 1
+end
+return 0
+"""
+
+
 def acquire_beat_lease(node_id: str | None = None) -> bool:
     """Try to become the Beat leader. Returns True on success.
 
@@ -82,7 +102,7 @@ def acquire_beat_lease(node_id: str | None = None) -> bool:
     deployments don't double-fire every aggregation. The losing replicas
     sleep_and_retry until the current leader's lease expires.
     """
-    node_id = node_id or socket.gethostname()
+    node_id = node_id or _NODE_ID
     try:
         return bool(
             redis_client.set(_BEAT_LEADER_KEY, node_id, nx=True, ex=_BEAT_LEASE_TTL)
@@ -96,14 +116,10 @@ def acquire_beat_lease(node_id: str | None = None) -> bool:
 
 def renew_beat_lease(node_id: str | None = None) -> bool:
     """Renew the Beat leadership lease. Returns False if we lost it."""
-    node_id = node_id or socket.gethostname()
+    node_id = node_id or _NODE_ID
     try:
-        # Atomic compare-and-extend: only renew if we still own the key.
-        current = redis_client.get(_BEAT_LEADER_KEY)
-        if current != node_id:
-            return False
-        redis_client.expire(_BEAT_LEADER_KEY, _BEAT_LEASE_TTL)
-        return True
+        # Atomic compare-and-extend (_RENEW_LUA): only renew if we still own the key.
+        return int(redis_client.eval(_RENEW_LUA, 1, _BEAT_LEADER_KEY, node_id, int(_BEAT_LEASE_TTL)) or 0) == 1
     except Exception as exc:
         logger.warning("renew_beat_lease failed: %s", exc)
         return False

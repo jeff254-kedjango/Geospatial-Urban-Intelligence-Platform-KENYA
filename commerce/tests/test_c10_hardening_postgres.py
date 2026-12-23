@@ -8,8 +8,9 @@ mapped, criterion → test, in docs/commerce/receipts-and-notifications.md §8.)
   6   approval consumption and the financial-record insertion are ONE transaction: a failure after the consumption
       (at the outbox step, at the idempotency row, at COMMIT) rolls everything back and leaves the approval unused;
       the documented retry conditions hold — the retry of a rolled-back request with the SAME key and approval
-      succeeds; the documented residual (an identical retry AFTER the approval-required success answers 403
-      ``approval-invalid``) writes nothing twice; a concurrent double submission performs once;
+      succeeds; an identical retry AFTER the approval-required success is answered with the first result (it was
+      the documented residual 403 ``approval-invalid`` until H17-C1, 2026-12-23) and writes nothing twice; a
+      concurrent double submission performs once;
   7/8 the fingerprint binding, the financial records and the hash-chain history cannot be rewritten, deleted or
       un-guarded with direct SQL by ANY ordinary runtime role (commerce_app with a verified principal, every purpose
       role, the backup role): no UPDATE / DELETE reaches a row, no trigger can be disabled or dropped, no CHECK
@@ -217,22 +218,33 @@ def test_6_a_failure_after_the_consumption_rolls_back_the_record_and_the_approva
         assert _performed(it, approval) == 1
         _say("6 the rolled-back request retried with the same key and approval: 201, approval consumed once")
 
-        # THE DOCUMENTED RESIDUAL (wp-c10-acceptance-record.md §9): the identical retry AFTER the success — same key,
-        # same approval, same body — is answered 403 approval-invalid (the single-use approval is checked before the
-        # idempotent replay). Safe: nothing is written twice.
+        # THE FORMER RESIDUAL (wp-c10-acceptance-record.md §9), CLOSED 2026-12-23 (H17-C1; pins changed, nothing
+        # else): the identical retry AFTER the success — same key, same approval, same body — was answered 403
+        # approval-invalid (the single-use approval was checked before the idempotent replay). The key is now
+        # looked up first (core/financial_context.py): the retry is answered with the first result. Nothing is
+        # written twice — the assertions below are the ones this test always made.
         for _ in range(3):
             again = _pay(client, manager, shop, order, key=key, approval=approval)
-            assert again.status_code == 403 and _code(again) == "approval-invalid", again.text
-        # the identical retry WITHOUT naming the approval: refused too (a new approval would be needed), nothing written
+            assert again.status_code == 201 and again.json()["replayed"] is True, again.text
+            assert again.json()["record"]["id"] == payment_id
+        # the identical retry WITHOUT naming the approval: a replay too (it performs nothing, so it needs no second
+        # approval — and it no longer files a request to approve an operation that is already done)
+        requests_before = scalar(it, "SELECT count(*) FROM permission_approvals")
         bare = _pay(client, manager, shop, order, key=key)
-        assert bare.status_code == 403 and _code(bare) == "approval-required", bare.text
+        assert bare.status_code == 201 and bare.json()["replayed"] is True, bare.text
+        assert bare.json()["record"]["id"] == payment_id
+        assert scalar(it, "SELECT count(*) FROM permission_approvals") == requests_before
+        # … while the same request under a NEW key is not a retry: the approval is used
+        fresh = _pay(client, manager, shop, order, key="c10-atomic-new-" + uuid.uuid4().hex, approval=approval)
+        assert fresh.status_code == 403 and _code(fresh) == "approval-invalid", fresh.text
         assert _sale(it, order["id"]) == (2, 1, 1)
         assert _approval(it, approval) == ("approved", True) and _performed(it, approval) == 1
         assert rows(it, "SELECT order_id FROM idempotency_keys WHERE idem_key = :k", k=key) == [(payment_id,)]
         assert scalar(it, "SELECT count(*) FROM financial_records WHERE shop_order_id = :o AND record_type = 'payment'",
                       o=order["id"]) == 1
-    _say("6 residual: identical retry after the approval-required success → 403 approval-invalid ×3 (and 403 "
-         "approval-required without the approval id); still 1 payment, 1 settlement, 1 receipt, 1 event, 1 key row")
+    _say("6 former residual (closed by H17-C1): identical retry after the approval-required success → 201 replay ×3 "
+         "(and without the approval id); a new key → 403 approval-invalid; still 1 payment, 1 settlement, 1 receipt, "
+         "1 event, 1 key row")
 
 
 def test_6_a_concurrent_double_submission_of_an_approved_request_performs_once(it):

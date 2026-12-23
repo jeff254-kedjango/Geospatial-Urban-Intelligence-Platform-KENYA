@@ -4,9 +4,11 @@
 // never appears here; the near lane is proximity-first and business-diverse, services/feed_order.py). The server
 // returns the whole bounded slate; the shared ProductShelf pages over it locally (no per-page refetch).
 //
-// Two placements (2026-12-20): `variant="rail"` — the desktop right column, 3 × 3 per page (the server's page size);
+// Two placements (2026-12-20): `variant="rail"` — the desktop right column, two columns × three rows per page;
 // `variant="feed"` — the phone / tablet timeline section, a carousel of six cards a page (two columns × three rows on
-// a phone, three × two on a tablet; Owner 2026-12-22) with the arrows on either side of the grid. "Buy" puts the item in its shop's basket (TradeProductCard).
+// a phone, three × two on a tablet; Owner 2026-12-22) with the arrows overlaid on either side of the grid. Six a page
+// in BOTH placements: the server's slate is kept whole and paged here (its `page_size` no longer decides the rail).
+// "Buy" puts the item in its shop's basket (TradeProductCard).
 //
 // The header carries the title and a filter button (a LOCALIZED popover anchored to this section). Server-side
 // filters lift to local state on "Apply" → the hook refetches → paging resets. The title SEARCH narrows the fetched
@@ -20,9 +22,11 @@ import { fromQuickBuy } from './tradeProduct';
 import { useQuickBuys } from '../../hooks/useQuickBuys';
 import type { CommerceSession, QuickBuysFilters } from '../../api/commerce';
 import './QuickBuys.css';
+import LoadError from '../ui/LoadError';
 
-/** The phone / tablet page (Owner, 2026-12-22): two columns × three rows on a phone, three × two on a tablet. */
-const QUICK_BUYS_FEED_PAGE = 6;
+/** One page, in the rail and in the feed (Owner, 2026-12-22): two columns × three rows on a phone and in the desktop
+ *  rail, three × two on a tablet. */
+const QUICK_BUYS_PAGE = 6;
 
 interface QuickBuysProps {
   session: CommerceSession | null;
@@ -45,8 +49,8 @@ const QuickBuys: React.FC<QuickBuysProps> = ({ session, lat, lng, onSelectSeller
   const [filterOpen, setFilterOpen] = useState(false);
   const sectionRef = useRef<HTMLDivElement>(null);
 
-  const { data, isLoading } = useQuickBuys({ session: deferred ? null : session, lat, lng, filters });
-  const pageSize = variant === 'feed' ? QUICK_BUYS_FEED_PAGE : data?.page_size ?? 9;
+  const { data, isLoading, isError } = useQuickBuys({ session: deferred ? null : session, lat, lng, filters });
+  const pageSize = QUICK_BUYS_PAGE;
 
   const products = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -117,7 +121,10 @@ const QuickBuys: React.FC<QuickBuysProps> = ({ session, lat, lng, onSelectSeller
             </div>
           </>
         )}
-        empty={anyNarrowingActive
+        // A FAILURE is not "nothing to grab": with the API failing the section showed its empty state (UX sweep F-03).
+        empty={isError && !data
+          ? <LoadError what="Quick Buys" testId="quick-buys-error" />
+          : anyNarrowingActive
           ? <p className="tp-shelf__empty">No matches — try a different search or widen your filters.</p>
           : <p className="tp-shelf__empty" data-testid="quick-buys-empty">Nothing to grab here yet — check back soon.</p>}
       />

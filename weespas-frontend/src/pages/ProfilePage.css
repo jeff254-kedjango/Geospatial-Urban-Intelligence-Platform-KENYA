@@ -108,7 +108,7 @@
 
 .profile-identity__since {
   font-size: var(--text-sm);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
   margin: 0;
 }
 
@@ -121,7 +121,7 @@
   font-family: var(--font-heading);
   font-size: var(--text-xs);
   font-weight: var(--weight-semibold);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.06em;
   margin: 0 0 var(--space-3);
@@ -157,7 +157,7 @@
 
 .profile-info-item__label {
   font-size: var(--text-xs);
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
   font-weight: var(--weight-medium);
 }
 
@@ -438,4 +438,14 @@ a.profile-stat-card:hover {
   .profile-stat-card {
     padding: var(--space-4) var(--space-3);
   }
+}
+
+/* Contact visibility (2026-12-22): the link under the phone number to "Who can see my number". */
+.profile-info-item__link {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-primary-text);
+  text-decoration: underline;
 }

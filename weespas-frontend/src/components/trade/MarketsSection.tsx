@@ -26,6 +26,7 @@ import { marketMoney, marketScore } from './market/marketFormat';
 import { categoryLabel } from '../../utils/categories';
 import Icon from '../ui/Icon';
 import './MarketsSection.css';
+import LoadError from '../ui/LoadError';
 
 /** The grid is a fixed 2×3 glance — bounded and tiny, never a scroll. The full board lives at
  *  /markets (reachable from the header button). */
@@ -55,9 +56,7 @@ const MarketsSection: React.FC<MarketsSectionProps> = ({ session, deferred = fal
       </header>
 
       {isError ? (
-        <p className="markets-section__state markets-section__state--error" role="alert">
-          Couldn’t load the market. {error?.message ?? ''}
-        </p>
+        <LoadError what="the market" error={error} testId="markets-section-error" />
       ) : deferred || (isLoading && !data) ? (
         // Shimmering skeleton tiles matching the real 2×3 footprint so the rail keeps its
         // height before data lands (same pattern as QuickBuys). aria-hidden: purely visual.

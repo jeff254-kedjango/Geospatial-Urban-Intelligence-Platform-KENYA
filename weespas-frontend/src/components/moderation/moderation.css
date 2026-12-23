@@ -93,7 +93,8 @@
 .mod-facts dd { margin: 0; overflow-wrap: anywhere; }
 
 /* ── a party's page ── */
-.mod-page { max-width: 880px; margin: 0 auto; padding: var(--space-6) var(--space-4) calc(var(--space-16, 64px) + var(--safe-area-bottom, 0px)); display: grid; gap: var(--space-5); }
+/* the top padding clears the fixed navbar (UX sweep F-12: "Back to Trade" lay under it) */
+.mod-page { max-width: 880px; margin: 0 auto; padding: calc(var(--navbar-total, 88px) + var(--space-2)) var(--space-4) calc(var(--space-16, 64px) + var(--safe-area-bottom, 0px)); display: grid; gap: var(--space-5); }
 .mod-page__title { margin: 0; font-family: var(--font-heading); font-size: var(--text-2xl); font-weight: 800; color: var(--color-text); }
 .mod-page__lead { margin: 0; color: var(--color-text-secondary); line-height: var(--leading-relaxed); }
 .mod-cases { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }

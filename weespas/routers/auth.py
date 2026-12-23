@@ -28,6 +28,8 @@ from PE.weespas.services.auth_service import (
     revocation_failed,
     revoke_all_tokens,
     verify_password,
+    _password_attempt,
+    _password_success,
 )
 from PE.weespas.models.user import User
 from PE.weespas.models.analytics import UserSession
@@ -201,8 +203,16 @@ def change_password(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    # The current password is asked of a SIGNED-IN session, so its guesses need a budget of their own: a
+    # bearer token alone (a stolen one) must not be able to try passwords without limit and turn itself into
+    # the account. One atomic count per account, taken BEFORE the check (parallel guesses cannot slip under
+    # it) and cleared by a correct password — the same budget, under the same key, as the phone-change
+    # step-up (routers/me._require_current_password): one secret, one budget, whichever door is tried.
+    stepup_key = f"stepup:{current_user.id}"
+    _password_attempt(stepup_key)          # 429 rate_limited once the window's budget is spent
     if not verify_password(body.old_password, current_user.hashed_password):
         raise HTTPException(status_code=401, detail="Current password is incorrect")
+    _password_success(stepup_key)
     if body.old_password == body.new_password:
         raise HTTPException(status_code=400, detail="New password must differ from the old one")
 

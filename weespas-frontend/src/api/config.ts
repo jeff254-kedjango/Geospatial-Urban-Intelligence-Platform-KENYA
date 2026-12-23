@@ -1,4 +1,5 @@
 import { DEFAULT_API_BASE_URL } from '../utils/mediaPolicy';
+import { errorFromResponse, fetchOrPlainError } from './errors';
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL;
 
@@ -102,17 +103,16 @@ export async function renewDownstreamToken(
 // for each request — breaking /analytics/engagement (return_interval ≈ 0,
 // avg_usage_minutes = 0). Caller-provided `credentials` still wins.
 export async function fetchJson<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
-  const response = await fetch(input, { credentials: 'include', ...init });
+  // A transport failure and a non-2xx answer are ApiRequestErrors: one plain sentence for the person, the status /
+  // request id / raw detail on the object (api/errors.ts) — never "Request failed: 500 … {json}" on a screen.
+  const response = await fetchOrPlainError(input, { credentials: 'include', ...init });
 
   if (response.status === 401) {
     // Token expired, invalid or revoked (`session_revoked`) — the Weespas session is dead.
     handleSessionExpired(bearerOf(init));
   }
 
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => response.statusText);
-    throw new Error(`Request failed: ${response.status} ${response.statusText} - ${errorText}`);
-  }
+  if (!response.ok) throw await errorFromResponse(response);
 
   return response.json() as Promise<T>;
 }

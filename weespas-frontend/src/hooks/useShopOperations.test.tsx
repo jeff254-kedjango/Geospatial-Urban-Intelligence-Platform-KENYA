@@ -20,10 +20,34 @@ import { DownstreamAuthError } from '../api/config';
 import { SESSION, SHOP, permissionsMine, refusal } from '../test-utils/governanceHarness';
 import { branch, opsPermissions, opsRefusal } from '../test-utils/shopOpsHarness';
 import { useMyShopPermissions } from './useGovernance';
-import { outcomeUnknown, useBranch, useIdempotencyKey } from './useShopOperations';
+import { opsRetry, opsRetryDelayFor, outcomeUnknown, useBranch, useIdempotencyKey } from './useShopOperations';
 
 beforeEach(() => {
   vi.resetAllMocks();
+});
+
+describe('opsRetry — a read the server shed is asked again; a refusal never is', () => {
+  it('a 503 (overloaded / unavailable) is retried up to three times, then given up', () => {
+    for (const code of ['overloaded', 'unavailable']) {
+      expect([0, 1, 2, 3].map((n) => opsRetry(n, opsRefusal(503, code)))).toEqual([true, true, true, false]);
+    }
+  });
+
+  it.each([400, 403, 404, 409, 422, 500, 502])('a %i is an answer: not retried', (status) => {
+    expect(opsRetry(0, opsRefusal(status, 'x'))).toBe(false);
+  });
+
+  it('an expired downstream session is not retried; a network fault once (the rule of useGovernance)', () => {
+    expect(opsRetry(0, new DownstreamAuthError('commerce'))).toBe(false);
+    expect([opsRetry(0, new Error('network')), opsRetry(1, new Error('network'))]).toEqual([true, false]);
+  });
+
+  it('the wait grows and stays short: under five seconds, at least the server\'s own hint in total', () => {
+    const waits = [0, 1, 2].map(opsRetryDelayFor);
+    expect(waits[0]).toBeGreaterThanOrEqual(700);
+    expect(waits[2]).toBeGreaterThan(waits[0]);
+    expect(Math.max(...waits)).toBeLessThan(5000);
+  });
 });
 
 describe('outcomeUnknown', () => {

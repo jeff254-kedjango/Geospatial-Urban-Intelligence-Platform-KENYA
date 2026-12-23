@@ -44,7 +44,7 @@ const TradeProductCard: React.FC<TradeProductCardProps> = ({ product: p, quantit
       </button>
       <div className="st-card__body tp-card__body">
         <h3 className="st-card__title tp-card__title" title={p.title}>{p.title}</h3>
-        {meta && <p className="tp-card__meta">{meta}</p>}
+        {meta && <p className="tp-card__meta" title={meta}>{meta}</p>}
         <div className="st-card__foot tp-card__foot">
           <Price list={p.listPriceCents} effective={p.priceCents} currency={p.currency} />
           {basketable && quantity > 0
@@ -59,7 +59,7 @@ const TradeProductCard: React.FC<TradeProductCardProps> = ({ product: p, quantit
                 aria-busy={busy || undefined}
                 data-testid="trade-buy"
               >
-                {basketable ? <><Icon name="cart" size={14} /> Buy</> : p.hasVariants ? 'Choose' : 'Bargain'}
+                {basketable ? <><Icon name="cart" size={13} /> Buy</> : p.hasVariants ? 'Choose' : 'Bargain'}
               </button>
             )}
         </div>

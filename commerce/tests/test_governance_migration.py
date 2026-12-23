@@ -180,7 +180,7 @@ def test_the_governance_schema_arrives_additively_with_no_data_loss(pre_c8):
     # existing table (pin extended; their own upgrade proof: tests/test_financial_records_append_only_postgres.py)
     from PE.commerce.models import finance as _fin
     m10 = {m.__tablename__ for m in vars(_fin).values() if isinstance(m, type) and hasattr(m, "__tablename__")}
-    assert len(m10) == 7
+    assert len(m10) == 8          # (H17-01, 2026-12-23: + receipt_outbox_due, the dispatcher's work table — a new table)
     # … and — since 2026-12-15 / 16 (WP-C10, the development seed contract) — the Owner-decision register
     # (models/owner_decisions.py) and the three development
     # pathway tables (models/development.py: synthetic_provenance, dev_shop_placements, dev_simulated_sales): new

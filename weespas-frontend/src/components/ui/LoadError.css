@@ -1,0 +1,47 @@
+/* LoadError — the shared "could not load" block (LoadError.tsx). Role tokens only: Light and Sunset. */
+.load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-hairline-strong);
+  border-left: 3px solid var(--color-error);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-white);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.load-error--page { max-width: 560px; margin: var(--space-6) auto; padding: var(--space-4) var(--space-5); font-size: var(--text-base); }
+.load-error__text { margin: 0; flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+.load-error__retry {
+  flex: none;
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--action-bg);
+  color: var(--action-fg);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.load-error__retry:hover { background: var(--action-bg-hover); }
+.load-error__retry:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 2px; }
+.load-error__ref { margin: 0; flex: 1 0 100%; font-size: var(--text-xs); color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+
+/* QueryRecovery — the one line that says requests are failing, wherever the person is (QueryRecovery.tsx). Above the
+   bottom dock on a phone, bottom-centre on a desktop; it never covers the dock or the navbar. */
+.query-recovery {
+  position: fixed;
+  z-index: var(--z-toast, 1200);
+  left: 50%;
+  bottom: calc(var(--bottom-nav-total, 0px) + var(--space-4) + var(--safe-area-bottom, 0px));
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 2 * var(--space-4)));
+  box-shadow: var(--shadow-elevated);
+}
+@media (max-width: 767px) {
+  .query-recovery { bottom: calc(96px + var(--safe-area-bottom, 0px)); }
+}

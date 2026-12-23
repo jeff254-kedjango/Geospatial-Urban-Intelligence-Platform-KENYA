@@ -186,7 +186,9 @@ new invitation (history is never edited). A removed member is refused on their n
 
 ### 4.5 The decision log
 
-`GET /businesses/{business_id}/permission-decisions?shop_id=&limit=100&before=<created_at>` — Owner. `DecisionOut`:
+`GET /businesses/{business_id}/permission-decisions?shop_id=&limit=100&before=<created_at>&before_id=<decision_id>` —
+Owner (page with the `created_at` AND the `decision_id` of the last row received: rows sharing that instant are the
+next page's; `before` alone = rows strictly older). `DecisionOut`:
 `decision_id`, `created_at`, `actor_user_uuid`, `actor_role`, `duty_profile`, `membership_id`, `business_id`,
 `shop_id`, `permission`, `outcome`, `effect`, `reason`, `operation_ref`, `approval_id`, `approver_user_uuid`,
 `detail` (a JSON string of identifiers). Newest first; `limit` ≤ 500.

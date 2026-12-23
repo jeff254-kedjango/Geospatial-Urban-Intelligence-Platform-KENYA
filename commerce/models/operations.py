@@ -147,6 +147,11 @@ class ListingVariant(Base):
 
     __table_args__ = (
         UniqueConstraint("listing_id", "name", name="uq_listing_variants_name"),
+        # H17 (2026-12-23): ONE name per item whatever its case — the rule the service always stated ("Red" and
+        # "red" are one name), kept by the database for every writer. The case-sensitive constraint above stays
+        # (additive). On a database that already holds such a pair the upgrade leaves this index out and reports
+        # the pair (core/database.py ``variant_name_violations``); the service keeps the rule under the item's lock.
+        Index("uq_listing_variants_name_lower", "listing_id", func.lower(name), unique=True),
         CheckConstraint("stock_qty >= 0", name="ck_listing_variants_stock_nonnegative"),
         CheckConstraint("price_cents >= 1", name="ck_listing_variants_price"),
     )
@@ -349,6 +354,11 @@ class StockTransfer(Base):
 BASKET_ACTIVE, BASKET_CHECKED_OUT, BASKET_ABANDONED = "active", "checked_out", "abandoned"
 BASKET_LINE_LIMIT = 50
 QUANTITY_MAX = 999
+# The largest total (and subtotal) of ONE shop order, in cents (H16-12, 2026-12-22). Every amount of an order is a
+# 32-bit column (≤ 2,147,483,647) and the largest amount a payment can record is 2,000,000,000 (schemas/finance.py):
+# an order above it could be neither stored (PostgreSQL: "integer out of range") nor ever paid. A basket above it is
+# refused at checkout (409 ``order-total-too-large``) — it is split into several orders.
+ORDER_TOTAL_MAX_CENTS = 2_000_000_000
 
 
 class Basket(Base):
@@ -478,6 +488,10 @@ class ShopOrderLine(Base):
 
 
 ORDER_EVENT_NOTE = "note"
+# The most notes ONE order's history holds (H16-18, 2026-12-22): the history is returned whole with the order, and a
+# note is the one row of it either party can add without limit. An engineering bound (no document fixes a number):
+# twice the basket's line limit — more than any order's handling needs, small enough that the order stays one page.
+ORDER_NOTE_LIMIT = 100
 
 
 class ShopOrderEvent(Base):
@@ -554,3 +568,28 @@ class ShopOrderNoticeAttempt(Base):
         UniqueConstraint("notice_id", "attempt", "channel", name="uq_shop_order_notice_attempts_once"),
         CheckConstraint("attempt >= 1", name="ck_shop_order_notice_attempts_attempt"),
     )
+
+
+class ShopOrderNoticeDue(Base):
+    """The WORK TABLE of the notice delivery (H17-01, 2026-12-23) — the mechanism of the receipt outbox's
+    (models/finance.py ``ReceiptOutboxDue``: read it there): one row per notice that still has work to do, written by
+    the database with the notice (trigger ``trg_shop_order_notices_due_enqueue``), claimed with ``FOR UPDATE SKIP
+    LOCKED`` under a lease, deleted when the notice reached the inbox, parked (``next_attempt_at`` NULL) when its
+    attempts are exhausted. The notices and their attempts stay append-only. Who may do what:
+    core/rls_acceptance.py."""
+    __tablename__ = "shop_order_notice_due"
+
+    event_id = Column(String(80), ForeignKey("shop_order_notices.id"), primary_key=True)
+    next_attempt_at = Column(DateTime(timezone=True), nullable=True)
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")
+    claim_token = Column(String(32), nullable=True)
+
+    __table_args__ = (
+        Index("ix_shop_order_notice_due_next", "next_attempt_at", "event_id"),
+        CheckConstraint("attempts >= 0", name="ck_shop_order_notice_due_attempts"),
+    )
+
+
+from PE.commerce.models.finance import install_delivery_due_sqlite  # noqa: E402  (one mechanism: models/finance.py)
+
+install_delivery_due_sqlite(ShopOrderNoticeDue, ShopOrderNoticeAttempt, "shop_order_notices", "notice_id")

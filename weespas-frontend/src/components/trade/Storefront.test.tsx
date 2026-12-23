@@ -15,10 +15,14 @@ vi.mock('../../api/commerce', async () => {
     getPublicStorefront: vi.fn(),
     getPublicStorefrontByHandle: vi.fn(),
     getShopProfile: vi.fn(),
-    toggleShopFollow: vi.fn(),
     getSellerReviews: vi.fn(),
     postShopHeartbeat: vi.fn(),
   };
+});
+// Following a shop (2026-12-22): the notice, then the subscription made WITH it — api/contactVisibility.ts.
+vi.mock('../../api/contactVisibility', async () => {
+  const actual = await vi.importActual<typeof import('../../api/contactVisibility')>('../../api/contactVisibility');
+  return { ...actual, getPhoneNotice: vi.fn(), followShop: vi.fn(), unfollowShop: vi.fn() };
 });
 // The Leaflet map itself is covered by map/BranchMap (real Leaflet); here it is a marker of what it was given.
 vi.mock('../map/BranchMap', () => ({
@@ -40,7 +44,7 @@ vi.mock('../../context/ToastContext', () => ({ useToast: () => ({ toast }) }));
 
 import {
   getPublicStorefront, getPublicStorefrontByHandle, getShopProfile,
-  toggleShopFollow, getSellerReviews, postShopHeartbeat,
+  getSellerReviews, postShopHeartbeat,
   type CommerceSession, type PublicStorefront, type ShopProfile,
   type SellerReviewsPage,
 } from '../../api/commerce';
@@ -48,11 +52,15 @@ import * as ops from '../../api/shopOperations';
 import { basket, openingStatus, opsRefusal, page, publicHours, publicItem } from '../../test-utils/shopOpsHarness';
 import Storefront from './Storefront';
 import { reportReview } from '../../api/reviewModeration';
+import { followShop, getPhoneNotice, unfollowShop, type FollowState } from '../../api/contactVisibility';
+import { NOTICE, followState } from '../../test-utils/contactVisibilityHarness';
 
 const mockStorefront = vi.mocked(getPublicStorefront);
 const mockStorefrontByHandle = vi.mocked(getPublicStorefrontByHandle);
 const mockProfile = vi.mocked(getShopProfile);
-const mockToggleFollow = vi.mocked(toggleShopFollow);
+const mockNotice = vi.mocked(getPhoneNotice);
+const mockFollow = vi.mocked(followShop);
+const mockUnfollow = vi.mocked(unfollowShop);
 const mockReviews = vi.mocked(getSellerReviews);
 const mockHours = vi.mocked(ops.getPublicHours);
 const mockItems = vi.mocked(ops.listPublicItems);
@@ -291,34 +299,88 @@ describe('Storefront — follow toggle', () => {
     expect(mockHours).not.toHaveBeenCalled();
   });
 
-  it('optimistically flips to Following + bumps count before the server responds', async () => {
-    // The mutation is held pending so we can observe the OPTIMISTIC state.
-    let resolveToggle!: (v: { shop_id: string; following: boolean; follower_count: number }) => void;
-    mockToggleFollow.mockReturnValue(new Promise((r) => { resolveToggle = r; }));
+  // Owner direction of 2026-12-22 (until then: "optimistically flips to Following + bumps count before the server
+  // responds" and "rolls back the optimistic flip on server error"). Subscribing lets the shop see the subscriber's
+  // phone number, so: Follow opens the notice; nothing is sent, and nothing flips, until it is confirmed AND the
+  // server recorded the subscription.
+  it('Follow opens the phone-number notice; the button and the count change only after the server answered', async () => {
+    mockNotice.mockResolvedValue(NOTICE);
+    let resolveFollow!: (v: FollowState) => void;
+    mockFollow.mockReturnValue(new Promise((r) => { resolveFollow = r; }));
 
     renderIt();
     await waitFor(() => expect(screen.getByTestId('storefront-follow')).toBeInTheDocument());
-    // Baseline: 4 followers, not following.
     expect(screen.getByTestId('storefront-followers').textContent).toMatch(/4 followers/);
+    expect(screen.queryByTestId('storefront-phone-visibility')).toBeNull();
 
     fireEvent.click(screen.getByTestId('storefront-follow'));
-    // Optimistic: 5 followers + label flips before the promise resolves.
-    await waitFor(() => expect(screen.getByTestId('storefront-followers').textContent).toMatch(/5 followers/));
-    expect(screen.getByTestId('storefront-follow')).toHaveTextContent(/Following/);
+    const dialog = await screen.findByTestId('phone-notice-dialog');
+    expect(dialog).toHaveAccessibleName('This shop will see your phone number');
+    expect(await screen.findByTestId('phone-notice-body')).toHaveTextContent('can see your full phone number');
+    expect(mockFollow).not.toHaveBeenCalled();
+    expect(screen.getByTestId('storefront-follow')).toHaveTextContent(/^Follow$/);
 
-    // Server confirms with its own numbers (which may differ — here 6 to prove server wins).
-    resolveToggle({ shop_id: 'shop1', following: true, follower_count: 6 });
+    fireEvent.click(screen.getByTestId('phone-notice-confirm'));
+    await waitFor(() => expect(mockFollow).toHaveBeenCalledWith(SESSION, 'shop1', '2026-12-22', undefined));
+    // while the request is in flight: NOT optimistic — still "Follow", still 4
+    expect(screen.getByTestId('storefront-follow')).toHaveTextContent(/^Follow$/);
+    expect(screen.getByTestId('storefront-followers').textContent).toMatch(/4 followers/);
+    expect(screen.getByTestId('phone-notice-confirm')).toBeDisabled();
+
+    resolveFollow(followState({ follower_count: 6 }));
     await waitFor(() => expect(screen.getByTestId('storefront-followers').textContent).toMatch(/6 followers/));
+    expect(screen.getByTestId('storefront-follow')).toHaveTextContent(/Following/);
+    expect(screen.queryByTestId('phone-notice-dialog')).toBeNull();
+    const hint = screen.getByTestId('storefront-phone-visibility');
+    expect(hint).toHaveTextContent('This shop can see your phone number.');
+    expect(within(hint).getByRole('link', { name: 'Who can see my number' })).toHaveAttribute('href', '/account/phone-visibility');
   });
 
-  it('rolls back the optimistic flip on server error', async () => {
-    mockToggleFollow.mockRejectedValue(new Error('nope'));
+  it('cancelling the notice subscribes to nothing', async () => {
+    mockNotice.mockResolvedValue(NOTICE);
     renderIt();
     await waitFor(() => expect(screen.getByTestId('storefront-follow')).toBeInTheDocument());
     fireEvent.click(screen.getByTestId('storefront-follow'));
-    // After the rejection settles, the count is back to 4 and the label is Follow again.
-    await waitFor(() => expect(screen.getByTestId('storefront-follow')).toHaveTextContent(/Follow$/));
+    await screen.findByTestId('phone-notice-body');
+    fireEvent.keyDown(screen.getByTestId('phone-notice-dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('phone-notice-dialog')).toBeNull());
+    expect(mockFollow).not.toHaveBeenCalled();
+    expect(screen.getByTestId('storefront-follow')).toHaveTextContent(/^Follow$/);
     expect(screen.getByTestId('storefront-followers').textContent).toMatch(/4 followers/);
+  });
+
+  it('a server refusal leaves Follow as it was and says so in the notice', async () => {
+    mockNotice.mockResolvedValue(NOTICE);
+    mockFollow.mockRejectedValue(new Error('nope'));
+    renderIt();
+    await waitFor(() => expect(screen.getByTestId('storefront-follow')).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('storefront-follow'));
+    await screen.findByTestId('phone-notice-body');
+    fireEvent.click(screen.getByTestId('phone-notice-confirm'));
+    expect(await screen.findByTestId('phone-notice-error')).toHaveTextContent('Nothing was changed');
+    expect(screen.getByTestId('storefront-follow')).toHaveTextContent(/^Follow$/);
+    expect(screen.getByTestId('storefront-followers').textContent).toMatch(/4 followers/);
+  });
+
+  it('Following → the button unsubscribes at once (no dialog), and the phone line goes', async () => {
+    mockProfile.mockResolvedValue(profile({ following: true, follower_count: 5, phone_visibility: 'visible' }));
+    mockUnfollow.mockResolvedValue(followState({ following: false, follower_count: 4, phone_visibility: null }));
+    renderIt();
+    await waitFor(() => expect(screen.getByTestId('storefront-follow')).toHaveTextContent(/Following/));
+    expect(screen.getByTestId('storefront-phone-visibility')).toHaveAttribute('data-state', 'visible');
+    fireEvent.click(screen.getByTestId('storefront-follow'));
+    await waitFor(() => expect(mockUnfollow).toHaveBeenCalledWith(SESSION, 'shop1'));
+    expect(screen.queryByTestId('phone-notice-dialog')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('storefront-follow')).toHaveTextContent(/^Follow$/));
+    expect(screen.queryByTestId('storefront-phone-visibility')).toBeNull();
+  });
+
+  it('a subscription that predates the rule says the shop cannot see the number yet', async () => {
+    mockProfile.mockResolvedValue(profile({ following: true, phone_visibility: 'needs-notice' }));
+    renderIt();
+    const hint = await screen.findByTestId('storefront-phone-visibility');
+    expect(hint).toHaveAttribute('data-state', 'needs-notice');
+    expect(hint).toHaveTextContent('cannot see your phone number');
   });
 });
 

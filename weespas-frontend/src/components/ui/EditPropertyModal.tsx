@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
+import { useRevokeOnUnmount } from '../../hooks/useRevokeOnUnmount';
 import { useToast } from '../../context/ToastContext';
 import {
   updateProperty,
@@ -84,12 +85,9 @@ const EditPropertyModal: React.FC<EditPropertyModalProps> = ({ isOpen, onClose, 
 
   // Revoke any unfreed object URLs on unmount as a final safety net
   // (long-lived agent sessions otherwise leak File-backed Blobs).
-  useEffect(() => {
-    return () => { newImagePreviews.forEach(URL.revokeObjectURL); };
-    // Intentionally only on unmount — running this on every change would
-    // revoke URLs still rendered by the previews.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // M13-H19 (2026-12-22): the list is read AT UNMOUNT (hooks/useRevokeOnUnmount.ts). The effect that stood here
+  // closed over the first render's empty list, so it revoked nothing.
+  useRevokeOnUnmount(newImagePreviews);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -116,10 +114,6 @@ const EditPropertyModal: React.FC<EditPropertyModalProps> = ({ isOpen, onClose, 
     },
     []
   );
-
-  const handleToggle = useCallback(() => {
-    setForm((prev) => ({ ...prev, is_engineer_certified: !prev.is_engineer_certified }));
-  }, []);
 
   // Existing media filtered by deletion set — memoized to keep referential
   // stability for the rendered list across unrelated state changes.
@@ -266,11 +260,6 @@ const EditPropertyModal: React.FC<EditPropertyModalProps> = ({ isOpen, onClose, 
     const oldBathrooms = property.bathrooms ?? undefined;
     if (newBathrooms !== oldBathrooms) {
       payload.bathrooms = newBathrooms ?? 0;
-      hasChanges = true;
-    }
-
-    if (form.is_engineer_certified !== (property.is_engineer_certified ?? false)) {
-      payload.is_engineer_certified = form.is_engineer_certified;
       hasChanges = true;
     }
 
@@ -460,16 +449,13 @@ const EditPropertyModal: React.FC<EditPropertyModalProps> = ({ isOpen, onClose, 
               <Icon name="verified" size={16} />
               Certification
             </h3>
-            <div className="adv-toggles">
-              <button
-                type="button"
-                className={`adv-toggle-chip ${form.is_engineer_certified ? 'active' : ''}`}
-                onClick={handleToggle}
-              >
-                <Icon name="verified" size={16} />
-                Engineer Certified
-              </button>
-            </div>
+            <p className="adv-hint" data-testid="engineer-certification-note">
+              {property.is_engineer_certified
+                ? 'Engineer certified — a clearance is recorded for this building.'
+                : 'Not engineer certified.'}{' '}
+              This is not something a listing can declare: it follows the clearance a credential-verified
+              professional, or the responsible authority, records for the building.
+            </p>
           </section>
 
           {/* Media */}

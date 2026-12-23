@@ -14,6 +14,7 @@ import type { CommerceSession, FeedItem } from '../../api/commerce';
 import './storefront/storefront.css';
 import './ProductFeed.css';
 import RadarLoader from '../ui/RadarLoader';
+import LoadError from '../ui/LoadError';
 
 interface ProductFeedProps {
   session: CommerceSession | null;
@@ -71,9 +72,7 @@ const ProductFeed: React.FC<ProductFeedProps> = ({
 
   if (isError) {
     return (
-      <div className="product-feed__state product-feed__state--error" role="alert">
-        <p>Couldn’t load the feed. {error?.message ?? ''}</p>
-      </div>
+      <LoadError what="the feed" error={error} testId="feed-error" />
     );
   }
 

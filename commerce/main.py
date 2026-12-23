@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import InterfaceError, OperationalError, ProgrammingError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
 from PE.commerce.core import tenancy
@@ -156,6 +156,23 @@ async def database_unavailable(request: Request, exc: Exception):
     return JSONResponse(status_code=503, headers={"Retry-After": "2"},
                         content={"detail": "Service temporarily unavailable"})
 
+# H16-19 (2026-12-22): PostgreSQL's OWN refusal of a statement for the acting person — SQLSTATE 42501, a row policy's
+# WITH CHECK or a guard — is a REFUSAL, not a server fault. It happens legitimately when a person's authority ends in
+# the middle of a request: the engine admitted a Manager, the Owner removed that Manager, and the request's next
+# write (its attribution row, the order's history row) is no longer the write of a member in force. That answered 500
+# to every in-flight request of the removed person. It is 403 ``permission-denied`` (nothing was written: the
+# request's transaction ends with its session), logged as an error so a refusal that is NOT such a race — a defect
+# in a policy or in the service — stays visible. Any other programming error keeps the generic 500.
+@app.exception_handler(ProgrammingError)
+async def database_refused(request: Request, exc: ProgrammingError):
+    sqlstate = str(getattr(getattr(exc, "orig", None), "pgcode", None) or "")
+    if sqlstate == "42501":
+        logger.error("database.refused path=%s sqlstate=42501", request.url.path)
+        return JSONResponse(status_code=403, content={"detail": {"code": "permission-denied"}})
+    logger.error("database.programming_error path=%s sqlstate=%s", request.url.path, sqlstate, exc_info=exc)
+    return JSONResponse(status_code=500, content={"detail": "Internal Server Error"})
+
+
 # OD-28: a cross-shop operation whose own database credential is not configured is refused, never run as the
 # runtime role (core/tenancy.py). OD-27: a verified subject outside the context grammar never becomes a database
 # context — the request is refused (fail closed). A request session used without a bound principal is a
@@ -192,6 +209,27 @@ app.add_middleware(
 # duration) for every request, refused ones included. Commerce has no metrics library in its lock:
 # request rate, error rate and latency come from these records (ops/README.md, "Monitoring").
 app.add_middleware(RequestContext)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """The response headers Weespas sends on every answer (weespas/main.py `security_headers`), on every answer of
+    this service too — the API's JSON, a refusal, an error (UX sweep F-01 / F-27, 2026-12-22: the browser saw them
+    on Weespas and none on Commerce). `setdefault`: a route that states its own, stricter value keeps it.
+
+      nosniff          the declared Content-Type is the type — a JSON answer is never re-read as a page or a script;
+      frame-ancestors  nothing this service answers is ever shown inside another site's frame (clickjacking);
+                       X-Frame-Options says the same to browsers that predate the CSP directive;
+      Referrer-Policy  a URL of this service (it carries shop / order identifiers) is not sent on to where a link leads.
+
+    Registered last, so it is the outermost layer: the answers of CORS pre-flights, admission refusals and the
+    request-context layer carry the headers as well."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    return response
 
 
 @app.get("/health/ready", tags=["health"])
@@ -284,6 +322,11 @@ app.include_router(shop_floor_router, prefix="/api/v1")
 # disputes to a recorded outcome (routers/review_moderation.py; docs/commerce/review-moderation.md).
 from PE.commerce.routers.review_moderation import router as review_moderation_router  # noqa: E402
 app.include_router(review_moderation_router, prefix="/api/v1")
+
+# Contact visibility (Owner direction of 2026-12-22): following a shop with the phone-number notice, the follower's
+# "who can see my number", the shop's subscribers who share their number (routers/contact_visibility.py).
+from PE.commerce.routers.contact_visibility import router as contact_visibility_router  # noqa: E402
+app.include_router(contact_visibility_router, prefix="/api/v1")
 
 # AC-C8-6: every route declares its permission (core/permissions.py). An application with an undeclared route does
 # not start — it is refused here, at import, not found later.

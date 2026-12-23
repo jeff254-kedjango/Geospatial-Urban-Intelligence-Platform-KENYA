@@ -17,7 +17,9 @@
 // the storefront has named its shops.
 import React, { Suspense, lazy, memo, useCallback, useState } from 'react';
 import { Link } from 'react-router';
-import { useShopProfile, useToggleShopFollow } from '../../hooks/useShopProfile';
+import { useShopProfile } from '../../hooks/useShopProfile';
+import { useFollowWithNotice } from './follow/useFollowWithNotice';
+import './follow/follow.css';
 import useSuccessFeedback from '../../hooks/useSuccessFeedback';
 import { useStorefront, useStorefrontByHandle } from '../../hooks/useStorefront';
 import { useSellerReviews } from '../../hooks/useSellerReviews';
@@ -93,8 +95,9 @@ const Identity: React.FC<{
   onToggleFollow: () => void;
   followPending: boolean;
   followConfirmed: boolean;
+  followError: string | null;
   chat: React.ReactNode;
-}> = ({ storefront, shopName, profile, status, canFollow, onToggleFollow, followPending, followConfirmed, chat }) => {
+}> = ({ storefront, shopName, profile, status, canFollow, onToggleFollow, followPending, followConfirmed, followError, chat }) => {
   const meta = profile?.category ? CATEGORY_META[profile.category] : undefined;
   const followerCount = profile?.follower_count ?? 0;
   const following = profile?.following === true;
@@ -119,6 +122,17 @@ const Identity: React.FC<{
           <span aria-hidden="true"> · </span>
           <span data-testid="storefront-followers">{followerCount} follower{followerCount === 1 ? '' : 's'}</span>
         </p>
+        {/* Contact visibility (2026-12-22): what following means for the viewer's phone number, said where the button is. */}
+        {canFollow && profile && following ? (
+          <p className="pv-hint pv-hint--on-hero st-identity__phone" role="status" data-testid="storefront-phone-visibility"
+             data-state={profile.phone_visibility ?? 'none'}>
+            {profile.phone_visibility === 'visible' && 'This shop can see your phone number. '}
+            {profile.phone_visibility === 'pending-notification' && 'This shop cannot see your phone number yet — it is being confirmed. '}
+            {profile.phone_visibility === 'needs-notice' && 'This shop cannot see your phone number: you followed it before that was possible. '}
+            <Link to="/account/phone-visibility" data-testid="storefront-phone-visibility-manage">Who can see my number</Link>
+          </p>
+        ) : null}
+        {followError ? <p className="pv-hint pv-hint--on-hero" role="alert" data-testid="storefront-follow-error">{followError}</p> : null}
       </div>
       <div className={`st-identity__actions${canFollow ? ' st-identity__actions--reserve' : ''}`}>
         {/* Follow only with a profile and a session: an anonymous viewer gets no dead button. */}
@@ -253,13 +267,14 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
 
   const profile = useShopProfile(session, shopId ?? '', !!shopId);
   const hours = usePublicHours(session, shopId ?? '', !!shopId);
-  const toggleFollow = useToggleShopFollow(session, shopId ?? '');
   const canFollow = !!session && !!shopId;
   const followFeedback = useSuccessFeedback();
-  const onToggleFollow = () => {
-    if (!canFollow || toggleFollow.isPending) return;
-    toggleFollow.mutate(undefined, { onSuccess: followFeedback.confirm });
-  };
+  // Follow opens the phone-number notice first; only its confirmation subscribes (follow/useFollowWithNotice.tsx).
+  const follow = useFollowWithNotice({
+    session, shopId: shopId ?? '', following: profile.data?.following === true,
+    shopName: profile.data?.name ?? 'this shop', onDone: followFeedback.confirm,
+  });
+  const onToggleFollow = () => { if (canFollow) follow.press(); };
 
   // The seller's Viewing Card sees a live visitor while this page is open; a signed-in customer is on the
   // shop's digital floor (WP-C12) for as long as it stays open.
@@ -309,11 +324,13 @@ const Storefront: React.FC<StorefrontProps> = ({ session, entry, branchId = null
           status={hours.data?.status}
           canFollow={canFollow}
           onToggleFollow={onToggleFollow}
-          followPending={toggleFollow.isPending}
+          followPending={follow.pending}
           followConfirmed={followFeedback.active}
+          followError={follow.error}
           chat={session ? <ShopFloorLauncher shopId={shopId} className="st-identity__chat" /> : null}
         />
       </StorefrontHero>
+      {follow.dialog}
 
       {/* Nothing below the hero is laid out until what decides its size has answered (round 5, 2026-12-20): the About
           and Visit cards wait for the profile (the bio's length), the tabs and the catalogue for the profile and the

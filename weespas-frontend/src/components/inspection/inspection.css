@@ -1,0 +1,130 @@
+/* "Inspections & professionals" (M13) — the owner's screen. It is laid out with the building-condition styles
+   (components/condition/condition.css: cond-page, cond-section, cond-alert, cond-field, cond-tag …); only what
+   that sheet does not have is here. Colours are the theme's tokens: both themes follow. */
+.insp-confirm {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.insp-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+
+.insp-tag--in_force,
+.insp-tag--state-professionally_verified {
+  border-color: var(--color-success);
+  background: var(--color-success-bg);
+  color: var(--color-success-text, var(--color-success));
+}
+
+.insp-tag--expired,
+.insp-tag--withdrawn,
+.insp-tag--flag,
+.insp-tag--state-rejected,
+.insp-tag--state-contested {
+  border-color: var(--color-error);
+  color: var(--color-error);
+}
+
+.insp-tag--flag {
+  white-space: normal;
+}
+
+.insp-tag--state-submitted,
+.insp-tag--state-under_review {
+  border-color: var(--color-warning);
+  background: var(--color-warn-soft);
+  color: var(--color-warn);
+}
+
+.insp-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.insp-file {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-3);
+  min-width: 0;
+}
+
+.insp-file__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.insp-file__head .cond-tag {
+  margin-left: 0;
+}
+
+.insp-file__head .cond-hint {
+  margin: 0;
+}
+
+.insp-file__name {
+  font-weight: var(--weight-semibold);
+}
+
+.insp-file__ok {
+  margin: 0 0 var(--space-2);
+}
+
+.insp-file__preview {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  height: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-alt, transparent);
+}
+
+.insp-card code,
+.insp-confirm code,
+.cond-page [data-testid='assignment-reference'] {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.insp-card h4 {
+  margin-top: var(--space-4);
+}
+
+.insp-links .cond-back {
+  margin-bottom: 0;
+}
+
+/* Contrast (axe, 2026-12-23): on this screen the secondary text of the shared building-condition styles measured
+   4.43:1 on the light theme's page background, and the "Development data" badge 4.42:1 in the sunset theme — both
+   under WCAG AA (4.5:1) for small text. Here the secondary text is mixed towards the primary text colour and the
+   badge is written in the primary text colour (its border and tint still mark it). Scoped to this page only. */
+.insp-page {
+  --insp-text-secondary: color-mix(in srgb, var(--color-text-secondary) 55%, var(--color-text));
+}
+
+.insp-page .cond-back,
+.insp-page .cond-header__context,
+.insp-page .cond-hint,
+.insp-page .cond-empty,
+.insp-page .cond-field__help {
+  color: var(--insp-text-secondary);
+}
+
+.insp-page .cond-dev__badge,
+.insp-page .cond-tag--dev,
+.insp-page .insp-tag--state-submitted,
+.insp-page .insp-tag--state-under_review {
+  color: var(--color-text);
+}

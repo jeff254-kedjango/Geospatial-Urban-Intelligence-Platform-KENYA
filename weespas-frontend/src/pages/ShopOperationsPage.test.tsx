@@ -119,12 +119,13 @@ describe("ShopOperationsPage", () => {
     expect(role).toHaveTextContent("your role: Owner");
     const links = within(rail() as HTMLElement).getAllByRole("link");
     expect(links.map((l) => l.textContent)).toEqual([
-      "Orders", "Catalogue", "Offers", "Stock", "Transfers", "Shop floor", "Money", "Branch & storefront", "Hours", "Team & approvals", "Suppliers",
+      // "Subscribers" (2026-12-22): the customers who subscribed to the shop and share their phone number with it
+      "Orders", "Catalogue", "Offers", "Stock", "Transfers", "Shop floor", "Subscribers", "Money", "Branch & storefront", "Hours", "Team & approvals", "Suppliers",
     ]);
     expect(links.map((l) => l.getAttribute("href"))).toEqual([
       `/trade/sell/shops/${SHOP}/orders`, `/trade/sell/shops/${SHOP}/catalogue`, `/trade/sell/shops/${SHOP}/offers`,
       `/trade/sell/shops/${SHOP}/stock`, `/trade/sell/shops/${SHOP}/transfers`, `/trade/sell/shops/${SHOP}/floor`,
-      `/trade/sell/shops/${SHOP}/money`, `/trade/sell/shops/${SHOP}/branch`, `/trade/sell/shops/${SHOP}/hours`,
+      `/trade/sell/shops/${SHOP}/subscribers`, `/trade/sell/shops/${SHOP}/money`, `/trade/sell/shops/${SHOP}/branch`, `/trade/sell/shops/${SHOP}/hours`,
       `/trade/sell/team/shops/${SHOP}`, `/trade/sell/businesses/${BUSINESS}/suppliers`,
     ]);
     // Navigation only: no tab widgets and no buttons in the rail.

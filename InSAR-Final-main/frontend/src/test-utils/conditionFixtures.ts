@@ -20,9 +20,9 @@ const envelope = (scope: "public" | "owner", dev: boolean) => ({
   building: { eligible: true, environment: dev ? "development" : "production", development_data: dev, origin_class: dev ? "simulated" : "external_reference", reasons: [] },
   development_data: dev, development_label: dev ? "Development data" : null, development_note: dev ? DEVELOPMENT_NOTE : null,
   disclaimer: DISCLAIMER,
-  precedence: [{ tier: 1, name: "professionally verified", rule: "evidence_state = professionally_verified (M13 — not installed)" }],
+  precedence: [{ tier: 1, name: "professionally verified", rule: "evidence_state = professionally_verified (never on a condition assertion: M13 verification is an inspection record)" }],
   recency_rule: "within a tier the most recently recorded live assertion is the current value; every other live value stays visible as a conflict",
-  professional_verification: { available: false, reason: "Professional verification needs a verified professional credential and an active assignment to the building (M13, 06 §6.1)." },
+  professional_verification: { available: false, reason: "Professional verification needs a verified professional credential and an active assignment to the building (M13, 06 §6.1). Since twin 0029 it is recorded on INSPECTION records by an assigned, credential-verified professional — never on a condition assertion: no record here is professionally verified, and the database refuses to store one as such." },
   unknown_confidence: "unknown", provenance_missing_label: "PROVENANCE MISSING",
 });
 

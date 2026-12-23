@@ -10,6 +10,7 @@ import Icon from '../components/ui/Icon';
 import PageMeta from '../components/ui/PageMeta';
 import { hasRole } from '../utils/roles';
 import TrustedImage from '../components/ui/TrustedImage';
+import { displayPhone } from '../utils/phone';
 import './ProfilePage.css';
 import { RadarLoaderBlock } from '../components/ui/RadarLoader';
 
@@ -188,7 +189,11 @@ const ProfilePage: React.FC = () => {
               <Icon name="phone" size={18} />
               <div className="profile-info-item__content">
                 <span className="profile-info-item__label">Phone</span>
-                <span className="profile-info-item__value">+254 {user.phone}</span>
+                <span className="profile-info-item__value">{displayPhone(user.phone)}</span>
+                {/* Contact visibility (2026-12-22): which shops can see this number, and how to withdraw it. */}
+                <Link to="/account/phone-visibility" className="profile-info-item__link" data-testid="profile-phone-visibility">
+                  Who can see my number
+                </Link>
               </div>
             </div>
           </div>

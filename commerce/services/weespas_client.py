@@ -42,17 +42,16 @@ _MAX_BATCH = 100
 
 @dataclass(frozen=True)
 class UserSummary:
-    """One viewer's hydrated identity. `phone` is included when weespas has it AND policy
-    allows the seller to see it — the followers-only rule is applied by the caller (see
-    services/live_viewers.py), NOT here. The client is stateless."""
+    """One viewer's hydrated identity: name and avatar. NO phone number — presence never carries one (Owner direction
+    of 2026-12-22); the bridge no longer returns one for anybody. What a shop may learn of a number is ``contacts``
+    below."""
     uuid: str
     display_name: str
     avatar_url: Optional[str] = None
-    phone: Optional[str] = None
 
 
 def lookup_user_summaries(uuids: Iterable[str]) -> dict[str, UserSummary]:
-    """Look up display_name + avatar + phone for the given uuids on weespas.
+    """Look up display_name + avatar for the given uuids on weespas (never a phone number).
 
     Return shape: dict keyed by uuid. Callers deref by id — missing uuids are simply
     absent (they'll be labelled 'Guest' by the caller). ORDER not preserved — dict.
@@ -118,6 +117,95 @@ def lookup_user_summaries(uuids: Iterable[str]) -> dict[str, UserSummary]:
             uuid=uuid,
             display_name=item.get("display_name") or "",
             avatar_url=item.get("avatar_url"),
-            phone=item.get("phone"),
         )
+    return out
+
+
+# ----------------------------- contact visibility (Owner direction of 2026-12-22) -----------------------------
+# The INTERNAL door (weespas routers/internal_commerce.py; not routed from the internet), authenticated with
+# Commerce's own service secret — the credential the session authority and the receipt outbox already use. Weespas,
+# where the number lives, decides what is answered (weespas/services/contact_visibility.py): the PARTIAL number of a
+# buyer, the FULL number of a subscriber whose grant it holds. Commerce never stores, caches or logs either.
+
+_INTERNAL = "/internal/commerce"
+
+
+@dataclass(frozen=True)
+class Contact:
+    """What ONE shop may know of one person. ``phone_masked``: the partial number (a buyer). ``phone``: the full
+    number — only for a subscription whose notice was accepted and whose grant Weespas holds."""
+    uuid: str
+    display_name: str
+    phone_masked: Optional[str] = None
+    phone: Optional[str] = None
+
+
+def _internal_post(path: str, payload: dict) -> Optional[dict]:
+    """POST to the internal door. ``None`` for every failure (no secret, unreachable, non-200, not JSON): the caller
+    treats it as "Weespas did not answer" and discloses nothing."""
+    secret = settings.weespas_introspection_secret
+    if not secret:
+        return None
+    base = (settings.weespas_authority_url or settings.weespas_url or "").rstrip("/")
+    try:
+        r = httpx.post(base + _INTERNAL + path, json=payload, headers={"X-Service-Secret": secret},
+                       timeout=settings.weespas_lookup_timeout_s)
+    except httpx.HTTPError:
+        return None
+    if r.status_code != 200:
+        return None
+    try:
+        body = r.json()
+    except ValueError:
+        return None
+    return body if isinstance(body, dict) else None
+
+
+def contacts(shop_id: str, *, masked: Iterable[str] = (), full: Iterable[tuple[str, str]] = ()
+             ) -> Optional[dict[str, Contact]]:
+    """Ask Weespas what ``shop_id`` may know of these people. ``masked``: buyers of the shop. ``full``: (person,
+    subscription id) pairs with an accepted, confirmed notice. ``None`` when Weespas did not answer (the caller shows
+    no number); otherwise a dict by uuid — a person Weespas does not know is absent. Chunked by 100."""
+    masked_ids = list(dict.fromkeys(u for u in masked if u))
+    full_pairs = list(dict.fromkeys((u, ref) for u, ref in full if u and ref))
+    out: dict[str, Contact] = {}
+    if not masked_ids and not full_pairs:
+        return out
+    for start in range(0, max(len(masked_ids), len(full_pairs)), _MAX_BATCH):
+        body = _internal_post("/contacts", {
+            "shop_id": str(shop_id), "masked": masked_ids[start:start + _MAX_BATCH],
+            "full": [{"uuid": u, "subscription_ref": ref} for u, ref in full_pairs[start:start + _MAX_BATCH]]})
+        if body is None:
+            return None
+        for item in body.get("items") or []:
+            if not isinstance(item, dict) or not item.get("uuid"):
+                continue
+            previous = out.get(item["uuid"])
+            out[item["uuid"]] = Contact(
+                uuid=item["uuid"], display_name=item.get("display_name") or "",
+                phone_masked=item.get("phone_masked") or (previous.phone_masked if previous else None),
+                phone=item.get("phone") or (previous.phone if previous else None))
+    return out
+
+
+def phone_visibility_event(payload: dict) -> Optional[str]:
+    """Report a subscription's notice (``granted``), its end (``withdrawn``) or the rule change to Weespas. Returns
+    Weespas's status word (``granted`` / ``blocked`` / ``withdrawn`` / ``noted`` / ``recipient-unknown``) or ``None``
+    when it did not answer."""
+    body = _internal_post("/phone-visibility/events", payload)
+    status = body.get("status") if body else None
+    return status if isinstance(status, str) else None
+
+
+def phone_visibility_states(user_uuid: str, shop_ids: Iterable[str]) -> Optional[dict[str, dict]]:
+    """The state of ONE person's grants towards ``shop_ids`` as Weespas holds them ({shop id: {"state",
+    "subscription_ref"}}; a shop without a row is absent). ``None`` when Weespas did not answer."""
+    wanted = list(dict.fromkeys(str(s) for s in shop_ids if s))
+    out: dict[str, dict] = {}
+    for start in range(0, len(wanted), 200):
+        body = _internal_post("/phone-visibility/state", {"user_uuid": user_uuid,
+                                                         "shop_ids": wanted[start:start + 200]})
+        if body is None or not isinstance(body.get("states"), dict):
+            return None
+        out.update({k: v for k, v in body["states"].items() if isinstance(v, dict)})
     return out

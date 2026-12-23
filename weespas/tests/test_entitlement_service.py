@@ -138,8 +138,49 @@ class FakeRedis:
         return _FakePipe(self)
 
     def eval(self, script, numkeys, *args):
-        """Faithful port of the reveal Lua: exists→sismember→scard→sadd, atomic."""
+        """Faithful ports of the service's Lua scripts, chosen by the script that was sent (each is atomic)."""
         self._maybe_fail()
+        if script is ent._HOOK_LUA:
+            # free hook (hardening 2026-12-22): no window + cooldown claimed + hook window written, or nothing
+            wkey, ukey, ckey, tier, quota, window_s, cooldown_s, now = args
+            if self._alive(wkey) or self._alive(ckey):
+                return 0
+            self.set(ckey, "1", ex=cooldown_s)
+            self._evict(ukey)
+            self._evict(wkey)
+            self.hset(wkey, mapping={"tier": tier, "quota": quota, "granted_at": now, "txn_id": "free-hook"})
+            self.expire(wkey, window_s)
+            return 1
+        if script is ent._RATE_LIMIT_LUA:
+            # fixed window: INCR, and the expiry on the first hit or whenever the counter has none
+            key, window_s = args
+            n = self.incr(key)
+            if n == 1 or self.expiry.get(key) is None:
+                self.expiry[key] = self.now + int(window_s)
+            return n
+        if script is ent._GRANT_LUA:
+            # the grant (hardening 2026-12-22, weespas-followup): replaced only by a purchase initiated later
+            wkey, ukey, tier, quota, window_s, now, txn, initiated = args
+            cur = self.h.get(wkey, {}) if self._alive(wkey) else {}
+            cur_txn = cur.get("txn_id")
+            if cur_txn is not None:
+                if str(cur_txn) == str(txn):
+                    return 2
+                if cur_txn != "free-hook":
+                    c = cur.get("initiated_at")
+                    if c is None and cur.get("granted_at") is not None:
+                        c = float(cur["granted_at"]) * 1000
+                    if c is not None and (float(c) > float(initiated)
+                                          or (float(c) == float(initiated) and str(cur_txn) > str(txn))):
+                        return 0
+            self._evict(wkey)
+            self._evict(ukey)
+            self.hset(wkey, mapping={"tier": tier, "quota": quota, "granted_at": now, "txn_id": txn,
+                                     "initiated_at": initiated})
+            self.expire(wkey, window_s)
+            return 1
+        assert script is ent._REVEAL_LUA, "an entitlement script this fake has no port of"
+        # the reveal Lua: exists→sismember→scard→sadd
         wkey, ukey = args[0], args[1]
         listing = str(args[2])
         if not self._alive(wkey):

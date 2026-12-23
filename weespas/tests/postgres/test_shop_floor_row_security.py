@@ -43,7 +43,8 @@ from .test_privilege_separation import _boot, _drop, _env, _migrate, _run, fresh
 HEAD, PREVIOUS = "e3f4a5b6c7d8", "d2e3f4a5b6c7"
 AUTHORITY = "a5b6c7d8e9f0"      # H13-SF: the shop floor's verified authority (follows platform memos, f4a5b6c7d8e9)
 CAPABILITIES = "b6c7d8e9f0a1"   # M13 / H13-SF (AC-13H-4, SF-4, SF-5): the distinct capabilities, the scanner principal
-TREE_HEAD = CAPABILITIES        # … and is the head of the tree
+CONTACT_VISIBILITY = "c7d8e9f0a1b2"   # Owner direction of 2026-12-22: phone_visibility_grants (no shop-floor policy changes)
+TREE_HEAD = CONTACT_VISIBILITY  # … which is the head of the tree
 MIGRATION = REPO / "weespas/migrations/versions/e3f4a5b6c7d8_shop_floor.py"
 AUTHORITY_MIGRATION = REPO / "weespas/migrations/versions/a5b6c7d8e9f0_shop_floor_verified_authority.py"
 CAPABILITY_MIGRATION = REPO / "weespas/migrations/versions/b6c7d8e9f0a1_shop_floor_distinct_capabilities.py"

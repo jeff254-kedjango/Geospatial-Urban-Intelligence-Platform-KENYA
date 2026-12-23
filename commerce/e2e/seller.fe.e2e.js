@@ -309,9 +309,22 @@ async function main() {
   r = await ctx.get(`${COMMERCE_API}/shops/does-not-exist/profile`, { headers: authH(cTok) });
   eq('unknown shop profile 404', r.status(), 404);
 
-  // 13) Follow ("Notify") toggle: on → following + count 1; idempotent profile reflects it; off → 0.
+  // 13) Follow ("Notify") — since the Owner direction of 2026-12-22 a subscription lets the shop see the subscriber's
+  //     phone number, so it is made WITH the confirmed notice (no longer a body-less toggle): the released toggle
+  //     request creates nothing (409 phone-notice-required, with the notice); with the notice version → following +
+  //     count 1; the profile reflects it; DELETE unsubscribes.
   r = await ctx.post(`${COMMERCE_API}/shops/${shop.id}/follow`, { headers: authH(cTok) });
-  eq('follow shop 200', r.status(), 200);
+  eq('a follow without the confirmed notice is refused (409)', r.status(), 409);
+  const refusal = (await r.json()).detail;
+  eq('… with the code phone-notice-required', refusal.code, 'phone-notice-required');
+  r = await ctx.get(`${COMMERCE_API}/phone-visibility/notice`, { headers: authH(cTok) });
+  eq('the notice 200', r.status(), 200);
+  const notice = await r.json();
+  eq('the refusal carried the same notice version', refusal.notice.version, notice.version);
+  r = await ctx.post(`${COMMERCE_API}/shops/${shop.id}/follow`, {
+    headers: authH(cTok), data: { follow: true, phone_notice_version: notice.version },
+  });
+  eq('follow shop (with the notice) 200', r.status(), 200);
   const followed = await r.json();
   eq('now following', followed.following, true);
   eq('follower_count 1', followed.follower_count, 1);
@@ -319,11 +332,13 @@ async function main() {
   const prof2 = await r.json();
   eq('profile reflects following', prof2.following, true);
   eq('profile reflects follower_count', prof2.follower_count, 1);
-  // Toggle off.
-  r = await ctx.post(`${COMMERCE_API}/shops/${shop.id}/follow`, { headers: authH(cTok) });
+  // Unsubscribe.
+  r = await ctx.delete(`${COMMERCE_API}/shops/${shop.id}/follow`, { headers: authH(cTok) });
   eq('unfollow → following false', (await r.json()).following, false);
   // Follow of an unknown shop → 404.
-  r = await ctx.post(`${COMMERCE_API}/shops/does-not-exist/follow`, { headers: authH(cTok) });
+  r = await ctx.post(`${COMMERCE_API}/shops/does-not-exist/follow`, {
+    headers: authH(cTok), data: { follow: true, phone_notice_version: notice.version },
+  });
   eq('follow unknown shop 404', r.status(), 404);
 
   // 13b) Per-shop sponsored-cap OVERRIDE (§8.3 item 1) — the seller apply / staff decide loop the

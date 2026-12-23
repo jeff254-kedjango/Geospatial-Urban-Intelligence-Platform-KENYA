@@ -16,6 +16,7 @@ import ProductShelf from './ProductShelf';
 import { fromFlashSale } from './tradeProduct';
 import { useFlashSales } from '../../hooks/useFlashSales';
 import type { CommerceSession } from '../../api/commerce';
+import LoadError from '../ui/LoadError';
 
 /** Deals per page in every placement; the pager appears when there are more. */
 const FLASH_SALES_PAGE = 6;
@@ -35,7 +36,7 @@ interface FlashSalesProps {
 }
 
 const FlashSales: React.FC<FlashSalesProps> = ({ session, lat, lng, onSelectSeller, variant = 'rail', startPage = 0, testId = 'flash-sales', deferred = false }) => {
-  const { data, isLoading: fetching } = useFlashSales({ session: deferred ? null : session, lat, lng });
+  const { data, isLoading: fetching, isError } = useFlashSales({ session: deferred ? null : session, lat, lng });
   const isLoading = fetching || deferred;
   const products = useMemo(() => (data?.items ?? []).map(fromFlashSale), [data]);
 
@@ -58,11 +59,12 @@ const FlashSales: React.FC<FlashSalesProps> = ({ session, lat, lng, onSelectSell
         <>
           <h3 className="tp-shelf__title tp-shelf__title--flash"><Icon name="bolt" size={15} /> Flash Sales</h3>
           <p className="tp-shelf__sub">
-            {products.length > 0 ? 'expires in less than an hour' : isLoading ? 'Loading…' : 'None right now'}
+            {products.length > 0 ? 'expires in less than an hour' : isLoading ? 'Loading…' : isError && !data ? 'Not loaded' : 'None right now'}
           </p>
         </>
       )}
-      empty={<p className="tp-shelf__empty" data-testid="flash-sales-empty">No flash sales in the pipeline — new ones appear here as they light up.</p>}
+      // a failure is not "none right now" (UX sweep F-03)
+      empty={isError && !data ? <LoadError what="Flash Sales" testId="flash-sales-error" /> : <p className="tp-shelf__empty" data-testid="flash-sales-empty">No flash sales in the pipeline — new ones appear here as they light up.</p>}
     />
   );
 };

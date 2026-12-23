@@ -272,10 +272,16 @@ def decide(sdb: Session, moderator: str, moderator_role: str, case_id: str, *, d
         raise ModerationError(422, "decision-invalid")
     if not reason or not reason.strip():
         raise ModerationError(422, "reason-required")
-    case = sdb.query(ReviewModerationCase).filter(ReviewModerationCase.id == case_id).one_or_none()
+    # H17-03 (2026-12-23): the case row is LOCKED first and the decision is taken on the row then read (the pattern
+    # of services/shop_orders.py ``_locked``). Two moderators deciding one case at the same instant both read "open";
+    # the second UPDATE was refused by the guard ("a decision is never rewritten", SQLSTATE 42501) and answered 403
+    # ``permission-denied`` — for what is a conflict. The second now waits, reads ``decided`` and is told so (409).
+    case = (sdb.query(ReviewModerationCase).filter(ReviewModerationCase.id == case_id)
+            .populate_existing().with_for_update().one_or_none())
     if case is None:
         raise _not_found()
     if case.state != CASE_OPEN:
+        sdb.rollback()
         raise ModerationError(409, "already-decided")
     reports = sdb.query(func.count(ReviewReport.id)).filter(ReviewReport.case_id == case.id).scalar() or 0
     now = utcnow()
@@ -343,15 +349,23 @@ def resolve_dispute(sdb: Session, moderator: str, moderator_role: str, dispute_i
         raise ModerationError(422, "outcome-invalid")
     if not reason or not reason.strip():
         raise ModerationError(422, "reason-required")
-    dispute = sdb.query(ReviewDispute).filter(ReviewDispute.id == dispute_id).one_or_none()
+    # H17-03 (2026-12-23): the dispute row is LOCKED first, then its case (always in that order; ``decide`` takes the
+    # case alone) — two moderators adjudicating one dispute at once: the second waits, reads ``resolved`` and is
+    # answered 409 ``already-resolved`` (it was the guard's 42501 "a recorded outcome is never rewritten" → 403).
+    dispute = (sdb.query(ReviewDispute).filter(ReviewDispute.id == dispute_id)
+               .populate_existing().with_for_update().one_or_none())
     if dispute is None:
         raise _not_found()
     if dispute.state != DISPUTE_OPEN:
+        sdb.rollback()
         raise ModerationError(409, "already-resolved")
-    case = sdb.query(ReviewModerationCase).filter(ReviewModerationCase.id == dispute.case_id).one()
+    case = (sdb.query(ReviewModerationCase).filter(ReviewModerationCase.id == dispute.case_id)
+            .populate_existing().with_for_update().one())
     if case.decided_by == moderator:
+        sdb.rollback()
         raise ModerationError(403, "decider-cannot-adjudicate")
     if dispute.opened_by == moderator:
+        sdb.rollback()
         raise ModerationError(403, "party-cannot-adjudicate")
     now = utcnow()
     dispute.state, dispute.outcome, dispute.outcome_reason = DISPUTE_RESOLVED, outcome, reason

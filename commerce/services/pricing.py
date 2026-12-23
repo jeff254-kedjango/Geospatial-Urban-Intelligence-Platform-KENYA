@@ -65,7 +65,8 @@ def offer_state(offer: Offer, now: datetime) -> str:
 
 
 def live_offers(db: Session, shop_id: str, now: Optional[datetime] = None) -> list[Offer]:
-    """The offers of ONE shop that apply at ``now`` (a bounded set: ≤ 50 not-yet-over offers per shop)."""
+    """The offers of ONE shop that apply at ``now`` (a bounded set: ≤ 50 not-yet-over offers per shop — OFFER_LIMIT,
+    counted under the shop's row lock by every writer that adds or revives one: services/offers.py)."""
     now = _utc(now or datetime.now(timezone.utc))
     rows = db.query(Offer).filter(Offer.shop_id == shop_id, Offer.ended_at.is_(None), Offer.ends_at > now).all()
     return [o for o in rows if is_live(o, now)]

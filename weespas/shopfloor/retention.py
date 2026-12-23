@@ -109,10 +109,19 @@ INVENTORY: tuple[Category, ...] = (
              "let the database enforce shop isolation", "the member themself",
              "expires after 60 s; refreshed while the member works; deleted when Commerce refuses",
              "purge_expired_grants() — housekeeping, not privacy-relevant", "—"),
-    Category("settings", "shop_presence_visibility, share_phone_with_shops", "every user",
-             "PostgreSQL users (two columns)", "the customer's own visibility choices",
+    Category("settings", "shop_presence_visibility (share_phone_with_shops: RETIRED 2026-12-22 — cleared by "
+             "revision c7d8e9f0a1b2, read by nothing)", "every user",
+             "PostgreSQL users (two columns)", "the customer's own visibility choice",
              "the user; the application (to decide what a shop sees)", "kept with the account",
-             "account erasure (existing deletion-request process)", "OD-36, OD-25 (defaults)"),
+             "account erasure (existing deletion-request process)", "OD-36 (default)"),
+    Category("phone_visibility", "that a person lets a shop they subscribe to see their phone number: which shop, "
+             "which subscription, which notice version, when accepted, when recorded, when ended (unsubscribed / "
+             "blocked) — NO phone number", "every user who subscribes to a shop",
+             "PostgreSQL phone_visibility_grants", "decide, where the number lives, whether a shop is served the "
+             "full number; show the person who can see it",
+             "the user (\"who can see my number\"); Commerce, service to service, for the state of one person's "
+             "own list", "kept with the account (an ended grant stays as the record that it ended)",
+             "account erasure (ON DELETE CASCADE)", "Owner direction 2026-12-22 (retention period: OD-24)"),
     Category("erasure_queue", "ids of attachment files still to be deleted after an account was erased — no "
              "personal data", "—", "PostgreSQL sf_erased_files", "finish an erasure (files cannot be deleted by the "
              "database)", "the application", "rows are removed as soon as the files are (normally at once)",

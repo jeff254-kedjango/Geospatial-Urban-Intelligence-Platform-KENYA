@@ -13,7 +13,7 @@ from PE.commerce.core.auth import CommercePrincipal, require_settlement_principa
 from PE.commerce.core.config import settings
 from PE.commerce.core.tenancy import scoped_db
 from PE.commerce.schemas import order as schemas
-from PE.commerce.services import settlement
+from PE.commerce.services import contact_visibility, settlement
 from PE.commerce.core.permissions import OWNER_ACCOUNT, SELF, declare
 
 router = APIRouter(tags=["orders"])
@@ -40,6 +40,14 @@ def _require_party(db: Session, order, principal: CommercePrincipal):
     seller = settlement._seller_for(db, principal.sub)
     if settlement._party_role(order, principal.sub, seller) is None:
         raise HTTPException(status_code=404, detail="Order not found")
+
+
+def _out(db: Session, order, principal: CommercePrincipal) -> schemas.OrderOut:
+    """The order as its caller may see it. For the order's SELLER it carries ``buyer_contact`` — the buyer's name and
+    PARTIAL phone number (Owner direction of 2026-12-22; services/contact_visibility.py). Presentation only: read
+    after the action committed."""
+    contact = contact_visibility.legacy_buyer_contacts(db, principal.sub, [order]).get(str(order.id))
+    return schemas.to_order_out(order, contact)
 
 
 # ----------------------------- state-changing -----------------------------
@@ -72,7 +80,7 @@ def counter(
     order = _guard(lambda: settlement.counter(
         db, principal.sub, order_id, body.amount_cents, idem_key=key,
     ))
-    return schemas.to_order_out(order)
+    return _out(db, order, principal)
 
 
 @router.post("/orders/{order_id}/accept", response_model=schemas.OrderOut)
@@ -85,7 +93,7 @@ def accept(
 ) -> schemas.OrderOut:
     key = _idem_key(idempotency_key)
     order = _guard(lambda: settlement.accept(db, principal.sub, order_id, idem_key=key))
-    return schemas.to_order_out(order)
+    return _out(db, order, principal)
 
 
 @router.post("/orders/{order_id}/cancel", response_model=schemas.OrderOut)
@@ -98,7 +106,7 @@ def cancel(
     # Cancel is naturally idempotent (a re-cancel of a CANCELLED order is a clean 409), so it
     # carries no Idempotency-Key requirement.
     order = _guard(lambda: settlement.cancel(db, principal.sub, order_id))
-    return schemas.to_order_out(order)
+    return _out(db, order, principal)
 
 
 @router.post("/orders/{order_id}/settle", response_model=schemas.OrderOut)
@@ -129,7 +137,7 @@ def get_order(
     _require_party(db, order, principal)
     events = settlement.order_events(db, order_id)
     return schemas.OrderDetail(
-        order=schemas.to_order_out(order),
+        order=_out(db, order, principal),
         events=[schemas.to_event_out(e) for e in events],
     )
 
@@ -147,6 +155,7 @@ def my_orders(
     orders, next_cursor = settlement.list_my_orders(
         db, principal.sub, as_seller=(role == "seller"), cursor=cursor, limit=page_size,
     )
+    contacts = contact_visibility.legacy_buyer_contacts(db, principal.sub, orders) if role == "seller" else {}
     return schemas.OrderPage(
-        items=[schemas.to_order_out(o) for o in orders], next_cursor=next_cursor,
+        items=[schemas.to_order_out(o, contacts.get(str(o.id))) for o in orders], next_cursor=next_cursor,
     )

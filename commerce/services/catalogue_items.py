@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from typing import Optional
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -350,6 +350,13 @@ def add_variant(db: Session, authority, listing_id: str, values: dict) -> dict:
         db.rollback()
         raise OperationError(409, "variant-name-taken")
     actor = dict(actor_user_uuid=authority.user_uuid, actor_kind=operations.actor_kind(authority))
+    if not listing.has_variants and _open_orders_of_unit(db, str(listing.id), None):
+        # H16-01: an open order took units of the ITEM; they are returned to the item if it is cancelled. Converting
+        # now would leave nowhere to return them (the item's own stock is written off) — or, worse, add them to the
+        # aggregate of the variants. Under the item's row lock: a checkout that is taking the item's stock right now
+        # either committed (its order is seen here) or waits and is refused (services/inventory.py).
+        db.rollback()
+        raise OperationError(409, "item-has-open-orders")
     if not listing.has_variants:
         # THE CONVERSION: from now on the stock of this item lives on its variants. What the item itself held is
         # written off it with a ledger row — never silently dropped.
@@ -379,6 +386,17 @@ def add_variant(db: Session, authority, listing_id: str, values: dict) -> dict:
     return detail(db, authority, listing_id)
 
 
+def _open_orders_of_unit(db: Session, listing_id: str, variant_id: Optional[str]) -> bool:
+    """Is a line of an OPEN shop order (not collected, delivered or cancelled) holding units of this stock-holding
+    unit — the item itself (``variant_id`` None) or one variant? The caller holds the unit's row lock."""
+    from PE.commerce.models.operations import ORDER_TERMINAL, ShopOrder, ShopOrderLine
+    q = db.query(ShopOrderLine.id).join(ShopOrder, ShopOrder.id == ShopOrderLine.order_id).filter(
+        ShopOrderLine.listing_id == listing_id, ShopOrder.fulfilment_status.notin_(ORDER_TERMINAL))
+    q = q.filter(ShopOrderLine.variant_id == variant_id) if variant_id is not None else q.filter(
+        ShopOrderLine.variant_id.is_(None))
+    return q.first() is not None
+
+
 def _variant(db: Session, listing: Listing, variant_id: str) -> ListingVariant:
     variant = db.query(ListingVariant).filter(ListingVariant.id == variant_id,
                                               ListingVariant.listing_id == listing.id).populate_existing(
@@ -400,8 +418,15 @@ def update_variant(db: Session, authority, listing_id: str, variant_id: str, val
         if not name:
             db.rollback()
             raise OperationError(422, "name-required")
-        if db.query(ListingVariant.id).filter(ListingVariant.listing_id == listing.id, ListingVariant.id != variant.id,
-                                              ListingVariant.name.ilike(name)).first() is not None:
+        # H17 (2026-12-23): ONE name per item whatever its case — compared EXACTLY (it was ``ILIKE name``: "50%" and
+        # "a_b" are names, not patterns) by the database's own lower() (what the unique index compares), and under
+        # the ITEM's row lock as ``add_variant`` takes it: two renames of two variants of one item, or a rename and
+        # an addition, run one after the other. Lock order: the variant (held since ``_variant``), then its item —
+        # the order of every stock movement (services/inventory.py: units, then the aggregates).
+        listing = _item(db, authority.shop_id, listing_id, for_update=True)
+        if db.query(ListingVariant.id).filter(
+                ListingVariant.listing_id == listing.id, ListingVariant.id != variant.id,
+                func.lower(ListingVariant.name) == func.lower(name)).first() is not None:
             db.rollback()
             raise OperationError(409, "variant-name-taken")
         variant.name = name
@@ -434,6 +459,11 @@ def archive_variant(db: Session, authority, listing_id: str, variant_id: str) ->
     if int(variant.stock_qty) != 0:
         db.rollback()
         raise OperationError(409, "variant-has-stock")
+    if _open_orders_of_unit(db, str(listing.id), str(variant.id)):
+        # H16-02: an open order holds units of this variant; cancelling it returns them here — an archived variant
+        # holds no stock (it could not be sold, adjusted or written off again). Under the variant's row lock.
+        db.rollback()
+        raise OperationError(409, "variant-has-open-orders")
     variant.is_active, variant.updated_at = False, utcnow()
     record_event(db, listing, authority.business_id, EVENT_VARIANT_ARCHIVED, actor_user_uuid=authority.user_uuid,
                  actor_role=authority.role, note=variant.name)

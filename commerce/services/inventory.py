@@ -13,13 +13,25 @@ THE STOCK POLICY (the contract: docs/commerce/shop-operations.md §7.1)
   * The ledger is APPEND-ONLY (grants + a database trigger). A correction is a compensating row.
   * Lock order (no deadlocks): a transaction that moves several units moves them in ascending ``item_key`` order and
     only then touches the aggregates, in ascending listing id (``change_units``).
+  * A unit's row lock is held from its statement to the commit: every buyer of the same unit waits that long. So
+    the statements between the two are as few as they can be (H16-20, 2026-12-22): the balance comes back from the
+    statement that moves it, a ledger row nobody reads back is one statement, and a checkout moves stock LAST
+    (services/shop_orders.py) — measured: docs/commerce/concurrency-and-load.md.
+  * A UNIT IS THE VARIANT OR THE ITEM, NEVER BOTH (H16-01, 2026-12-22). The statement that moves the balance of an
+    item WITHOUT a variant carries ``has_variants = false``: a request that decided "this item has no variants" from
+    an earlier read and then waited for the conversion (services/catalogue_items.py ``add_variant``) changes nothing
+    — it would otherwise move the AGGREGATE of an item whose stock now lives on its variants. The database repeats
+    it: the ledger guard refuses a row without a variant for an item that has variants (core/rls_operations.py).
+    The conversion itself, and the archiving of a variant, wait for the open orders of that unit — the units an open
+    order took are returned to the unit they were taken from when it is cancelled.
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Iterable, Optional
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import func, insert, literal, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -34,6 +46,8 @@ from PE.commerce.models.operations import (
 from PE.commerce.models.seller import Shop
 from PE.commerce.services import memberships, operations
 from PE.commerce.services.operations import OperationError
+
+logger = logging.getLogger(__name__)
 
 # The reasons an adjustment may name, and the sign its delta must have (0 = either).
 ADJUSTMENT_REASONS: dict[str, int] = {
@@ -75,15 +89,33 @@ def _move_balance(db: Session, listing_id: str, variant_id: Optional[str], delta
     if variant_id is not None:
         table, where = ListingVariant, (ListingVariant.id == variant_id, ListingVariant.listing_id == listing_id)
     else:
-        table, where = Listing, (Listing.id == listing_id,)
+        # ``has_variants = false``: the item itself holds stock only while it has no variants (H16-01)
+        table, where = Listing, (Listing.id == listing_id, Listing.has_variants.is_(False))
     values = {"stock_qty": table.stock_qty + delta}
     if variant_id is not None:
         values["updated_at"] = utcnow()
-    res = db.execute(update(table).where(*where, table.stock_qty + delta >= 0).values(**values)
-                     .execution_options(synchronize_session=False))
+    stmt = update(table).where(*where, table.stock_qty + delta >= 0).values(**values)
+    if db.get_bind().dialect.name == "postgresql":
+        # ONE round trip while the unit's row lock is held (H16-20: the balance used to be read back by a second
+        # statement — every statement between the lock and the commit is time other buyers of the unit wait)
+        row = db.execute(stmt.returning(table.stock_qty).execution_options(synchronize_session=False)).first()
+        return None if row is None else int(row[0])
+    res = db.execute(stmt.execution_options(synchronize_session=False))
     if res.rowcount != 1:
         return None
     return db.execute(select(table.stock_qty).where(*where)).scalar_one()
+
+
+def _append_only(db: Session, m: Movement, balance_after: int) -> None:
+    """The ledger row of a movement, written by ONE statement and not read back (a checkout, a cancellation: nobody
+    needs the row). Its id is the sequence's NEXT value at the moment of the insert — under the unit's row lock — so
+    the ids of one unit's rows stay in the order its balance changed (``reconcile`` and the ledger list read them in
+    that order; an id taken before the lock would not be)."""
+    db.execute(insert(InventoryLedger).inline().values(
+        business_id=m.business_id, shop_id=m.shop_id, listing_id=m.listing_id, variant_id=m.variant_id,
+        delta=m.delta, balance_after=balance_after, reason=m.reason, actor_user_uuid=m.actor_user_uuid,
+        actor_kind=m.actor_kind, reference_type=m.reference_type, reference_id=m.reference_id,
+        note=(m.note or None), created_at=utcnow()))
 
 
 def _append(db: Session, m: Movement, balance_after: int) -> InventoryLedger:
@@ -97,18 +129,41 @@ def _append(db: Session, m: Movement, balance_after: int) -> InventoryLedger:
     return row
 
 
-def change_units(db: Session, movements: Iterable[Movement]) -> list[InventoryLedger]:
+def _unit_is_gone(db: Session, m: Movement) -> bool:
+    """The movement names an item WITHOUT a variant, and that item has variants now: its own units no longer exist
+    as a stock-holding unit (the conversion wrote them off — ``variant_conversion``)."""
+    return m.variant_id is None and bool(
+        db.query(Listing.has_variants).filter(Listing.id == m.listing_id).scalar())
+
+
+def change_units(db: Session, movements: Iterable[Movement], *, returning: bool = False,
+                 rows_wanted: bool = True) -> list[InventoryLedger]:
     """Apply the movements in the caller's transaction — units in ascending key order, then the aggregates of
     listings with variants in ascending id order. Raises InsufficientStock (the caller rolls back: nothing of the
-    transaction stays). Returns the ledger rows in the order of ``movements``. The caller commits."""
+    transaction stays). Returns the ledger rows in the order of ``movements``. The caller commits.
+
+    ``returning`` (the stock return of a cancelled order): a return to an item that was converted to variants AFTER
+    the order took its units is skipped — the conversion already wrote that item's own stock off, and adding to the
+    aggregate would show stock no variant holds. New data cannot get there (the conversion waits for open orders);
+    an order placed before 2026-12-22 can, and its cancellation must still go through. Skipped movements are logged
+    and answer ``None`` in their place.
+
+    ``rows_wanted=False`` (a checkout, a cancellation — the caller reads no ledger row): each row is written by one
+    statement and nothing is returned (``None`` in every place) — one round trip less per unit under its lock."""
     movements = list(movements)
-    rows: dict[int, InventoryLedger] = {}
+    rows: dict[int, Optional[InventoryLedger]] = {}
     aggregates: dict[str, int] = {}
+    db.flush()                       # whatever the caller left pending is written BEFORE the first unit is locked
     for index, m in sorted(enumerate(movements), key=lambda pair: (pair[1].key, pair[0])):
         balance = _move_balance(db, m.listing_id, m.variant_id, m.delta)
         if balance is None:
+            if returning and m.delta > 0 and _unit_is_gone(db, m):
+                logger.warning("inventory.return_skipped listing=%s quantity=%s reference=%s:%s (the item has "
+                               "variants now)", m.listing_id, m.delta, m.reference_type, m.reference_id)
+                rows[index] = None
+                continue
             raise InsufficientStock(m.listing_id, m.variant_id)
-        rows[index] = _append(db, m, balance)
+        rows[index] = _append(db, m, balance) if rows_wanted else _append_only(db, m, balance)
         if m.variant_id is not None:
             aggregates[m.listing_id] = aggregates.get(m.listing_id, 0) + m.delta
     for listing_id in sorted(aggregates):
@@ -195,15 +250,24 @@ def _row(listing: Listing, variant: Optional[ListingVariant]) -> dict:
 
 def balances(db: Session, shop_id: str, *, low: bool = False, limit: int = 100,
              cursor: Optional[str] = None) -> tuple[list[dict], Optional[str]]:
-    """One row per stock-holding unit of the shop (title order). ``low``: only low / out of stock."""
-    q = db.query(Listing).filter(Listing.shop_id == shop_id, Listing.post_kind == POST_KIND_PRODUCT,
-                                 Listing.catalogue_status != CATALOGUE_REMOVED)
+    """One row per stock-holding unit of the shop (title order). ``low``: only low / out of stock.
+
+    The order is the DATABASE's ``(lower(title), id)`` and so is the cursor (H17, 2026-12-23): the key of the last
+    item is SELECTED, not recomputed in Python — ``title.lower()`` differs from the database's ``lower(title)`` for
+    titles outside ASCII (always on SQLite and under the C locale, for some letters everywhere), and a page boundary
+    on such a title skipped or repeated items. The cursor is a row comparison on that key: with the index
+    ``ix_listings_shop_title (shop_id, lower(title), id)`` a page is an ordered range read that stops after ``limit``
+    rows, wherever it starts (measured: docs/commerce/concurrency-and-load.md §7)."""
+    key = func.lower(Listing.title)
+    q = db.query(Listing, key.label("title_key")).filter(
+        Listing.shop_id == shop_id, Listing.post_kind == POST_KIND_PRODUCT,
+        Listing.catalogue_status != CATALOGUE_REMOVED)
     after = operations.decode_cursor(cursor, 2)
     if after is not None:
-        q = q.filter(or_(func.lower(Listing.title) > after[0],
-                         (func.lower(Listing.title) == after[0]) & (Listing.id > after[1])))
-    listings = q.order_by(func.lower(Listing.title), Listing.id).limit(limit + 1).all()
-    more, listings = len(listings) > limit, listings[:limit]
+        q = q.filter(tuple_(key, Listing.id) > tuple_(literal(after[0]), literal(after[1])))
+    page = q.order_by(key, Listing.id).limit(limit + 1).all()
+    more, page = len(page) > limit, page[:limit]
+    listings = [row[0] for row in page]
     variants: dict[str, list[ListingVariant]] = {}
     ids = [li.id for li in listings if li.has_variants]
     if ids:
@@ -214,7 +278,7 @@ def balances(db: Session, shop_id: str, *, low: bool = False, limit: int = 100,
     for li in listings:
         rows = [_row(li, v) for v in variants.get(li.id, [])] if li.has_variants else [_row(li, None)]
         out += [r for r in rows if not low or r["is_out_of_stock"] or r["is_low_stock"]]
-    next_cursor = operations.encode_cursor(listings[-1].title.lower(), listings[-1].id) if more and listings else None
+    next_cursor = operations.encode_cursor(page[-1][1], listings[-1].id) if more and page else None
     return out, next_cursor
 
 
@@ -285,7 +349,11 @@ def adjust(db: Session, authority, *, listing_id: str, variant_id: Optional[str]
     """POST /shops/{shop_id}/inventory/adjustments → ({entry, stock_qty, item}, replayed)."""
     shop_id = authority.shop_id
     scope = operations.scope("inventory-adjust", authority.user_uuid, shop_id)
-    first = operations.replayed(db, scope, idem_key)
+    # H17-F1: the key stands for THIS request (the unit, the change, the reason, the note, the supplier)
+    fingerprint = operations.fingerprint(
+        "inventory-adjust", shop_id=shop_id, listing_id=listing_id, variant_id=variant_id, delta=delta,
+        set_to=set_to, reason=reason, note=(note or None), supplier_id=supplier_id)
+    first = operations.replayed(db, scope, idem_key, fingerprint)
     if first is not None:
         return _adjustment_out(db, shop_id, int(first)), True
     if reason not in ADJUSTMENT_REASONS:
@@ -305,6 +373,13 @@ def adjust(db: Session, authority, *, listing_id: str, variant_id: Optional[str]
             raise OperationError(404, "supplier-not-found")
         reference = (REF_SUPPLIER, supplier_id)
     listing, variant = unit(db, shop_id, listing_id, variant_id, for_update=True)
+    # the unit is locked: a concurrent request under the SAME key that committed while this one waited is the first
+    # request — answer with its result (H16-09: it was otherwise judged again, against the balance the first left:
+    # "insufficient-stock" for the last unit written off, "no-change" for a stock-take)
+    first = operations.replayed(db, scope, idem_key, fingerprint)
+    if first is not None:
+        db.rollback()
+        return _adjustment_out(db, shop_id, int(first)), True
     if listing.catalogue_status == CATALOGUE_REMOVED:
         db.rollback()
         raise OperationError(409, "item-removed")
@@ -322,8 +397,8 @@ def adjust(db: Session, authority, *, listing_id: str, variant_id: Optional[str]
         db.rollback()
         raise
     entry_id = int(entry.id)
-    operations.remember(db, scope, idem_key, str(entry_id), 201)
-    first = operations.commit_or_replay(db, scope, idem_key)
+    operations.remember(db, scope, idem_key, str(entry_id), 201, fingerprint)
+    first = operations.commit_or_replay(db, scope, idem_key, fingerprint)
     if first is not None:
         return _adjustment_out(db, shop_id, int(first)), True
     return _adjustment_out(db, shop_id, entry_id), False
@@ -364,7 +439,12 @@ def transfer(db: Session, authority, *, from_listing_id: str, from_variant_id: O
     negative), the destination increased, the transfer row and two linked ledger rows written — or nothing."""
     source_shop = authority.shop_id
     scope = operations.scope("inventory-transfer", authority.user_uuid, source_shop)
-    first = operations.replayed(db, scope, idem_key)
+    # H17-F1: the key stands for THIS request (both units, the quantity, the note)
+    fingerprint = operations.fingerprint(
+        "inventory-transfer", from_shop_id=source_shop, from_listing_id=from_listing_id,
+        from_variant_id=from_variant_id, to_shop_id=to_shop_id, to_listing_id=to_listing_id,
+        to_variant_id=to_variant_id, quantity=int(quantity), note=(note or None))
+    first = operations.replayed(db, scope, idem_key, fingerprint)
     if first is not None:
         return transfer_out(db, db.query(StockTransfer).filter(StockTransfer.id == first).one()), True
     if to_shop_id == source_shop:
@@ -401,9 +481,13 @@ def transfer(db: Session, authority, *, from_listing_id: str, from_variant_id: O
                      REASON_TRANSFER_IN, **common)])
     except InsufficientStock:
         db.rollback()
+        # refused against the balance a concurrent request under the SAME key just left: that request is the first
+        first = operations.replayed(db, scope, idem_key, fingerprint)
+        if first is not None:
+            return transfer_out(db, db.query(StockTransfer).filter(StockTransfer.id == first).one()), True
         raise
-    operations.remember(db, scope, idem_key, transfer_id, 201)
-    first = operations.commit_or_replay(db, scope, idem_key)
+    operations.remember(db, scope, idem_key, transfer_id, 201, fingerprint)
+    first = operations.commit_or_replay(db, scope, idem_key, fingerprint)
     if first is not None:
         return transfer_out(db, db.query(StockTransfer).filter(StockTransfer.id == first).one()), True
     return transfer_out(db, db.query(StockTransfer).filter(StockTransfer.id == transfer_id).one()), False

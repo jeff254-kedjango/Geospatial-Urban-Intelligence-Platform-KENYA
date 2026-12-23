@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from PE.weespas.core.database import get_db
@@ -83,9 +84,15 @@ def add_favorite(
 
     fav = Favorite(user_id=user.id, property_id=body.property_id)
     db.add(fav)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # A double tap / two tabs: the other request inserted the same favourite between the check above and
+        # this commit (uq_favorite_user_property is what decides). It IS saved — the same answer as the first.
+        db.rollback()
+        return FavoriteOut(property_id=body.property_id)
     _enqueue_feed_invalidation(user.id)
-    return FavoriteOut(property_id=fav.property_id)
+    return FavoriteOut(property_id=body.property_id)
 
 
 @router.delete("/{property_id}", status_code=204)
@@ -106,8 +113,12 @@ def remove_favorite(
     return None
 
 
+_MIGRATE_MAX = 1000
+
+
 class FavoriteBatchIn(BaseModel):
-    property_ids: List[str] = Field(default_factory=list)
+    # what one browser's localStorage holds: bounded, so one request cannot carry an unbounded IN (...) list
+    property_ids: List[str] = Field(default_factory=list, max_length=_MIGRATE_MAX)
 
 
 @router.post("/migrate", response_model=List[FavoriteOut])
@@ -129,7 +140,13 @@ def migrate_local_favorites(
     }
     to_add = valid - existing
     for pid in to_add:
-        db.add(Favorite(user_id=user.id, property_id=pid))
+        # each in its own savepoint: one favourite saved meanwhile by another request (the unique constraint
+        # refuses the second copy) must not lose the rest of the batch
+        try:
+            with db.begin_nested():
+                db.add(Favorite(user_id=user.id, property_id=pid))
+        except IntegrityError:
+            pass
     if to_add:
         db.commit()
         _enqueue_feed_invalidation(user.id)

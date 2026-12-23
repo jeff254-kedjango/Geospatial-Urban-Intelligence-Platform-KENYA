@@ -70,14 +70,14 @@ class LiveViewerOut(BaseModel):
 
     Every field except session_id + last_heartbeat_at is optional at the display layer:
     an anonymous viewer has no uuid/avatar/phone; a viewer who denied geolocation has no
-    area_label; a viewer not currently on a PDP has no viewing_listing_*; and phone is
-    withheld unless the viewer follows this shop (implicit consent via follow).
+    area_label; a viewer not currently on a PDP has no viewing_listing_*. There is NO phone
+    field: presence never carries a phone number (Owner direction of 2026-12-22 — a subscriber's
+    number is in the shop's subscribers list only, routers/contact_visibility.py).
     """
     session_id: str                              # stable list-key; opaque to the client
     viewer_uuid: Optional[str] = None
     display_name: str                            # 'Guest' when identity unknown — never the bare uuid
     avatar_url: Optional[str] = None
-    phone: Optional[str] = None                  # followers-only
     area_label: Optional[str] = None             # e.g. 'Kilimani'; None outside Nairobi metro
     viewing_listing_id: Optional[str] = None
     viewing_listing_title: Optional[str] = None

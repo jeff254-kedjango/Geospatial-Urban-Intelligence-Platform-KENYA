@@ -319,9 +319,27 @@ def _is_product_dir(path: Path) -> bool:
     return path.is_dir() and ((path / MANIFEST_NAME).is_file() or not any(path.iterdir()))
 
 
-def convert(validation, out_dir: Path, *, product_id: str) -> Product:
+class OutputTooLarge(BimError):
+    """The product's files would add up to more than the output limit (counted BEFORE each file is written)."""
+
+    def __init__(self, total: int, limit: int):
+        super().__init__(f"the product would be at least {total} bytes; the output limit is {limit} bytes")
+        self.total, self.limit = total, limit
+
+
+def convert(validation, out_dir: Path, *, product_id: str, output_max_bytes: int | None = None) -> Product:
     """Write the product of an ACCEPTED validation to `out_dir`. The directory is built and validated beside
-    `out_dir` and swapped in only when it passes; on any failure `out_dir` is as it was."""
+    `out_dir` and swapped in only when it passes; on any failure `out_dir` is as it was. `output_max_bytes` is the
+    AGGREGATE limit of the product's files: every file is counted before it is written, and the conversion stops
+    (OutputTooLarge) at the file that would pass it — nothing over the limit is ever written."""
+    written = [0]
+
+    def charge(data: bytes) -> bytes:
+        written[0] += len(data)
+        if output_max_bytes is not None and written[0] > output_max_bytes:
+            raise OutputTooLarge(written[0], output_max_bytes)
+        return data
+
     if getattr(validation, "status", None) != "accepted" or not isinstance(validation.model, ifc.Model):
         raise BimError(f"only an accepted validation can be converted (status: {getattr(validation, 'status', None)})")
     if not isinstance(product_id, str) or not _PRODUCT_ID.match(product_id):
@@ -345,13 +363,13 @@ def convert(validation, out_dir: Path, *, product_id: str) -> Product:
             positions, fids, tris, rows = part
             data = encode_glb(positions, fids, tris, rows, dict(extras, element_class=cls))
             name = CONTENT[cls]
-            files[name] = {"sha256": durable.publish(tmp / name, data), "bytes": len(data)}
+            files[name] = {"sha256": durable.publish(tmp / name, charge(data)), "bytes": len(data)}
             regions[name] = _region(positions, model.frame)
             per_file[cls] = {"features": len(rows), "vertices": int(len(positions)), "triangles": int(len(tris))}
         if CONTENT[SHELL] not in files:
             raise ConversionFailed(["the model has no exterior shell element"])
         data = _json_bytes(_tileset(model, regions, product_id))
-        files["tileset.json"] = {"sha256": durable.publish(tmp / "tileset.json", data), "bytes": len(data)}
+        files["tileset.json"] = {"sha256": durable.publish(tmp / "tileset.json", charge(data)), "bytes": len(data)}
         findings, summary = validate_product_dir(tmp)
         if findings:
             raise ConversionFailed(findings)
@@ -375,7 +393,7 @@ def convert(validation, out_dir: Path, *, product_id: str) -> Product:
             "validator": dict(VALIDATOR, result={"findings": 0, "tiles": summary}),
         }
         mbytes = _json_bytes(manifest)
-        manifest_sha = durable.publish(tmp / MANIFEST_NAME, mbytes)
+        manifest_sha = durable.publish(tmp / MANIFEST_NAME, charge(mbytes))
         _swap(tmp, out_dir)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)

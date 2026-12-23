@@ -162,10 +162,13 @@ def record_property_view(
 
     db = SessionLocal()
     try:
-        prop = db.query(Property).filter(Property.id == property_id).first()
-        if prop is None:
+        # an increment IN the database (not read-add-write): concurrent workers must not overwrite each other
+        from sqlalchemy import func as _func
+        bumped = db.query(Property).filter(Property.id == property_id).update(
+            {Property.view_count: _func.coalesce(Property.view_count, 0) + 1}, synchronize_session=False)
+        if not bumped:
+            db.rollback()
             return
-        prop.view_count = (prop.view_count or 0) + 1
         try:
             ts = datetime.fromisoformat(ts_iso)
         except ValueError:

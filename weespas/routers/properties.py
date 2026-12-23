@@ -157,6 +157,9 @@ def search_properties(
     return result
 
 
+NEARBY_MAX_RADIUS_KM = 200.0
+
+
 @router.get(
     "/properties/nearby",
     response_model=PaginatedPropertyResponse,
@@ -167,7 +170,7 @@ def get_nearby_properties(
     request: Request,
     latitude: float = Query(..., ge=-90, le=90, description="Latitude"),
     longitude: float = Query(..., ge=-180, le=180, description="Longitude"),
-    radius: float = Query(10, gt=0, description="Radius in kilometers"),
+    radius: float = Query(10, gt=0, description="Radius in kilometers (at most 200 — larger values are clamped)"),
     skip: int = Query(0, ge=0),
     limit: int = Query(10, ge=1, le=100),
     db: Session = Depends(get_db)
@@ -177,6 +180,11 @@ def get_nearby_properties(
 
     **Default radius**: 10km
     """
+    # Bounded: the service loads every listing inside the radius' bounding box and sorts it in Python before it
+    # paginates, so the radius is what bounds the work of ONE anonymous request. 200 km is the ceiling the other
+    # geo inputs already have (featured listings, the user's default_radius_km). Clamped, not refused: a client
+    # that asks for more gets the widest search there is.
+    radius = min(radius, NEARBY_MAX_RADIUS_KM)
     result = PropertyService.get_nearby_properties(
         db, latitude, longitude, radius,
         skip=skip, limit=limit

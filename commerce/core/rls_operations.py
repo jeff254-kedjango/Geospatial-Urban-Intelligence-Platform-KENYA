@@ -215,9 +215,15 @@ DECLARE
     li  record;
     bal integer;
 BEGIN
-    SELECT l.shop_id, l.stock_qty INTO li FROM listings l WHERE l.id = NEW.listing_id;
+    SELECT l.shop_id, l.stock_qty, l.has_variants INTO li FROM listings l WHERE l.id = NEW.listing_id;
     IF NOT FOUND OR li.shop_id IS DISTINCT FROM NEW.shop_id THEN
         RAISE EXCEPTION 'inventory_ledger: the item is not an item of the shop' USING ERRCODE = '23514';
+    END IF;
+    -- H16-01 (2026-12-22): a stock-holding unit is the variant OR the item, never both. An item that has variants
+    -- holds no stock of its own (its stock_qty is the sum of its variants): no movement of it without a variant.
+    IF NEW.variant_id IS NULL AND li.has_variants THEN
+        RAISE EXCEPTION 'inventory_ledger: the item has variants - its stock moves on a variant, never on the item'
+            USING ERRCODE = '23514';
     END IF;
     IF NOT EXISTS (SELECT 1 FROM shops s WHERE s.id = NEW.shop_id AND s.business_id = NEW.business_id) THEN
         RAISE EXCEPTION 'inventory_ledger: the shop is not a shop location of the business' USING ERRCODE = '23514';
@@ -499,4 +505,18 @@ OPERATIONS_ADDITIVE_DDL: tuple[str, ...] = (
     #      notice tables are new (create_all makes them; core/rls_acceptance.py holds their policies).
     "ALTER TABLE shop_orders ADD COLUMN IF NOT EXISTS acceptance_deadline TIMESTAMP WITH TIME ZONE",
     "CREATE INDEX IF NOT EXISTS ix_shop_orders_acceptance_due ON shop_orders (fulfilment_status, acceptance_deadline)",
+    #   7) H17 (2026-12-23): ONE variant name per item whatever its case (models/operations.py). Created only where no
+    #      existing row violates it: a database that already holds "Red" and "red" on one item keeps both rows
+    #      untouched (a seller's data is not rewritten by an upgrade), the index is left out, a WARNING names the
+    #      fact, and core/database.py ``variant_name_violations`` lists the pairs; the next upgrade after the seller
+    #      renamed one creates it. Meanwhile the service keeps the rule itself, under the item's row lock.
+    "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() "
+    "AND indexname = 'uq_listing_variants_name_lower') THEN "
+    "IF EXISTS (SELECT 1 FROM listing_variants GROUP BY listing_id, lower(name) HAVING count(*) > 1) THEN "
+    "RAISE WARNING 'listing_variants holds variants of one item whose names differ only in case - the unique "
+    "index uq_listing_variants_name_lower was NOT created (rename one of each pair, then run the upgrade again)'; "
+    "ELSE CREATE UNIQUE INDEX uq_listing_variants_name_lower ON listing_variants (listing_id, lower(name)); "
+    "END IF; END IF; END $$",
+    #   8) H17: the index of the seller's inventory page (models/listing.py; services/inventory.py ``balances``).
+    "CREATE INDEX IF NOT EXISTS ix_listings_shop_title ON listings (shop_id, lower(title), id)",
 )

@@ -30,10 +30,12 @@ docs/commerce/financial-records.md.
 
 Nothing here is public: every route needs a signed-in person, and no discovery response carries a financial field.
 """
+import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, Query
 from fastapi.responses import PlainTextResponse
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from PE.commerce.core import financial_authority as fa
@@ -52,6 +54,7 @@ from PE.commerce.schemas import finance as schemas
 from PE.commerce.services import etims, financial_delegation, financial_records, operations, shop_receipts
 from PE.commerce.services.operations import OperationError, http_error
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["finance"])
 
 _require_write = require_scope("create:trades")
@@ -67,6 +70,31 @@ def _run(db: Session, fn):
     except OperationError as exc:
         db.rollback()
         raise http_error(exc)
+    except DBAPIError as exc:
+        # H16-10 (2026-12-22): the DATABASE's own refusal of a financial write, raised when a row is flushed — not at
+        # commit, which is all the service caught. A Staff member's delegation revoked (or expired, or its
+        # membership ended) between the engine's decision and the insert is refused by the guard / the row policy
+        # (SQLSTATE 42501): that is "refused", 403 — it was answered 500. A guard's constraint (class 23: a
+        # concurrent write moved the chain) is "the order changed", 409. Anything else — the database unavailable,
+        # a deadlock, a defect — is NOT a refusal and is left to the service's handlers (503 / 500).
+        refusal = _database_refusal(exc)
+        if refusal is None:
+            raise
+        db.rollback()
+        logger.warning("finance.database_refusal sqlstate=%s code=%s", _sqlstate(exc), refusal.code)
+        raise http_error(refusal)
+
+
+def _sqlstate(exc: DBAPIError) -> str:
+    return str(getattr(getattr(exc, "orig", None), "pgcode", None) or "")
+
+
+def _database_refusal(exc: DBAPIError) -> Optional[OperationError]:
+    if _sqlstate(exc) == "42501":
+        return OperationError(403, "financial-write-refused")
+    if isinstance(exc, IntegrityError):
+        return OperationError(409, "order-changed")
+    return None
 
 
 # ----------------------------- payments -----------------------------
@@ -262,8 +290,15 @@ def revoke_delegation(shop_id: str, delegation_id: str, body: schemas.RevokeIn, 
 @declare("staff.delegation.read", binding=FINANCIAL, scope=SCOPE_SHOP)
 def list_delegations(shop_id: str, state: Optional[str] = Query(default=None,
                                                                 pattern="^(scheduled|active|expired|revoked)$"),
+                     limit: Optional[int] = Query(default=None, ge=1), cursor: Optional[str] = None,
                      db: Session = Depends(scoped_db), ctx: FinancialContext = Depends(financially_authorised)):
-    return _run(db, lambda: {"items": financial_delegation.shop_delegations(db, ctx.authority, state_filter=state)})
+    """The shop's delegations, newest first; ``state`` is asked of the database (complete, whatever the shop holds).
+    A page carries at most 200; ``next_cursor`` says there is more."""
+    def run():
+        items, next_cursor = financial_delegation.shop_delegations(db, ctx.authority, state_filter=state,
+                                                                   limit=limit, cursor=cursor)
+        return {"items": items, "next_cursor": next_cursor}
+    return _run(db, run)
 
 
 @router.get(DELEGATIONS + "/{delegation_id}", response_model=schemas.DelegationOut)
@@ -286,12 +321,12 @@ def my_financial_authority(shop_id: str, db: Session = Depends(scoped_db), ctx: 
             outcomes[key] = outcome
             if outcome == perms.DENIED:
                 reasons[key] = why
-        held = [d for d in financial_delegation.mine(db, ctx.authority.user_uuid) if d["shop_id"] == shop_id]
+        held, more = financial_delegation.mine(db, ctx.authority.user_uuid, shop_id=shop_id)
         approved = fa.current(db)
         lendable = sorted(k for k in fa.PAYMENT_ACTIONS if fa.delegable(k, approved)) \
             if ctx.authority.role == perms.MANAGER and outcomes.get(fa.GRANT) == perms.ALLOWED else []
         return {"shop_id": shop_id, "role": ctx.authority.role, "policy": fa.policy_label(approved), "permissions": outcomes,
-                "reasons": reasons, "delegations": held, "delegable": lendable,
+                "reasons": reasons, "delegations": held, "delegations_next_cursor": more, "delegable": lendable,
                 "limits_enabled": bool(settings.financial_delegation_limits_enabled)}
     return _run(db, run)
 
@@ -300,8 +335,16 @@ def my_financial_authority(shop_id: str, db: Session = Depends(scoped_db), ctx: 
 
 @router.get("/me/financial-delegations", response_model=schemas.DelegationList)
 @declare(SELF)
-def my_delegations(db: Session = Depends(scoped_db), principal: CommercePrincipal = Depends(get_current_principal)):
-    return _run(db, lambda: {"items": financial_delegation.mine(db, principal.sub)})
+def my_delegations(shop_id: Optional[str] = None, limit: Optional[int] = Query(default=None, ge=1),
+                   cursor: Optional[str] = None, db: Session = Depends(scoped_db),
+                   principal: CommercePrincipal = Depends(get_current_principal)):
+    """The delegations the caller received, newest first, each with its uses (``shop_id``: those of one shop). A
+    page carries at most 200; ``next_cursor`` says there is more."""
+    def run():
+        items, next_cursor = financial_delegation.mine(db, principal.sub, shop_id=shop_id, limit=limit,
+                                                       cursor=cursor)
+        return {"items": items, "next_cursor": next_cursor}
+    return _run(db, run)
 
 
 @router.get("/me/shop-receipts", response_model=schemas.MyShopReceiptPage)

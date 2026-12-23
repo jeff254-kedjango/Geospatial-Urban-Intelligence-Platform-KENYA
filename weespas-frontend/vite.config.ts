@@ -1,14 +1,30 @@
 /// <reference types="vitest" />
 // vite.config.ts
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { ALLOW_LOOPBACK_BUILD_ENV, resolveImagePolicy } from './src/utils/buildImagePolicy';
+import { SECURITY_HEADERS, applicationContentSecurityPolicy } from './src/utils/mediaPolicy';
 import { isReactRouterModule, replaceRouterParseBase } from './src/utils/buildRouterParseBase';
 
 const CSP_HEADER = 'Content-Security-Policy';
+const CSP_REPORT_ONLY_HEADER = 'Content-Security-Policy-Report-Only';
+/** The whole-application policy of a build, one line, beside its index.html. */
+const REPORT_ONLY_POLICY_FILE = 'csp-report-only.txt';
+
+/** `'sha256-…'` of every inline <script> of an index.html (the theme pre-paint) — the sources a script policy
+ *  needs to let exactly those run. */
+function inlineScriptHashes(html: string): string[] {
+  const hashes: string[] = [];
+  for (const match of html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi)) {
+    if (match[1].trim() === '') continue;
+    hashes.push(`'sha256-${crypto.createHash('sha256').update(match[1], 'utf8').digest('base64')}'`);
+  }
+  return hashes;
+}
 
 /** The policy in a built index.html's <meta http-equiv="Content-Security-Policy">, if any. */
 function builtPolicy(indexHtml: string): string | undefined {
@@ -46,18 +62,30 @@ function builtPolicy(indexHtml: string): string | undefined {
 function imageContentSecurityPolicy(): Plugin {
   let outDir = 'dist';
   let policy = '';
+  // The configuration the WHOLE-application policy is computed from (src/utils/mediaPolicy.ts,
+  // applicationContentSecurityPolicy) — sent report-only by the preview server, see below.
+  let applicationConfig = {
+    apiBaseUrl: '', mediaOrigins: undefined as string | undefined, connectOrigins: undefined as string | undefined, selfHostedFonts: false,
+  };
   return {
     name: 'weespas-image-csp',
     configResolved(config) {
       outDir = path.resolve(config.root, config.build.outDir);
       // Throws for a build that must not be made. ('serve' — the dev server, vitest and
       // `vite preview`, which takes its header from the artifact below — never throws.)
-      policy = resolveImagePolicy({
+      const resolved = resolveImagePolicy({
         command: config.command,
         apiBaseUrl: config.env.VITE_API_BASE_URL,
         mediaOrigins: config.env.VITE_MEDIA_ORIGINS,
         allowLoopback: process.env[ALLOW_LOOPBACK_BUILD_ENV] === '1',
-      }).policy;
+      });
+      policy = resolved.policy;
+      applicationConfig = {
+        apiBaseUrl: resolved.apiBaseUrl,
+        mediaOrigins: config.env.VITE_MEDIA_ORIGINS,
+        connectOrigins: config.env.VITE_CONNECT_ORIGINS,
+        selfHostedFonts: fs.existsSync(path.resolve(config.root, config.publicDir || 'public', SELF_HOSTED_FONTS_CSS)),
+      };
     },
     transformIndexHtml(html) {
       // Written into the document here, not returned as a tag descriptor: Vite 6 serialises a
@@ -71,9 +99,21 @@ function imageContentSecurityPolicy(): Plugin {
       const at = head.index + head[0].length;
       return `${html.slice(0, at)}\n    <meta http-equiv="${CSP_HEADER}" content="${policy}">${html.slice(at)}`;
     },
+    // A BUILD writes the whole-application policy beside its index.html (from the same configuration, with the hashes
+    // of the inline scripts the built index.html really carries) — for the preview server above and for a host that
+    // wants to send it report-only too (`Content-Security-Policy-Report-Only: <the file's one line>`).
+    closeBundle() {
+      const indexHtml = path.join(outDir, 'index.html');
+      if (!fs.existsSync(indexHtml) || applicationConfig.apiBaseUrl === '') return;
+      fs.writeFileSync(path.join(outDir, REPORT_ONLY_POLICY_FILE), `${applicationContentSecurityPolicy({
+        ...applicationConfig, inlineScriptHashes: inlineScriptHashes(fs.readFileSync(indexHtml, 'utf8')),
+      })}\n`);
+    },
     configureServer(server) {
       server.middlewares.use((_req, res, next) => {
         res.setHeader(CSP_HEADER, policy);
+        // No framing, a short Referer, no type sniffing (UX sweep F-01) — as a deployment's host sends them.
+        for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
         next();
       });
     },
@@ -81,8 +121,68 @@ function imageContentSecurityPolicy(): Plugin {
       server.middlewares.use((_req, res, next) => {
         const built = builtPolicy(path.join(outDir, 'index.html'));
         if (built) res.setHeader(CSP_HEADER, built);
+        for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
+        // The whole-application policy the BUILD computed for itself (closeBundle below), REPORT-ONLY: nothing is
+        // refused; the browser raises `securitypolicyviolation` for what would be, and the journeys / the UX sweep
+        // count the reports.
+        try {
+          const reportOnly = fs.readFileSync(path.join(outDir, REPORT_ONLY_POLICY_FILE), 'utf8').trim();
+          if (reportOnly) res.setHeader(CSP_REPORT_ONLY_HEADER, reportOnly);
+        } catch { /* an artifact built before this file existed: no report-only header */ }
         next();
       });
+    },
+  };
+}
+
+/** public/fonts/fonts.css — written by scripts/fetch_fonts.sh with the .woff2 files beside it. */
+const SELF_HOSTED_FONTS_CSS = 'fonts/fonts.css';
+
+/**
+ * Self-hosted web fonts (UX sweep F-06). When public/fonts/fonts.css exists (scripts/fetch_fonts.sh was run and its
+ * output committed), index.html no longer names the Google font hosts: the two `preconnect` links and the
+ * stylesheet link are replaced by the local stylesheet and a preload of each Latin file, so the fonts come from the
+ * application's own origin and are there for the first paint. When it does not exist, index.html is left as it is
+ * — today's behaviour — and a BUILD says so once, clearly.
+ */
+function selfHostedFonts(): Plugin {
+  let fontsCss: string | null = null;
+  let isBuild = false;
+  return {
+    name: 'weespas-self-hosted-fonts',
+    configResolved(config) {
+      isBuild = config.command === 'build';
+      const file = path.resolve(config.root, config.publicDir || 'public', SELF_HOSTED_FONTS_CSS);
+      fontsCss = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+      if (fontsCss === null && isBuild) {
+        config.logger.warn(
+          '\n[fonts] public/fonts/fonts.css is missing: this build loads Nunito and Plus Jakarta Sans from '
+          + 'fonts.googleapis.com / fonts.gstatic.com (a third-party request on every visit; the fallback face when '
+          + 'that network is slow or blocked). Run scripts/fetch_fonts.sh once on a machine with network and commit '
+          + 'public/fonts/ to self-host them.\n',
+        );
+      }
+    },
+    transformIndexHtml(html) {
+      if (fontsCss === null) return html;
+      // the Latin files (the first paint's text), one preload each
+      const latin = new Set<string>();
+      for (const block of fontsCss.split('/* ').slice(1)) {
+        if (!block.startsWith('latin */')) continue;
+        const url = /url\('(\/fonts\/[^']+\.woff2)'\)/.exec(block)?.[1];
+        if (url) latin.add(url);
+      }
+      const links = [
+        ...[...latin].map((url) => `<link rel="preload" href="${url}" as="font" type="font/woff2" crossorigin>`),
+        `<link rel="stylesheet" href="/${SELF_HOSTED_FONTS_CSS}">`,
+      ].join('\n    ');
+      const without = html
+        .replace(/[ \t]*<link rel="preconnect" href="https:\/\/fonts\.(googleapis|gstatic)\.com"[^>]*>\n?/g, '')
+        .replace(/<link href="https:\/\/fonts\.googleapis\.com\/[^"]*" rel="stylesheet">/, links);
+      if (without.includes('fonts.googleapis.com/css') || !without.includes(SELF_HOSTED_FONTS_CSS)) {
+        throw new Error('index.html: the Google Fonts <link> was not found where the self-hosted fonts replace it');
+      }
+      return without;
     },
   };
 }
@@ -105,7 +205,7 @@ function routerParseBase(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), imageContentSecurityPolicy(), routerParseBase()],
+  plugins: [react(), selfHostedFonts(), imageContentSecurityPolicy(), routerParseBase()],
   // Dev server on 5174 so it never collides with the InSAR frontend (5173).
   // The Weespas backend CORS allow-list already includes 5174; the app talks to
   // the backend via VITE_API_BASE_URL (dev default: http://127.0.0.1:8000/api/v1 — a build

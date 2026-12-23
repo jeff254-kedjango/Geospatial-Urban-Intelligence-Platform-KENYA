@@ -23,6 +23,9 @@ from .test_business_migration import ENGINES, _BOOT, _SQLITE_SHIM, _current_root
 from .test_governance_migration import _dump, _shape
 
 BASELINE = "078105d"        # "feat(frontend): improve property discovery and add floor plan previews"
+# 2026-12-22: the notice columns of shop_subscriptions (core/database.py CONTACT_VISIBILITY_COLUMNS)
+CONTACT_VISIBILITY = {"phone_notice_version", "phone_notice_accepted_at", "phone_notice_source", "phone_notified_at",
+                      "phone_change_notified_at"}
 
 _SEED = _SQLITE_SHIM + """
     from PE.commerce.models.business import Business, BusinessIdentityEvent
@@ -57,6 +60,9 @@ _SEED = _SQLITE_SHIM + """
 """
 
 
+H17_MONEY = {"orders": {"currency", "lock_expires_at"}, "idempotency_keys": {"expires_at"}}
+
+
 @pytest.fixture
 def baseline(database, tmp_path):  # noqa: F811 - the fixture of tests/test_business_migration.py
     old_root = _extract(BASELINE, tmp_path / BASELINE)
@@ -80,8 +86,10 @@ def test_order_acceptance_arrives_additively_with_no_data_loss(baseline, tmp_pat
     after = _dump(baseline)
     # (M13 / WP-C13, AC-C13-2: the same release also adds the three review-moderation tables — their own upgrade
     # test: tests/test_review_moderation_migration.py)
+    # (H17-01, 2026-12-23: + the two delivery work tables — their own upgrade test: tests/test_h17_outbox.py)
     assert set(after) - set(before) == {"shop_order_notices", "shop_order_notice_attempts", "review_reports",
-                                        "review_moderation_cases", "review_disputes"}
+                                        "review_moderation_cases", "review_disputes",
+                                        "receipt_outbox_due", "shop_order_notice_due"}
     assert after["shop_order_notices"][1] == [] and after["shop_order_notice_attempts"][1] == []
     for table, (cols, rows) in before.items():
         after_cols, after_rows = after[table]
@@ -90,6 +98,21 @@ def test_order_acceptance_arrives_additively_with_no_data_loss(baseline, tmp_pat
             assert added == {"acceptance_deadline"}, f"shop_orders: new column(s) {sorted(added)}"
             i = after_cols.index("acceptance_deadline")
             assert {r[i] for r in after_rows} == {None}                # no existing order awaited an acceptance
+        elif table == "shop_subscriptions":
+            # 2026-12-22 (Owner direction on contact visibility): the same release also adds the five NULLable
+            # notice columns of a subscription — exactly these, and NULL on every existing follow (no notice was
+            # accepted before the rule: nothing is exposed). Their own upgrade tests:
+            # tests/test_contact_visibility.py CV-14 (SQLite), test_contact_visibility_concurrency_postgres.py CV-D3.
+            assert added == CONTACT_VISIBILITY, f"shop_subscriptions: new column(s) {sorted(added)}"
+            new = [after_cols.index(c) for c in sorted(CONTACT_VISIBILITY)]
+            assert {tuple(r[i] for i in new) for r in after_rows} <= {(None,) * len(new)}
+        elif table in H17_MONEY:
+            # 2026-12-23 (hardening pass 2, H17-B1 / -B3 / -F2; core/database.py H17_MONEY_ADDITIVE_DDL): the same
+            # release also adds the order's currency and the deadline of its price lock, and the time after which a
+            # non-financial idempotency key may be deleted — exactly these. Their own upgrade tests (existing rows,
+            # backfill, idempotence): tests/test_h17_legacy_money.py (SQLite),
+            # tests/test_h17_money_concurrency_postgres.py (PostgreSQL).
+            assert added == H17_MONEY[table], f"{table}: new column(s) {sorted(added)}"
         else:
             assert added == set(), f"{table}: new column(s) {sorted(added)}"
         keep = [after_cols.index(c) for c in cols]

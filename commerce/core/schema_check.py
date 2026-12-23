@@ -74,6 +74,13 @@ def verify_database(engine) -> None:
         findings += [f for f in assertions.findings(conn, verifier=None, audience=assertions.AUD_COMMERCE,
                                                     require_keys=[(rls.ASSERTION_PURPOSE, me)])
                      if "not installed" not in f]          # (rls.findings reports a missing verifier already)
+        # H17 (2026-12-23): reported, not fatal — the migration leaves uq_listing_variants_name_lower out on a
+        # database whose existing rows violate it (core/database.py); the service keeps the rule under the item's lock.
+        from PE.commerce.core.database import VARIANT_NAME_INDEX
+        if conn.execute(text("SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() AND indexname = :n"),
+                        {"n": VARIANT_NAME_INDEX}).first() is None:
+            logger.warning("schema_check.variant_name_index_absent index=%s (existing variants of one item differ "
+                           "only in case: python -m PE.commerce.scripts.db_migrate names them)", VARIANT_NAME_INDEX)
         conn.rollback()
     # OD-28: the purpose credentials this process uses (staff, ranking, WeesStock) are restricted roles as well.
     # Not configured → those routes answer 503 (never the runtime credential instead): reported, not fatal.

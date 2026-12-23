@@ -315,7 +315,10 @@ def review_deletion_request(
     Approve or reject a staff deletion request.
     If approved, the target user is permanently deleted.
     """
-    req = db.query(DeletionRequest).filter(DeletionRequest.id == request_id).first()
+    # Decided on the LOCKED row: of two simultaneous reviews (approve / reject) the second waits and is told
+    # the request was already decided — never an account deleted under a request recorded as rejected.
+    req = (db.query(DeletionRequest).filter(DeletionRequest.id == request_id)
+           .populate_existing().with_for_update().first())
     if not req:
         raise HTTPException(status_code=404, detail="Deletion request not found")
     if req.status != "pending":

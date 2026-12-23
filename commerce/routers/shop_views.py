@@ -41,6 +41,7 @@ from PE.commerce.models.seller import Seller, Shop
 from PE.commerce.schemas import shop_views as shop_view_schemas
 from PE.commerce.services import live_viewers as live_svc
 from PE.commerce.services import shop_views as svc
+from PE.commerce.services.operations import OperationError, http_error
 from PE.commerce.core.permissions import OWNER_ACCOUNT, SELF, declare
 
 # Anon-tolerant bearer — the heartbeat endpoint fails-OPEN (a signed-out viewer must be able
@@ -58,7 +59,7 @@ def _optional_principal(
     fails (malformed, expired, an InSAR or weespas token, a revoked session) folds into anon
     rather than 401ing: a heartbeat that can't be attributed is still a heartbeat. When the
     authority cannot be asked, the caller is anon too — the less privileged answer: an identity
-    here is what puts a name (and, for followers, a phone number) on a seller's live-viewer card,
+    here is what puts a name on a seller's live-viewer card,
     so it is never granted on a guess."""
     if not settings.auth_enabled or credentials is None or not credentials.credentials:
         return None
@@ -205,7 +206,6 @@ def live_viewers(
                 viewer_uuid=v.viewer_uuid,
                 display_name=v.display_name,
                 avatar_url=v.avatar_url,
-                phone=v.phone,
                 area_label=v.area_label,
                 viewing_listing_id=v.viewing_listing_id,
                 viewing_listing_title=v.viewing_listing_title,
@@ -235,9 +235,12 @@ def view_history(
     principal: CommercePrincipal = Depends(_require_write),
 ) -> shop_view_schemas.ViewHistoryOut:
     _owned_shop_or_404(db, shop_id, principal.sub)
-    page = svc.list_view_history(
-        db, shop_id=shop_id, since=since, until=until, cursor=cursor, limit=limit,
-    )
+    try:
+        page = svc.list_view_history(
+            db, shop_id=shop_id, since=since, until=until, cursor=cursor, limit=limit,
+        )
+    except OperationError as exc:          # H17: a cursor that cannot be read is 422, never a silent restart
+        raise http_error(exc)
     return shop_view_schemas.ViewHistoryOut(
         items=[
             shop_view_schemas.ViewHistoryItem(

@@ -69,6 +69,9 @@ PROPOSAL: dict[str, dict[str, str]] = {
         "customers.conversation.read": A, "customers.prompt.send": A, "customers.call.answer": A,
         # M13 / H13-SF: the three keys that made the shop-floor capabilities distinct (a PROPOSAL, like every cell)
         "customers.call.manage": A, "customers.attachment.send": A, "customers.control.manage": A,
+        # contact visibility (Owner direction of 2026-12-22): subscribers' phone numbers — proposed to stay with the
+        # Owner and the Manager (an explicit "denied", so that the Owner sees the cell)
+        "customers.phone.read": D,
         "reputation.review.reply": R,
     },
     "fulfilment_assistant": {

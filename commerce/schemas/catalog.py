@@ -239,12 +239,19 @@ class HandleAvailability(BaseModel):
     reason: str | None = None
 
 
+# H16-12: the bounds of the catalogue routes (schemas/operations.py ItemCreate / AdjustmentIn), for the legacy routes.
+PRICE_MAX_CENTS = 2_000_000_000
+STOCK_MAX = 1_000_000
+
+
 class ListingCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     # Optional free-text description (paragraphs preserved). Capped at the API boundary; the
     # service trims surrounding whitespace and stores None when empty.
     description: str | None = Field(default=None, max_length=DESCRIPTION_MAX_LEN)
-    price_cents: int = Field(ge=0)  # integer money — never float (S9)
+    # H16-12 (2026-12-22): the same upper bounds as the catalogue routes (schemas/operations.py) — every one of these
+    # is a 32-bit column, and a value above it was PostgreSQL's "integer out of range" (a 500).
+    price_cents: int = Field(ge=0, le=PRICE_MAX_CENTS)  # integer money — never float (S9)
     currency: str = Field(default="KES", min_length=3, max_length=3)
     media_urls: MediaUrlList = Field(default_factory=list)
     intent_weight: float = Field(default=1.0, ge=0.0, le=1.0)
@@ -254,8 +261,8 @@ class ListingCreate(BaseModel):
     # stock). A seller who genuinely wants a 0-stock draft must now opt in explicitly. Posts
     # (post_kind='post') have stock forced to 0 server-side regardless, so this default never
     # publishes a stocked "product" by mistake for them.
-    stock_qty: int = Field(default=1, ge=0)
-    low_stock_threshold: int = Field(default=0, ge=0)
+    stock_qty: int = Field(default=1, ge=0, le=STOCK_MAX)
+    low_stock_threshold: int = Field(default=0, ge=0, le=STOCK_MAX)
     pricing_mode: PricingMode = "fixed"  # "fixed" | "bargain" — how orders on this listing price
     # §8 social feed: the seller declares this post as a dedicated short video (the reel-style
     # post the feed's Videos toggle filters to). Default false ⇒ an ordinary listing post. The
@@ -302,10 +309,10 @@ class ListingUpdate(BaseModel):
     the service (a post carries no commerce)."""
     title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=DESCRIPTION_MAX_LEN)
-    price_cents: int | None = Field(default=None, ge=0)  # integer money — never float (S9)
+    price_cents: int | None = Field(default=None, ge=0, le=PRICE_MAX_CENTS)  # integer money — never float (S9)
     media_urls: MediaUrlList | None = None
     intent_weight: float | None = Field(default=None, ge=0.0, le=1.0)
-    low_stock_threshold: int | None = Field(default=None, ge=0)
+    low_stock_threshold: int | None = Field(default=None, ge=0, le=STOCK_MAX)
     pricing_mode: PricingMode | None = None
     is_short_video: bool | None = None
 
@@ -322,8 +329,8 @@ class StockAdjust(BaseModel):
       * ``stock_qty`` — set the absolute on-hand count (a stock-take), or
       * ``delta``     — apply a relative change (``-1`` per unit sold; result clamps at 0).
     """
-    stock_qty: int | None = Field(default=None, ge=0)
-    delta: int | None = Field(default=None)
+    stock_qty: int | None = Field(default=None, ge=0, le=STOCK_MAX)
+    delta: int | None = Field(default=None, ge=-STOCK_MAX, le=STOCK_MAX)
 
     @model_validator(mode="after")
     def _exactly_one(self) -> "StockAdjust":
@@ -349,7 +356,7 @@ class FlashSaleRequest(BaseModel):
     ``duration_seconds`` is the window length. The 1-hour hard cap + the min are re-checked in the
     service (the authority) so config can tighten them without a schema change, and the service also
     rejects a non-discount / a bargain listing."""
-    flash_price_cents: int = Field(gt=0)                # positive integer money (S9)
+    flash_price_cents: int = Field(gt=0, le=PRICE_MAX_CENTS)   # positive integer money (S9)
     duration_seconds: int = Field(ge=1, le=3600)        # ≤ 1 h; service applies the real bounds
 
 
@@ -567,18 +574,17 @@ class ShopProfileOut(BaseModel):
     # Following). Display-only social proof — never a ranking signal.
     follower_count: int = 0
     following: bool = False
+    # Contact visibility (Owner direction of 2026-12-22) — about THIS viewer's own subscription only: None (not
+    # following) | "visible" (the shop can see the viewer's phone number) | "pending-notification" | "needs-notice"
+    # (a subscription that predates the rule: nothing is visible until the viewer accepts the notice).
+    phone_visibility: str | None = None
     # The owning seller's proof-of-purchase rating (None ⇒ unrated), so the card matches the
     # storefront header without a second request.
     rating: float | None = None
     review_count: int = 0
 
 
-class FollowToggleOut(BaseModel):
-    """The new follow state after a toggle — lets the client flip Follow/Following + the count
-    without a refetch. Mirrors SaveToggleOut."""
-    shop_id: str
-    following: bool
-    follower_count: int
+# (FollowToggleOut lived here until 2026-12-22: the follow answer is routers/contact_visibility.py FollowOut.)
 
 
 # ----------------------------- shops-by-property batch read (§8.1a — shops on the InSAR map) -------
@@ -704,7 +710,7 @@ class ShopSellerOut(BaseModel):
 
 def to_shop_profile_out(
     shop, *, follower_count: int, following: bool,
-    rating: float | None, review_count: int,
+    rating: float | None, review_count: int, phone_visibility: str | None = None,
 ) -> ShopProfileOut:
     return ShopProfileOut(
         shop_id=str(shop.id),
@@ -719,6 +725,7 @@ def to_shop_profile_out(
         property_uuid=shop.property_uuid,
         follower_count=follower_count,
         following=following,
+        phone_visibility=phone_visibility,
         rating=round(rating, 2) if rating is not None else None,
         review_count=review_count,
     )

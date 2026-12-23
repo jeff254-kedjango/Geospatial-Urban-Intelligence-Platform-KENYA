@@ -33,7 +33,10 @@ def get_trending(
 ) -> TrendingSlate:
     # Compute the locality bucket up front so we can probe the shared cache BEFORE touching the DB.
     _blat, _blng, bucket = trending.bucket_for(lat, lng)
-    cached = trending_cache.get(bucket)
+    # ``generation``: the cache generation this lookup was made under — the slate built below is stored only if no
+    # invalidation (a withdrawal, a removal, a publication) happened since (H17: services/trending_cache.py).
+    generation = trending_cache.generation()
+    cached = trending_cache.get(bucket, generation=generation)
     if cached is not None:
         # Stored as the serialised response JSON — return it verbatim (no recompute, no DB hit).
         return TrendingSlate.model_validate_json(cached)
@@ -44,5 +47,5 @@ def get_trending(
     # client-local, so we don't track sub-slot windows here). Worst-case a new boost is invisible to
     # a cached bucket for up to poll_seconds — acceptable for a discovery surface. Fail-open: a Redis
     # miss/blip just recomputes.
-    trending_cache.set(bucket, out.model_dump_json(), slate.poll_seconds)
+    trending_cache.set(bucket, out.model_dump_json(), slate.poll_seconds, generation=generation)
     return out

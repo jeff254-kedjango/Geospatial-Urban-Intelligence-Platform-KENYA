@@ -98,10 +98,13 @@ class User(Base):
     # change or "sign out other devices" — without touching any other account.
     auth_epoch = Column(Integer, nullable=False, default=0, server_default="0")
 
-    # M12 / WP-C12 — what this person lets SHOPS see on the digital shop floor (weespas/shopfloor). OD-36 / OD-25 are
-    # OPEN: these defaults are the fail-closed interim. 'pseudonymous': a shop sees "a visitor", never the name or
-    # photo; 'named': name and photo; 'hidden': not on any shop floor at all. share_phone_with_shops: the ONE explicit
-    # setting without which no phone number leaves Weespas for a shop member or for Commerce (PRIV-SHOP-07).
+    # M12 / WP-C12 — what this person lets SHOPS see on the digital shop floor (weespas/shopfloor). OD-36 is OPEN:
+    # the default is the fail-closed interim. 'pseudonymous': a shop sees "a visitor", never the name or photo;
+    # 'named': name and photo; 'hidden': not on any shop floor at all.
+    # share_phone_with_shops: RETIRED (Owner direction of 2026-12-22). It was the account-wide setting of
+    # PRIV-SHOP-07; a shop now sees a full number only for a subscription whose notice the person accepted
+    # (models/contact_visibility.py, services/contact_visibility.py). The column stays (additive schema), revision
+    # c7d8e9f0a1b2 cleared it, and NOTHING reads or writes it.
     shop_presence_visibility = Column(String(16), nullable=False, default="pseudonymous",
                                       server_default="pseudonymous")
     share_phone_with_shops = Column(Boolean, nullable=False, default=False, server_default="false")

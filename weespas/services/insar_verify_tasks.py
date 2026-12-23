@@ -92,6 +92,7 @@ def _verify(db, *, listing_id: str, recipient_user_id: str | None, notify: bool)
             notification_service.create(
                 db, user_id=recipient_user_id, kind=KIND_LISTING_VERIFICATION,
                 title=title, body=body, link=f"/properties/{prop.id}",
+                dedupe_key=_notification_key(prop.id, VERIFICATION_NOT_MONITORED),
             )
         db.commit()
         return VERIFICATION_NOT_MONITORED
@@ -121,10 +122,18 @@ def _verify(db, *, listing_id: str, recipient_user_id: str | None, notify: bool)
             db, user_id=recipient_user_id, kind=KIND_LISTING_VERIFICATION,
             title=title, body=body,
             link=_verification_link(result.coverage, prop.id),
+            dedupe_key=_notification_key(prop.id, result.coverage),
         )
 
     db.commit()
     return result.coverage
+
+
+def _notification_key(listing_id: str, coverage: str) -> str:
+    """ONE notification per listing and verification result (notification_service.create: the key becomes the
+    row's primary key). A task redelivered after its first run had committed (acks_late + a lost worker), a retry,
+    the backfill sweep meeting the upload task — the uploader is told once."""
+    return f"listing:{listing_id}:verification:{coverage}"
 
 
 VERIFY_LOCK_TTL_S = 120
@@ -194,3 +203,76 @@ def verify_listing(
         raise
     finally:
         db.close()
+
+
+# ---- The scheduled backfill: listings that were never verified ---------------------------------------------------
+# verify_listing FAILS CLOSED when Redis cannot say who holds the listing's lock ("deduped": no lock, no duplicate
+# notification — pinned by tests/test_insar_verify.py). The listing then stays `pending` and, until this round,
+# nothing ever came back for it: a Redis outage during an upload meant that listing was never verified. The same
+# for a publish that never reached the broker, and for `unavailable` (the InSAR database was offline — "left
+# re-verifiable"). This sweep is what comes back.
+BACKFILL_PENDING_MIN_AGE_S = 300          # the upload's own task (and its 3 retries, ≤ 60 s apart) had its chance
+BACKFILL_UNAVAILABLE_RETRY_S = 3600       # an `unavailable` listing is asked about again hourly
+BACKFILL_BATCH = 50                       # per run (every 10 minutes): bounded work, bounded InSAR reads
+
+
+def _listing_owner_user_id(db, prop: Property) -> str | None:
+    """The account of the listing's agent profile — who the upload's notification would have gone to."""
+    if not prop.agent_id:
+        return None
+    from PE.weespas.models.user import User
+    row = db.query(User.id).filter(User.agent_id == prop.agent_id).first()
+    return row[0] if row else None
+
+
+def backfill_unverified(batch: int = BACKFILL_BATCH) -> dict:
+    """Verify up to `batch` listings that have no verification result yet (oldest attempt first). Idempotent: a
+    verified listing is no longer selected, and its notification is keyed (one per listing and result). A listing
+    whose verification raises is stamped `unavailable` — not a result, retried hourly — so it cannot stand at the
+    head of every run."""
+    from datetime import timedelta
+    from sqlalchemy import and_, or_
+    from PE.weespas.models.property import VERIFICATION_PENDING
+
+    now = datetime.now(timezone.utc)
+    tally: dict = {}
+    db = SessionLocal()
+    try:
+        due = or_(
+            and_(Property.verification_status == VERIFICATION_PENDING,
+                 Property.created_at <= now - timedelta(seconds=BACKFILL_PENDING_MIN_AGE_S)),
+            and_(Property.verification_status == VERIFICATION_UNAVAILABLE,
+                 or_(Property.verified_at.is_(None),
+                     Property.verified_at <= now - timedelta(seconds=BACKFILL_UNAVAILABLE_RETRY_S))),
+        )
+        ids = [r[0] for r in db.query(Property.id).filter(Property.is_active.is_(True), due)
+               .order_by(Property.verified_at.asc().nullsfirst(), Property.created_at.asc()).limit(int(batch)).all()]
+        for listing_id in ids:
+            try:
+                prop = db.query(Property).filter(Property.id == listing_id).first()
+                if prop is None:
+                    continue
+                recipient = _listing_owner_user_id(db, prop)
+                coverage = _verify(db, listing_id=listing_id, recipient_user_id=recipient, notify=bool(recipient))
+            except Exception as exc:
+                logger.warning("insar.verify_unverified: listing %s failed: %s", listing_id, type(exc).__name__)
+                db.rollback()
+                coverage = "error"
+                try:
+                    db.query(Property).filter(Property.id == listing_id).update(
+                        {Property.verification_status: VERIFICATION_UNAVAILABLE, Property.verified_at: now,
+                         Property.updated_at: Property.updated_at}, synchronize_session=False)
+                    db.commit()
+                except Exception:
+                    db.rollback()
+            tally[coverage] = tally.get(coverage, 0) + 1
+    finally:
+        db.close()
+    if tally:
+        logger.info("insar.verify_unverified: %s", tally)
+    return tally
+
+
+@celery_app.task(name="insar.verify_unverified_listings", acks_late=True)
+def verify_unverified_listings() -> dict:
+    return backfill_unverified()

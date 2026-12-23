@@ -15,6 +15,7 @@ import './styles/animations.css';
 import './styles/interactions.css';
 import './styles/theme-sunset.css';
 import './styles/theme-sunset.scopes.css';
+import QueryRecovery from './components/ui/QueryRecovery';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,6 +32,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <App />
+      {/* Failed requests are asked again by themselves, and one line offers "Try again" on every page (F-03). */}
+      <QueryRecovery />
     </QueryClientProvider>
   </React.StrictMode>,
 );

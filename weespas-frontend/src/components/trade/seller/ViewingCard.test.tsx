@@ -55,7 +55,6 @@ function viewer(overrides: Partial<LiveViewerOut> = {}): LiveViewerOut {
     viewer_uuid: overrides.viewer_uuid ?? 'user-1',
     display_name: overrides.display_name ?? 'Alice',
     avatar_url: overrides.avatar_url ?? null,
-    phone: overrides.phone ?? null,
     area_label: overrides.area_label ?? 'Kilimani',
     viewing_listing_id: overrides.viewing_listing_id ?? null,
     viewing_listing_title: overrides.viewing_listing_title ?? null,
@@ -162,17 +161,19 @@ describe('ViewingCard — live tab (C+)', () => {
     expect(await screen.findByText(/viewing Kikoi tote bag/i)).toBeInTheDocument();
   });
 
-  it('renders a clickable phone link ONLY when the payload exposes phone', async () => {
+  // Owner direction of 2026-12-22 (until then: "renders a clickable phone link ONLY when the payload exposes
+  // phone" — a follower's number was shown here). Presence never carries a phone number: the card has no place for
+  // one, whatever an answer contains.
+  it('never renders a phone number or a tel: link, even if an answer carried one', async () => {
     mockLive.mockResolvedValue(liveOut([
-      viewer({ session_id: 's1', display_name: 'Alice', phone: '+254700000000' }),
-      viewer({ session_id: 's2', display_name: 'Bob', phone: null }),
+      { ...viewer({ session_id: 's1', display_name: 'Alice' }), phone: '+254700000000' } as LiveViewerOut,
+      viewer({ session_id: 's2', display_name: 'Bob' }),
     ]));
     renderCard();
     await screen.findAllByTestId('viewing-card-viewer-row');
-    const phoneLink = screen.getByRole('link', { name: '+254700000000' });
-    expect(phoneLink).toHaveAttribute('href', 'tel:+254700000000');
-    // Bob (no phone) has no tel link.
-    expect(screen.queryByRole('link', { name: /Bob/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /254700000000/ })).not.toBeInTheDocument();
+    expect(document.querySelector('a[href^="tel:"]')).toBeNull();
+    expect(document.body.textContent).not.toContain('254700000000');
   });
 
   it('falls back to a monogram avatar when no avatar_url is present', async () => {

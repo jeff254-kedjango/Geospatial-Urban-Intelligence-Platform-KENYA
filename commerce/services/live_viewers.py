@@ -9,9 +9,9 @@ Orchestration:
   2. Batch-lookup viewer identity from weespas (one bridge call for every signed-in viewer).
   3. Reverse-geocode each viewer's coarse coord to a Nairobi neighbourhood label.
   4. Batch-fetch the current `viewing_listing` titles (one IN() query for all listings).
-  5. Apply the followers-only phone rule: a viewer's phone is exposed to this seller ONLY
-     IF (viewer follows this shop AND the bridge returned a phone). Non-followers see no
-     phone even when weespas has one.
+  5. NO PHONE NUMBER. Presence never carries one (Owner direction of 2026-12-22; until then a follower's number
+     was shown here "by implicit consent via follow"). A shop sees a subscriber's number in ONE place — its
+     subscribers list, for a subscription whose notice the person accepted (services/contact_visibility.py).
   6. Assemble hydrated rows.
 
 Anonymous viewers (viewer_uuid = NULL) show up as 'Guest' with no phone, no avatar. They
@@ -20,9 +20,9 @@ That's deliberate: an anonymous browsing shopper is still valuable signal for th
 even without a name.
 
 Bounded work:
-  * O(live) — the input is capped by the freshness window (~seconds) not all-time volume.
-  * ONE bridge call (batched), ONE reverse-geocode batch, ONE listing lookup, ONE follows
-    membership check. Never N+1.
+  * At most ``LIVE_VIEWERS_LIMIT`` rows, the freshest (H17) — the freshness window alone bounds nothing: a row is
+    made by every heartbeat with a fresh session id.
+  * ONE bridge call (batched), ONE reverse-geocode statement, ONE listing lookup. Never N+1.
   * Bridge failure degrades gracefully: viewer is labelled 'Guest', card still renders.
 
 The endpoint layer (routers/shop_views.py) is thin: ownership check → this service → shape
@@ -37,7 +37,6 @@ from typing import Optional
 from sqlalchemy.orm import Session
 
 from PE.commerce.models.listing import Listing
-from PE.commerce.models.seller import ShopSubscription
 from PE.commerce.models.shop_view import ShopViewEvent
 from PE.commerce.services import reverse_geocode as geo
 from PE.commerce.services import weespas_client
@@ -48,17 +47,23 @@ from PE.commerce.services.shop_views import LIVE_WINDOW_SECONDS, _ensure_aware
 class HydratedViewer:
     """One row on the Viewing Card's live tab. Every field is optional at the display
     layer — a viewer might be anonymous, might have denied geolocation, might not be on a
-    listing, might have blocked showing their phone. The card renders whatever's present."""
+    listing. The card renders whatever's present. It carries NO phone number."""
     session_id: str                     # stable key so React can list-key without leaking uuid
     viewer_uuid: Optional[str]          # None for anonymous
     display_name: str                   # 'Guest' when no identity available
     avatar_url: Optional[str]
-    phone: Optional[str]                # ONLY populated when viewer follows this shop
     area_label: Optional[str]           # 'Kilimani', 'CBD', ...; None outside Nairobi metro
     viewing_listing_id: Optional[str]
     viewing_listing_title: Optional[str]
     last_heartbeat_at: datetime
 
+
+# The most rows the list answers with — the freshest (H17, 2026-12-23). A row is made by any heartbeat with a fresh
+# session id, signed in or not (routers/shop_views.py), so the live window of a shop is not bounded by the number of
+# people; the list was. The bound is the batch the identity bridge resolves in ONE call (weespas_client._MAX_BATCH):
+# beyond it the names of the page could not be looked up at once anyway. HOW MANY are on the shop is the live count's
+# (``GET …/live-count``: it counts, it does not list).
+LIVE_VIEWERS_LIMIT = weespas_client._MAX_BATCH
 
 # Label shown to the seller for viewers we can't identify (anonymous, or the bridge is
 # unavailable). Deliberately generic — never a fake name.
@@ -88,7 +93,8 @@ def get_hydrated_live_viewers(
             ShopViewEvent.shop_id == shop_id,
             ShopViewEvent.last_heartbeat_at > cutoff,
         )
-        .order_by(ShopViewEvent.last_heartbeat_at.desc())
+        .order_by(ShopViewEvent.last_heartbeat_at.desc(), ShopViewEvent.id)
+        .limit(LIVE_VIEWERS_LIMIT)
         .all()
     )
     if not rows:
@@ -99,15 +105,11 @@ def get_hydrated_live_viewers(
     signed_in_uuids = [r.viewer_uuid for r in rows if r.viewer_uuid]
     summaries = weespas_client.lookup_user_summaries(signed_in_uuids) if signed_in_uuids else {}
 
-    # 3) Reverse-geocode. Called once per row (the neighbourhood table is small — one
-    # BETWEEN query returns the row with the lowest priority match). If we later find this
-    # showing up in a profile we can lift to a batch query keyed by rounded coords, but at
-    # ~30 live viewers × ~30 rows it's negligible.
+    # 3) Reverse-geocode — ONE statement for the page (H17, 2026-12-23: it was one statement per viewer).
     # Keyed by the ROW (2026-12-07): two viewers may share a session id (a shared browser — one row
     # each, models/shop_view.py), and each row's area is its own.
-    area_by_session: dict[str, Optional[str]] = {}
-    for r in rows:
-        area_by_session[r.id] = geo.reverse_geocode(db, r.last_lat, r.last_lng)
+    areas = geo.reverse_geocode_many(db, [(r.last_lat, r.last_lng) for r in rows])
+    area_by_session: dict[str, Optional[str]] = {r.id: area for r, area in zip(rows, areas)}
 
     # 4) Batch-fetch listing titles. De-duplicated so a shop with 20 viewers all on the
     # same PDP still gets one query, not 20.
@@ -121,27 +123,10 @@ def get_hydrated_live_viewers(
         ):
             title_by_id[row.id] = row.title
 
-    # 5) Followers-only phone rule. Pull the follower set for this shop RESTRICTED to the
-    # signed-in viewers we're rendering — one indexed range on (user_uuid IN (...), shop_id).
-    followers: set[str] = set()
-    if signed_in_uuids:
-        followers = {
-            row.user_uuid
-            for row in db.query(ShopSubscription.user_uuid).filter(
-                ShopSubscription.shop_id == shop_id,
-                ShopSubscription.user_uuid.in_(signed_in_uuids),
-            )
-        }
-
     # 6) Assemble.
     out: list[HydratedViewer] = []
     for r in rows:
         summary = summaries.get(r.viewer_uuid) if r.viewer_uuid else None
-        # Followers-only phone: even if the bridge returned one, we withhold unless the
-        # viewer explicitly follows this shop (implicit consent via follow).
-        phone: Optional[str] = None
-        if summary and summary.phone and r.viewer_uuid in followers:
-            phone = summary.phone
         # Fall through to 'Guest' when: anonymous row, OR the bridge failed / had no record.
         # We never expose the bare uuid as a name.
         display_name = (summary.display_name if summary else "") or _GUEST_LABEL
@@ -150,7 +135,6 @@ def get_hydrated_live_viewers(
             viewer_uuid=r.viewer_uuid,
             display_name=display_name,
             avatar_url=summary.avatar_url if summary else None,
-            phone=phone,
             area_label=area_by_session.get(r.id),
             viewing_listing_id=r.viewing_listing_id,
             viewing_listing_title=(

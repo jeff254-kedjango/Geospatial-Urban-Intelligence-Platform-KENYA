@@ -11,7 +11,10 @@
 //       Flash Sales ABSENT while no flash deal is live, and present (two columns, arrows when > 6) once deals are;
 //       the timeline holds posts only;
 //   (b) Quick Buys is a carousel of two columns × three rows (Owner, 2026-12-22 — was 2 × 6) with its arrows on
-//       EITHER SIDE of the grid, level with the cards (never under them), and they page it;
+//       EITHER SIDE of the grid, level with the cards (never under them), and they page it. The arrows are OVERLAID
+//       on the grid's left / right edge (UX sweep F-10: as columns of their own they left the cards 121 px wide on a
+//       360 px phone): the two columns use the section's whole width, and the whole section stands between the navbar
+//       and the floating cart on a 393 × 851 and on a 360 × 740 screen; the desktop rail is two columns × three rows;
 //   (c) Buy puts the item in the shop basket: the floating cart appears bottom-left with the right count; its dialog
 //       lists the basket of every shop with the storefront's basket component and links to the order history;
 //   (d) the floating cart stays on other pages (/, /shop/…, /trade/orders), clear of the dock and the basket bar;
@@ -195,13 +198,41 @@ test('phone: the section order, posts only, no Flash Sales while none is live, Q
   const g = await grid.boundingBox();
   const pb = await page.getByTestId('quick-buys-top-prev').boundingBox();
   const nb = await page.getByTestId('quick-buys-top-next').boundingBox();
-  expect(pb.x + pb.width, 'the previous arrow is left of the cards').toBeLessThanOrEqual(g.x + 1);
-  expect(nb.x, 'the next arrow is right of the cards').toBeGreaterThanOrEqual(g.x + g.width - 1);
+  // overlaid on the grid's LEFT and RIGHT edge: each arrow straddles (or touches) its edge, takes none of the grid's
+  // width, is a ≥ 40 px target inside the viewport, and sits vertically within the cards — never under them
+  expect(pb.x, 'the previous arrow starts at / before the grid\'s left edge').toBeLessThanOrEqual(g.x + 2);
+  expect(pb.x + pb.width, '… and reaches it').toBeGreaterThanOrEqual(g.x - 2);
+  expect(pb.x + pb.width / 2, '… on the left edge region').toBeLessThanOrEqual(g.x + 28);
+  expect(nb.x + nb.width, 'the next arrow ends at / after the grid\'s right edge').toBeGreaterThanOrEqual(g.x + g.width - 2);
+  expect(nb.x, '… and reaches it').toBeLessThanOrEqual(g.x + g.width + 2);
+  expect(nb.x + nb.width / 2, '… on the right edge region').toBeGreaterThanOrEqual(g.x + g.width - 28);
   for (const b of [pb, nb]) {
     expect(b.y, 'an arrow is level with the cards, not under them').toBeGreaterThanOrEqual(g.y);
     expect(b.y + b.height).toBeLessThanOrEqual(g.y + g.height);
+    expect(Math.min(b.width, b.height), 'a ≥ 40 px tap target').toBeGreaterThanOrEqual(40);
+    expect(b.x).toBeGreaterThanOrEqual(0);
   }
   expect(nb.x + nb.width).toBeLessThanOrEqual(393);
+  // the arrows take no layout width: the two columns span the section's content box, and a card is wider than the
+  // 138 px the gutter version left it
+  const geo = await page.getByTestId('quick-buys-top').evaluate((sec) => {
+    const cs = getComputedStyle(sec); const r = sec.getBoundingClientRect();
+    const cards = Array.from(sec.querySelectorAll('[data-testid="quick-buy-card"]')).map((c) => c.getBoundingClientRect());
+    // a text row is cut vertically when its box is lower than its content (the title is clamped to whole lines: its
+    // box must be a whole number of its 17 px lines) — and a PRICE is never cut sideways either
+    const clipped = Array.from(sec.querySelectorAll('.tp-card__meta, .st-price, .tp-card__buy')).filter((e) => e.scrollHeight > e.clientHeight + 1).length
+      + Array.from(sec.querySelectorAll('.tp-card__title')).filter((e) => { const lh = parseFloat(getComputedStyle(e).lineHeight); return !(lh >= parseFloat(getComputedStyle(e).fontSize) * 1.25) || Math.abs(e.clientHeight / lh - Math.round(e.clientHeight / lh)) > 0.05; }).length
+      + Array.from(sec.querySelectorAll('.st-price')).filter((e) => e.scrollWidth > e.clientWidth + 1).length;
+    const bodyOverflow = Array.from(sec.querySelectorAll('.tp-card__body')).filter((e) => e.scrollHeight > e.clientHeight + 1).length;
+    return { content: r.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - parseFloat(cs.borderLeftWidth) - parseFloat(cs.borderRightWidth),
+      cardW: cards.map((c) => Math.round(c.width)), cardH: Array.from(new Set(cards.map((c) => Math.round(c.height)))), clipped, bodyOverflow };
+  });
+  S.evidence['phone quick buys geometry'] = { grid: g, prev: pb, next: nb, ...geo };
+  expect(g.width, 'the grid is as wide as the section\'s content box').toBeGreaterThanOrEqual(geo.content - 1);
+  expect(Math.min(...geo.cardW), 'two columns at the full width (was 138 px with arrow gutters)').toBeGreaterThanOrEqual(165);
+  expect(geo.cardH, 'every card of the page has one height').toHaveLength(1);
+  expect(geo.clipped, 'no text row of a card is clipped, no price is cut').toBe(0);
+  expect(geo.bodyOverflow, 'no card body overflows its fixed height').toBe(0);
   // the whole page of the carousel — six cards and both arrows — fits one phone screen
   const section = await page.getByTestId('quick-buys-top').boundingBox();
   expect(section.height, 'the Quick Buys carousel fits one 851 px screen').toBeLessThanOrEqual(851);
@@ -335,6 +366,41 @@ test('phone: Buy fills the shop basket — the floating cart appears with the co
   await ctx.close();
 });
 
+for (const [name, device] of [['393 × 851', PHONE], ['360 × 740', { ...devices['Pixel 5'], viewport: { width: 360, height: 740 }, screen: { width: 360, height: 740 } }]]) {
+  test(`phone ${name}: the whole Quick Buys carousel stands between the navbar and the floating cart / dock; the arrows overlay the grid`, async ({ browser }) => {
+    // the buyer's basket is not empty (the test above): the floating cart is on screen
+    const { ctx, page } = await open(browser, device);
+    await page.goto('/trade');
+    const section = page.getByTestId('quick-buys-top');
+    await expect(page.getByTestId('quick-buys-top-grid')).toBeVisible();
+    await expect(page.getByTestId('floating-cart')).toBeVisible({ timeout: 20_000 });
+    // bring the section's top just under the navbar, at rest (the site scrolls smoothly)
+    await page.evaluate(() => {
+      const sec = document.querySelector('[data-testid="quick-buys-top"]');
+      const nav = document.querySelector('nav.navbar').getBoundingClientRect();
+      window.scrollTo({ top: window.scrollY + sec.getBoundingClientRect().top - nav.bottom - 6, behavior: 'instant' });
+    });
+    await page.waitForTimeout(300);
+    const nav = await page.locator('nav.navbar').boundingBox();
+    const dock = await page.locator('nav.bottom-nav').boundingBox();
+    const cart = await page.getByTestId('floating-cart').boundingBox();
+    const sec = await section.boundingBox();
+    const grid = await page.getByTestId('quick-buys-top-grid').boundingBox();
+    const cards = await page.getByTestId('quick-buys-top-grid').getByTestId('quick-buy-card').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; }));
+    S.evidence[`quick buys fit ${name}`] = { navbarBottom: nav.y + nav.height, sectionTop: sec.y, sectionBottom: sec.y + sec.height, cartTop: cart.y, dockTop: dock.y, sectionHeight: sec.height, cards };
+    expect(sec.y, 'the section starts below the navbar').toBeGreaterThanOrEqual(nav.y + nav.height);
+    expect(sec.y + sec.height, 'the section ends above the floating cart').toBeLessThanOrEqual(cart.y);
+    expect(sec.y + sec.height, '… and above the dock').toBeLessThanOrEqual(dock.y);
+    expect(cards).toHaveLength(6);
+    expect(new Set(cards.map((c) => c.x)).size).toBe(2);
+    expect(Math.min(...cards.map((c) => c.w)), `cards on ${name}`).toBeGreaterThanOrEqual(name.startsWith('360') ? 145 : 160);
+    expect(grid.width).toBeGreaterThanOrEqual(2 * Math.min(...cards.map((c) => c.w)));
+    await page.screenshot({ path: path.join(SHOTS, `phone-quick-buys-fit-${name.replace(/[^0-9]+/g, 'x')}.png`) });
+    await section.screenshot({ path: path.join(SHOTS, `phone-quick-buys-section-${name.replace(/[^0-9]+/g, 'x')}.png`) });
+    await ctx.close();
+  });
+}
+
 test('feed glitch: a far branch does not ride on a near branch, and no business runs back to back', async ({ browser }) => {
   const { ctx, page } = await open(browser, DESKTOP, S.glitchPoint);
   const feeds = [];
@@ -402,6 +468,17 @@ test('tablet and desktop layouts, both themes; nothing cut off sideways', async 
     await expect(desk.page.locator('.product-feed').getByTestId('product-card').first()).toBeVisible();
     await expect(desk.page.getByTestId('trade-compact')).toHaveCount(0);
     await expect(desk.page.locator('.trade-page__rail-right').getByTestId('quick-buys-grid')).toBeVisible();
+    // the rail: two columns × three rows (six a page), the WeesStock Markets grid's 8 px gap, the pager under the grid
+    const rail = await desk.page.locator('.trade-page__rail-right').getByTestId('quick-buys-grid').getByTestId('quick-buy-card')
+      .evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), right: Math.round(r.right) }; }));
+    S.evidence[`desktop rail ${theme}`] = rail;
+    expect(rail, 'desktop rail Quick Buys: six a page').toHaveLength(6);
+    expect(new Set(rail.map((b) => b.x)).size, 'desktop rail Quick Buys: two columns').toBe(2);
+    expect(new Set(rail.map((b) => b.y)).size, 'desktop rail Quick Buys: three rows').toBe(3);
+    const xs = Array.from(new Set(rail.map((b) => b.x))).sort((a, b) => a - b);
+    expect(xs[1] - (xs[0] + rail[0].w), 'the Markets grid\'s 8 px gap').toBeGreaterThanOrEqual(7);
+    expect(xs[1] - (xs[0] + rail[0].w)).toBeLessThanOrEqual(9);
+    await desk.page.locator('.trade-page__rail-right').getByTestId('quick-buys').screenshot({ path: path.join(SHOTS, `desktop-quick-buys-rail-${theme}.png`) }).catch(() => {});
     await noSideways(desk.page, `desktop ${theme}`);
     await desk.page.screenshot({ path: path.join(SHOTS, `desktop-${theme}.png`) });
     await desk.ctx.close();

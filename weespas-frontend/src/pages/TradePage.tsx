@@ -28,6 +28,7 @@ import PageMeta from '../components/ui/PageMeta';
 import { widenNoteText } from '../components/trade/widenNote';
 import './TradePage.css';
 import RadarLoader from '../components/ui/RadarLoader';
+import LoadError from '../components/ui/LoadError';
 
 // Default centre when the buyer hasn't granted location yet. The feed still renders (so the page
 // isn't empty), and a banner invites enabling precise location. This is an HONEST default (clearly
@@ -170,9 +171,7 @@ const TradePage: React.FC = () => {
               />
             </div>
             {sessionError && (
-              <p className="trade-page__state trade-page__state--error" role="alert">
-                Couldn’t start a trade session. {sessionError.message}
-              </p>
+              <LoadError what="Trade" action="open Trade" error={sessionError} testId="trade-session-error" />
             )}
             {lane === 'podcasts' && (
               <p className="trade-page__state" data-testid="lane-podcasts-empty">
@@ -245,9 +244,7 @@ const TradePage: React.FC = () => {
 
 
             {sessionError && (
-              <p className="trade-page__state trade-page__state--error" role="alert">
-                Couldn’t start a trade session. {sessionError.message}
-              </p>
+              <LoadError what="Trade" action="open Trade" error={sessionError} testId="trade-session-error" />
             )}
 
             {/* Podcasts has no backend: there is no audio model in commerce and weespas's upload
@@ -343,9 +340,7 @@ const TradePage: React.FC = () => {
           blank with a minimal connecting state (header lives in the feed column once session lands). */}
       {!session && sessionLoading && <p className="trade-page__state"><RadarLoader size="sm" decorative inline />Connecting…</p>}
       {!session && sessionError && (
-        <p className="trade-page__state trade-page__state--error" role="alert">
-          Couldn’t start a trade session. {sessionError.message}
-        </p>
+        <LoadError what="Trade" action="open Trade" error={sessionError} testId="trade-session-error" />
       )}
 
       {/* Chunk A: storefront overlay removed. openStorefront navigates to /shop/<sellerId>,

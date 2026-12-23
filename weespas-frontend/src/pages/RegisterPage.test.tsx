@@ -268,3 +268,42 @@ describe('RegisterPage', () => {
     expect(screen.getByLabelText('Email')).toHaveValue('amina@example.com');
   });
 });
+
+// UX sweep F-08 (2026-12-22): with invalid details the button stayed disabled and nothing on the form said why.
+describe('RegisterPage — the form says what is wrong', () => {
+  it('leaving a field with a bad value shows its message; the password rule is on the page; the missing parts are named', async () => {
+    const user = userEvent.setup();
+    mockApi({});
+    renderRegister();
+    expect(screen.getByText('Use at least 8 characters.')).toBeInTheDocument();          // the rule, before typing
+    await user.type(screen.getByLabelText('Full Name'), 'A');
+    await user.type(screen.getByLabelText('Phone Number'), '123');
+    await user.type(screen.getByLabelText('Email'), 'bad@');
+    await user.type(screen.getByLabelText('Password'), 'short');
+    await user.tab();                                                                      // leaves the password field
+
+    const phone = screen.getByLabelText('Phone Number');
+    expect(phone).toHaveAttribute('aria-invalid', 'true');
+    expect(phone).toHaveAccessibleDescription(/valid Kenyan phone number/i);
+    expect(screen.getByLabelText('Email')).toHaveAccessibleDescription('Enter a valid email address');
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('Password must be at least 8 characters');
+    expect(screen.getByLabelText('Full Name')).not.toHaveAttribute('aria-invalid');       // "A" is a name
+
+    const button = screen.getByRole('button', { name: 'Create Account' });
+    expect(button).toBeDisabled();
+    expect(screen.getByTestId('register-missing')).toHaveTextContent(
+      'To create the account: a valid Kenyan phone number, a valid email address, a password of at least 8 characters and your agreement to the terms.');
+    expect(button).toHaveAccessibleDescription(/To create the account/);
+  });
+
+  it('a keyboard submit of an incomplete form moves the focus to the first field with a problem', async () => {
+    const user = userEvent.setup();
+    const api = mockApi({});
+    renderRegister();
+    await user.type(screen.getByLabelText('Full Name'), 'Amina');
+    await user.type(screen.getByLabelText('Email'), 'amina@example.com');
+    fireEvent.submit(screen.getByLabelText('Full Name').closest('form')!);
+    expect(screen.getByLabelText('Phone Number')).toHaveFocus();
+    expect(api.calls).toHaveLength(0);
+  });
+});

@@ -5,6 +5,7 @@ weespas-frontend/e2e/run-auth-e2e.sh when E2E_TWIN=1 (default off: every other j
         --introspection-secret S --authority-public-key PEM --authority-kid KID --points POINTS.json --state STATE.json
     python -m PE.twin.e2e.m12_twin_side link  --state STATE.json BUNDLE.json --out RESULT.json
     python -m PE.twin.e2e.m12_twin_side query --state STATE.json "SELECT …"        (read-only, JSON rows on stdout)
+    python -m PE.twin.e2e.m12_twin_side designate-reviewer --state STATE.json --subject SUB   (M13: a TEST reviewer)
 
 `serve` reuses twin/e2e/stack.py for everything it already does (a disposable PostgreSQL + PostGIS cluster, the
 provisioned role model, every migration incl. 0028) and then, for THIS journey:
@@ -89,10 +90,15 @@ def _serve(a) -> int:
         bad.write_bytes(F.synthetic_ifc4(file_schema="IFC4X3_ADD2"))
         bim_root = work / "bim-products"
         bim_root.mkdir(exist_ok=True)
+        # M13 (2026-12-22): the evidence object store of THIS run (credential documents, inspection files) — the owner's
+        # inspection journey (weespas-frontend/e2e/property-inspection.e2e.cjs) runs on the same twin side
+        evidence_root = work / "evidence-objects"
+        evidence_root.mkdir(exist_ok=True)
         env = {**os.environ, "TWIN_ENV": "development", "TWIN_STATEMENT_TIMEOUT_MS": "30000",
                "TWIN_DATABASE_URL": db.url(db.model.readonly[0]), "TWIN_REVIEW_DATABASE_URL": db.url(db.model.submitter_roles[0]),
                "TWIN_JWT_PUBLIC_KEY_PATH": str(a.jwt_public_key), "TWIN_JWT_SCOPE": stack.SCOPE, "TWIN_WEESPAS_URL": a.weespas_url,
                "TWIN_WEESPAS_INTROSPECTION_SECRET": a.introspection_secret, "TWIN_BIM_ROOT": str(bim_root),
+               "TWIN_EVIDENCE_ROOT": str(evidence_root),
                "TWIN_API_CONTRIBUTIONS_PER_MINUTE": "100"}
         api = subprocess.Popen([sys.executable, "-m", "PE.twin.api", "--port", str(a.port)], env=env,
                                stdout=open(logs / "twin-api.log", "w"), stderr=subprocess.STDOUT, start_new_session=True)
@@ -103,7 +109,9 @@ def _serve(a) -> int:
                  "identity": {"origin_class": origin, "evidence_class": evidence,
                               "label": "DEVELOPMENT identity for a genuine M4 candidate footprint — not a real-data admission"},
                  "ifc_path": str(ifc), "unsupported_ifc_path": str(bad), "bim_root": str(bim_root),
-                 "database": {"superuser_url": cluster.url(db.name), "worker_url": db.url(db.model.readwrite[0])},
+                 "evidence_root": str(evidence_root),
+                 "database": {"superuser_url": cluster.url(db.name), "worker_url": db.url(db.model.readwrite[0]),
+                              "migrator_url": db.url(db.model.migrator), "owner_role": db.model.owner},
                  "logs": str(logs), "note": "SYNTHETIC IFC fixtures; throwaway cluster; nothing here is real-data evidence"}
         tmp = a.state.with_suffix(".tmp")
         tmp.write_text(json.dumps(state, indent=1) + "\n")
@@ -148,6 +156,25 @@ def _link(a) -> int:
     return 0
 
 
+def _designate(a) -> int:
+    """M13: designate ONE account of the run as a credential reviewer in the throwaway twin database — a TEST FIXTURE
+    written with the migration credential and labelled as such, exactly as twin/e2e/stack.py m13_fixture does (the table is
+    migration-only; a real designation is the Project Owner's, and no real database holds one)."""
+    from sqlalchemy import text
+    from PE.twin import migrate as M
+    state = json.loads(a.state.read_text())
+    eng = M._engine(state["database"]["migrator_url"], state["database"]["owner_role"])
+    try:
+        with eng.begin() as c:
+            c.execute(text("INSERT INTO twin_operator_designation (subject, capability, action, designated_by, approval_reference) "
+                           "VALUES (:s, 'credential_review', 'designate', 'TEST FIXTURE: stands in for the Project Owner "
+                           "(synthetic account, Weespas owner-inspection journey)', 'TEST-ONLY')"), {"s": a.subject})
+    finally:
+        eng.dispose()
+    print(json.dumps({"designated": "credential_review", "fixture": "TEST-ONLY"}))        # never the subject
+    return 0
+
+
 def _query(a) -> int:
     from sqlalchemy import create_engine, text
     from sqlalchemy.pool import NullPool
@@ -182,12 +209,15 @@ def main(argv=None) -> int:
     k.add_argument("--state", type=Path, required=True)
     k.add_argument("bundle", type=Path)
     k.add_argument("--out", type=Path, required=True)
+    d = sub.add_parser("designate-reviewer")
+    d.add_argument("--state", type=Path, required=True)
+    d.add_argument("--subject", required=True)
     q = sub.add_parser("query")
     q.add_argument("--state", type=Path, required=True)
     q.add_argument("sql")
     q.add_argument("--params", default="{}")
     a = ap.parse_args(argv)
-    return {"serve": _serve, "link": _link, "query": _query}[a.command](a)
+    return {"serve": _serve, "link": _link, "query": _query, "designate-reviewer": _designate}[a.command](a)
 
 
 if __name__ == "__main__":

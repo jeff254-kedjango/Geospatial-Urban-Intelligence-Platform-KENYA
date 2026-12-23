@@ -35,7 +35,7 @@ def q(db, sql: str, role: str | None = None, **kw):
 
 
 def test_0029_is_additive():
-    assert [m.version for m in M.migrations()][-3:] == [28, 29, 30] and M.latest_version() == 30
+    assert [m.version for m in M.migrations()][-4:] == [28, 29, 30, 31] and M.latest_version() == 31
     assert next(m.sha256 for m in M.migrations() if m.version == 29) == _sha(M29)
     sql = re.sub(r"--[^\n]*", "", M29.read_text(encoding="utf-8"))
     assert set(re.findall(r"CREATE TABLE (\w+)", sql)) == set(P.TWIN_PROFESSIONAL_TABLES)
@@ -94,8 +94,8 @@ def test_upgrade_from_28_preserves_identities_owner_records_and_designations(new
     desig = q(db, "SELECT designation_uid::text, subject, capability FROM twin_operator_designation ORDER BY 1")
     with db.superuser().connect() as c:
         assert schema_check.findings(c, db.model, expected_version=28) == []
-        assert any("this release expects 0..30" in f for f in schema_check.findings(c, db.model))
-    assert db.migrate() == [29, 30]
+        assert any("this release expects 0..31" in f for f in schema_check.findings(c, db.model))
+    assert db.migrate() == [29, 30, 31]
     assert db.migrate() == []
     assert q(db, "SELECT wsp_id, asset_uid::text, kind, status FROM asset ORDER BY 1") == ident
     assert q(db, "SELECT assertion_uid::text, attribute, value, evidence_state FROM attribute_assertion ORDER BY 1") == rows

@@ -161,6 +161,8 @@ def findings(conn: Connection, model: P.RoleModel = P.TWIN, *, expected_version:
         out += infrastructure_reconciliation_findings(conn, model)
     if want >= P.TWIN_CONDITION_VERSION:
         out += condition_findings(conn, model)
+    if want >= H16_VERSION:
+        out += concurrency_findings(conn, model)
     # A transformation round trip proves the PROJ grids and pipelines the schema relies on work.
     try:
         err = _scalar(conn, """SELECT ST_Distance(p, ST_Transform(ST_Transform(p, 32737), 4326))
@@ -445,6 +447,50 @@ def condition_findings(conn: Connection, model: P.RoleModel = P.TWIN) -> list[st
             out.append(f"{signature.split('(')[0]} is not a SECURITY DEFINER function of {owner} with a pinned search_path")
     if not conn.execute(text("SELECT to_regprocedure(:f)"), {"f": f"{s}.twin_professional_verification_available()"}).scalar():
         out.append("twin_professional_verification_available() is missing: a condition assertion could be recorded as professionally verified")
+    return out
+
+
+# twin 0031 (H16 hardening, 2026-12-22): the owner path and professional verification are serialised. The unique
+# indexes and the BEFORE INSERT triggers are the guarantee whoever writes; the seven re-issued functions take
+# twin_h16_lock before they decide on "the latest row".
+H16_VERSION = 31
+H16_UNIQUE_INDEXES = (("ux_bim_product_one_withdrawal", "bim_product"), ("ux_inspection_event_one_submitted", "inspection_event"))
+H16_TRIGGERS = (("trg_bim_product_h16_history", "bim_product"), ("trg_inspection_event_h16_path", "inspection_event"),
+                ("trg_twin_operator_designation_h16", "twin_operator_designation"))
+H16_SERIALISED_FUNCTIONS = ("twin_condition_owner_attest(text, text, text, integer, boolean, text)",
+                            "twin_condition_submit(text, jsonb, text)", "twin_bim_record(text, jsonb, text)",
+                            "twin_bim_withdraw(text, uuid, text, text)", "twin_professional_credential_review(uuid, jsonb, text)",
+                            "twin_inspection_assign(text, jsonb, boolean, text)", "twin_inspection_submit(text, jsonb, boolean, text)",
+                            "twin_inspection_transition(uuid, text, text, text)")
+
+
+def concurrency_findings(conn: Connection, model: P.RoleModel = P.TWIN) -> list[str]:
+    """Migration 0031: a twin database where a product can be withdrawn twice, an inspection can leave the path of the
+    evidence states, or a function decides on "the latest row" without its lock (an older body restored over it), is
+    not ready. Catalogs only."""
+    out: list[str] = []
+    s = model.schema
+    have = {(i, t): (unique, valid) for i, t, unique, valid in conn.execute(text("""
+        SELECT i.relname, t.relname, x.indisunique, x.indisvalid FROM pg_index x JOIN pg_class i ON i.oid = x.indexrelid
+          JOIN pg_class t ON t.oid = x.indrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+         WHERE n.nspname = :s AND i.relname = ANY(:i)"""), {"s": s, "i": [i for i, _t in H16_UNIQUE_INDEXES]})}
+    for idx, table in H16_UNIQUE_INDEXES:
+        if have.get((idx, table)) != (True, True):
+            out.append(f"unique index {idx} on {table} is missing or not valid (the same record could be written twice by concurrent sessions)")
+    triggers = {(g, t): (enabled, int(kind)) for g, t, enabled, kind in conn.execute(text("""
+        SELECT g.tgname, t.relname, g.tgenabled::text, g.tgtype FROM pg_trigger g JOIN pg_class t ON t.oid = g.tgrelid
+          JOIN pg_namespace n ON n.oid = t.relnamespace
+         WHERE n.nspname = :s AND NOT g.tgisinternal AND g.tgname = ANY(:g)"""), {"s": s, "g": [g for g, _t in H16_TRIGGERS]})}
+    for trg, table in H16_TRIGGERS:
+        enabled, kind = triggers.get((trg, table), (None, 0))
+        if enabled not in ("O", "A") or kind & 0b111 != 0b111:          # ROW (1) | BEFORE (2) | INSERT (4)
+            out.append(f"trigger {trg} on {table} is missing, disabled or not a BEFORE INSERT row trigger (concurrent writers would not be serialised)")
+    if not conn.execute(text("SELECT to_regprocedure(:f)"), {"f": f"{s}.twin_h16_lock(text, text)"}).scalar():
+        out.append("twin_h16_lock(text, text) is missing: the audited functions cannot serialise concurrent sessions")
+    for signature in H16_SERIALISED_FUNCTIONS:
+        src = conn.execute(text("SELECT p.prosrc FROM pg_proc p WHERE p.oid = to_regprocedure(:f)"), {"f": f"{s}.{signature}"}).scalar()
+        if src is None or "twin_h16_lock(" not in src:
+            out.append(f"{signature.split('(')[0]} does not take its lock (twin 0031): concurrent calls would both decide on the same latest row")
     return out
 
 

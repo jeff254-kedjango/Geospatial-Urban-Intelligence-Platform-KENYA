@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import (
     BigInteger, Boolean, CheckConstraint, Column, DateTime, Float, ForeignKey, Index, Integer, String, Text,
-    UniqueConstraint, func,
+    UniqueConstraint, func, text,
 )
 
 from PE.weespas.core.database import Base
@@ -224,6 +224,11 @@ class Call(Base):
         CheckConstraint("initiated_by = 'customer'", name="ck_sf_call_customer_initiated"),
         CheckConstraint(_in("state", (CALL_RINGING, CALL_ACCEPTED, CALL_CONNECTED, CALL_ENDED, CALL_MISSED,
                                       CALL_DECLINED, CALL_FAILED)), name="ck_sf_call_state"),
+        # The database's own word (hardening round 2026-12-22; revision c7d8e9f0a1b2 adds it to an existing
+        # database, after ending duplicates): a conversation has at most ONE live call.
+        Index("uq_sf_calls_one_live", "conversation_id", unique=True,
+              postgresql_where=text("state IN ('ringing', 'accepted', 'connected')"),
+              sqlite_where=text("state IN ('ringing', 'accepted', 'connected')")),
     )
 
 

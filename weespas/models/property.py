@@ -1,6 +1,6 @@
 from sqlalchemy import (
     Column, String, Float, DateTime, Boolean, Integer, Text, Enum, 
-    ForeignKey, Index, UniqueConstraint, DECIMAL, Numeric
+    ForeignKey, Index, UniqueConstraint, DECIMAL, Numeric, text
 )
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -141,6 +141,13 @@ class PropertyImage(Base):
 
     # Relationships
     property = relationship("Property", back_populates="images")
+
+    __table_args__ = (
+        # The database's own word (hardening round 2026-12-22; revision c7d8e9f0a1b2 adds it to an existing
+        # database, after demoting duplicates): a listing has at most ONE main image.
+        Index("uq_property_images_one_main", "property_id", unique=True,
+              postgresql_where=text("is_main"), sqlite_where=text("is_main")),
+    )
 
 
 class PropertyVideo(Base):

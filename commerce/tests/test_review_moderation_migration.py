@@ -27,7 +27,9 @@ from .test_governance_migration import _dump, _shape
 BASELINE = "078105d"        # "feat(frontend): improve property discovery and add floor plan previews"
 MODERATION = {"review_reports", "review_moderation_cases", "review_disputes"}
 # Other additive changes of the same release (their own upgrade test: tests/test_order_acceptance_migration.py)
-SAME_RELEASE = {"shop_order_notices", "shop_order_notice_attempts"}
+SAME_RELEASE = {"shop_order_notices", "shop_order_notice_attempts",
+                # H17-01 (2026-12-23): the delivery work tables (their own upgrade test: tests/test_h17_outbox.py)
+                "receipt_outbox_due", "shop_order_notice_due"}
 
 _SEED = _SQLITE_SHIM + """
     from PE.commerce.models.business import Business
@@ -103,7 +105,15 @@ def test_review_moderation_arrives_additively_with_no_data_loss(baseline, tmp_pa
     for table, (cols, rows) in before.items():
         after_cols, after_rows = after[table]
         added = {c for c in after_cols if c not in cols}
-        assert added <= ({"acceptance_deadline"} if table == "shop_orders" else set()), f"{table}: {sorted(added)}"
+        # (2026-12-22, Owner direction on contact visibility: the same release adds the five NULLable notice columns
+        # of shop_subscriptions — exactly those; their own upgrade tests are tests/test_contact_visibility*.py)
+        allowed = {"shop_orders": {"acceptance_deadline"},
+                   "shop_subscriptions": {"phone_notice_version", "phone_notice_accepted_at", "phone_notice_source",
+                                          "phone_notified_at", "phone_change_notified_at"},
+                   # 2026-12-23 (hardening pass 2, H17-B1 / -B3 / -F2; core/database.py H17_MONEY_ADDITIVE_DDL)
+                   "orders": {"currency", "lock_expires_at"},
+                   "idempotency_keys": {"expires_at"}}.get(table, set())
+        assert added <= allowed, f"{table}: {sorted(added)}"
         keep = [after_cols.index(c) for c in cols]
         projected = sorted(tuple(r[i] for i in keep) for r in after_rows)
         assert ([after_cols[i] for i in keep], projected) == (cols, rows), \

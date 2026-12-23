@@ -26,5 +26,5 @@
 .app-footer__links { display: flex; gap: var(--space-5); flex-wrap: wrap; }
 .app-footer__links a { color: var(--color-text-secondary); font-size: var(--text-sm); font-weight: 600; text-decoration: none; }
 .app-footer__links a:hover { color: var(--color-text); }
-.app-footer__copy { margin: 0 0 0 auto; color: var(--color-text-tertiary); font-size: var(--text-xs); }
+.app-footer__copy { margin: 0 0 0 auto; color: var(--color-text-secondary);   /* text, not decoration: 2.5 : 1 as tertiary (F-15) */ font-size: var(--text-xs); }
 @media (min-width: 769px) { .app-footer { padding-bottom: 0; } }

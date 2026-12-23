@@ -76,7 +76,7 @@ REVISION, PREVIOUS = "b0c1d2e3f4a5", "a0b1c2d3e4f5"
 ROW_SECURITY_REVISION = "c1d2e3f4a5b6"   # row-level security on the documents follows this revision
 VERIFIED_PRINCIPAL_REVISION = "d2e3f4a5b6c7"   # … and the verified document principal (M7 security hardening) follows it
 SHOP_FLOOR_REVISION = "e3f4a5b6c7d8"     # … and the shop floor (M12 / WP-C12) follows it
-HEAD_REVISION = "b6c7d8e9f0a1"           # … and platform memos are the head
+HEAD_REVISION = "c7d8e9f0a1b2"           # … and contact visibility (2026-12-22) is the head
 MIGRATION = REPO / "weespas/migrations/versions/b0c1d2e3f4a5_property_document_events_append_only.py"
 ROLE_KINDS = ("app", "worker", "authority", "backup")
 
@@ -307,7 +307,8 @@ def test_the_migration_carries_exactly_the_fresh_install_sql_and_is_the_single_h
     # d2e3f4a5b6c7 (the verified document principal) follows that.
     assert script.get_heads() == [HEAD_REVISION]
     assert script.get_revision(VERIFIED_PRINCIPAL_REVISION).down_revision == ROW_SECURITY_REVISION
-    assert script.get_revision(HEAD_REVISION).down_revision == "a5b6c7d8e9f0"           # the shop floor's authority,
+    assert script.get_revision(HEAD_REVISION).down_revision == "b6c7d8e9f0a1"           # contact visibility follows
+    assert script.get_revision("b6c7d8e9f0a1").down_revision == "a5b6c7d8e9f0"          # the capabilities, they the authority,
     assert script.get_revision("a5b6c7d8e9f0").down_revision == "f4a5b6c7d8e9"          # platform memos …
     assert script.get_revision("f4a5b6c7d8e9").down_revision == SHOP_FLOOR_REVISION     # … follow the shop floor
     assert script.get_revision(SHOP_FLOOR_REVISION).down_revision == VERIFIED_PRINCIPAL_REVISION

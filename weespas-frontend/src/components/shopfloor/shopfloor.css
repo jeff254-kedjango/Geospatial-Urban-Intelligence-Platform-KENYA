@@ -936,7 +936,8 @@ div.sf-window__empty p { margin: 0; max-width: 260px; }
 .sfc {
   max-width: 1440px;
   margin: 0 auto;
-  padding: var(--space-5) var(--space-6) var(--space-8);
+  /* the top padding clears the fixed navbar (UX sweep F-12: the console's back link lay under it) */
+  padding: calc(var(--navbar-total, 88px) + var(--space-2)) var(--space-6) var(--space-8);
   color: var(--color-text);
   font-family: var(--font-body);
 }

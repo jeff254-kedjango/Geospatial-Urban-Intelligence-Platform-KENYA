@@ -11,6 +11,8 @@ conflicting live values are all kept and shown.
     insar.py         the M7 dependency: which InSAR outputs exist, and remote-sensing assertions from measured ones
 
 An owner-submitted assertion is NOT a professional certification, a regulatory determination or a safety guarantee;
-professional verification (M13: verified credential + active assignment) is not installed.
+and it can never be marked "professionally verified": M13 (twin 0029 — verified credential + active assignment) records
+professional verification on INSPECTION records only (twin/inspection), deliberately not on condition assertions.
+Neither an owner's statement nor a professionally verified inspection is a structural-safety certification.
 """
 from .vocabulary import CONTRACT, DEVELOPMENT_LABEL, DISCLAIMER, PROVENANCE_MISSING  # noqa: F401

@@ -14,6 +14,9 @@ export const BIM_PROFILE = `${BIM}/profile`;
 export const DISCLAIMER =
   'An assertion recorded here is a statement by its source. It is not a professional certification, not a '
   + 'regulatory determination and not a safety guarantee. Absence of a record is not evidence of good condition.';
+/** The twin's own words (twin/condition/vocabulary.py PROFESSIONAL_VERIFICATION) — M13 is installed: verification is on INSPECTIONS. */
+export const PROFESSIONAL_VERIFICATION_REASON =
+  'Professional verification needs a verified professional credential and an active assignment to the building (M13, 06 §6.1). Since twin 0029 it is recorded on INSPECTION records by an assigned, credential-verified professional — never on a condition assertion: no record here is professionally verified, and the database refuses to store one as such.';
 export const DEVELOPMENT_NOTE =
   'Development data: this building identity is a development identity for a candidate footprint — it is not a '
   + 'real-data admission, and nothing recorded against it is evidence about a real building.';
@@ -108,11 +111,11 @@ export function linkedCondition(over: Partial<ConditionLinked> = {}): ConditionL
     development_note: null,
     disclaimer: DISCLAIMER,
     precedence: [
-      { tier: 1, name: 'professionally verified', rule: 'evidence_state = professionally_verified (M13 — not installed)' },
+      { tier: 1, name: 'professionally verified', rule: 'evidence_state = professionally_verified (never on a condition assertion: M13 verification is an inspection record)' },
       { tier: 2, name: 'surveyed or authoritative source', rule: 'origin field_observation or external_reference' },
     ],
     recency_rule: 'within a tier the most recently recorded live assertion is the current value',
-    professional_verification: { available: false, reason: 'Professional verification needs a verified professional credential (M13). Neither is installed.' },
+    professional_verification: { available: false, reason: PROFESSIONAL_VERIFICATION_REASON },
     unknown_confidence: 'unknown',
     provenance_missing_label: 'PROVENANCE MISSING',
     remote_sensing: {

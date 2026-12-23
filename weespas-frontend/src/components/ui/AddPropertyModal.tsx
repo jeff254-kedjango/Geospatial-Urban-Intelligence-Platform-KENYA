@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
+import { useRevokeOnUnmount } from '../../hooks/useRevokeOnUnmount';
 import { useToast } from '../../context/ToastContext';
 import { useGeolocation } from '../../hooks/useGeolocation';
 import { createProperty, uploadPropertyImages, uploadPropertyVideo } from '../../api/properties';
@@ -106,8 +107,15 @@ const AddPropertyModal: React.FC<AddPropertyModalProps> = ({ isOpen, onClose, to
       setImagePreviews((prev) => { prev.forEach(URL.revokeObjectURL); return []; });
       setVideoFile(null);
       setUploadStep('');
+    } else {
+      // M13-H19: a closed modal shows no preview — release them now, not when it opens again
+      setImageFiles((prev) => (prev.length ? [] : prev));
+      setImagePreviews((prev) => { prev.forEach((u) => URL.revokeObjectURL(u)); return prev.length ? [] : prev; });
     }
   }, [isOpen]);
+
+  // M13-H19: and whatever is still previewed when the modal unmounts (the page was left with it open)
+  useRevokeOnUnmount(imagePreviews);
 
   // When geolocation resolves, fill lat/lng and clear their errors
   useEffect(() => {
@@ -166,10 +174,6 @@ const AddPropertyModal: React.FC<AddPropertyModalProps> = ({ isOpen, onClose, to
     },
     []
   );
-
-  const handleToggle = useCallback(() => {
-    setForm((prev) => ({ ...prev, is_engineer_certified: !prev.is_engineer_certified }));
-  }, []);
 
   const handleImageSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -297,7 +301,6 @@ const AddPropertyModal: React.FC<AddPropertyModalProps> = ({ isOpen, onClose, to
     // Add optional fields only if provided
     if (form.description.trim()) payload.description = form.description.trim();
     if (form.currency !== 'KES') payload.currency = form.currency;
-    if (form.is_engineer_certified) payload.is_engineer_certified = true;
     if (form.bedrooms.trim()) payload.bedrooms = Number(form.bedrooms);
     if (form.bathrooms.trim()) payload.bathrooms = Number(form.bathrooms);
     if (form.size.trim()) payload.size = form.size.trim();
@@ -640,16 +643,10 @@ const AddPropertyModal: React.FC<AddPropertyModalProps> = ({ isOpen, onClose, to
               <Icon name="verified" size={16} />
               Certification
             </h3>
-            <div className="adv-toggles">
-              <button
-                type="button"
-                className={`adv-toggle-chip ${form.is_engineer_certified ? 'active' : ''}`}
-                onClick={handleToggle}
-              >
-                <Icon name="verified" size={16} />
-                Engineer Certified
-              </button>
-            </div>
+            <p className="adv-hint" data-testid="engineer-certification-note">
+              "Engineer certified" is not something a listing can declare. It appears on a listing after a
+              credential-verified professional, or the responsible authority, records a clearance for its building.
+            </p>
           </section>
 
           {/* ── Section 5: Photos & Video ── */}

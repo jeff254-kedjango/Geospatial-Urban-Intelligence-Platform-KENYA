@@ -61,7 +61,12 @@ def upload(api, wsp: str, content: bytes, *, headers: dict | None = None, sha: s
 
 
 def products_on_disk(root) -> list[str]:
-    return sorted(p.name for p in root.iterdir())
+    """Everything under the BIM root except the pipeline's own state directory (H16: `.pe-bim` — admission lock files
+    and, only while an upload is in flight, its work directory and its marker: both must be EMPTY here)."""
+    state = root / ".pe-bim"
+    for sub in ("work", "pending"):
+        assert not (state / sub).exists() or list((state / sub).iterdir()) == [], f"{sub} was left behind"
+    return sorted(p.name for p in root.iterdir() if p.name != ".pe-bim")
 
 
 def details(r) -> dict:
@@ -270,7 +275,7 @@ def test_bim_ingestion_is_off_until_it_is_configured_and_the_file_is_bounded_bef
     try:
         r = upload(small, w, b"x" * 100_001)
         assert r.status_code == 413 and r.json()["error"]["code"] == "request_too_large"      # refused before authentication reads it
-        assert ops.scalar("SELECT count(*) FROM bim_product") == 0 and list(tmp_path.iterdir()) == []
+        assert ops.scalar("SELECT count(*) FROM bim_product") == 0 and products_on_disk(tmp_path) == []
     finally:
         small.close()
     a = Owners(ops, keys)                                                       # no TWIN_BIM_ROOT

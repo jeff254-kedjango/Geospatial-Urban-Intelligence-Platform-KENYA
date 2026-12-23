@@ -52,6 +52,7 @@
 | `customers.call.manage` | Manage a call the member answered: report it connected, exchange call signals, end it | in use | denied | denied | denied | denied | **allowed** | denied |
 | `customers.attachment.send` | Send an image or a voice note in a customer conversation | in use | denied | denied | denied | denied | **allowed** | denied |
 | `customers.control.manage` | Block or unblock a customer for the shop, or end a customer conversation for the shop | in use | denied | denied | denied | denied | **allowed** | denied |
+| `customers.phone.read` | Read the shop's subscribers who share their phone number, with the number | in use | denied | denied | denied | denied | denied | denied |
 | `reputation.comment.moderate` | Hide or restore a comment on the shop's listing | in use | denied | denied | denied | denied | **approval_required** | denied |
 | `reputation.review.reply` | Reply to a review | planned (WP-C13) | denied | denied | denied | denied | **approval_required** | denied |
 

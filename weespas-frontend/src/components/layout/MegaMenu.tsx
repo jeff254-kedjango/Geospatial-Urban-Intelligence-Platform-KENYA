@@ -51,6 +51,9 @@ const MegaMenu: React.FC<MegaMenuProps> = ({ open, onClose, token, isAuthenticat
       className={`mega-menu${open ? ' mega-menu--open' : ''}`}
       role="menu"
       aria-hidden={!open}
+      // Closed = not there for the keyboard either: `aria-hidden` alone left its links in the Tab order (axe
+      // aria-hidden-focus on 122 visits; a keyboard user tabbed through invisible links — UX sweep F-14).
+      {...(open ? {} : { inert: '' })}
     >
       <div className="mega-menu__head" aria-hidden="true">
         <span className="mega-menu__kicker">Services</span>

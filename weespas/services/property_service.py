@@ -164,7 +164,9 @@ class PropertyService:
                 currency=property_data.currency,
                 listing_type=ModelListingType(property_data.listing_type.value),
                 category_id=cat.id,
-                is_engineer_certified=property_data.is_engineer_certified,
+                # NEVER from the request: the signal is derived from a recorded structural judgement of the
+                # linked building (services/engineer_certification.py) — a new listing has none.
+                is_engineer_certified=False,
                 bedrooms=property_data.bedrooms,
                 bathrooms=property_data.bathrooms,
                 size=property_data.size,
@@ -233,7 +235,10 @@ class PropertyService:
         if not property_obj:
             return None
 
-        property_obj.view_count += 1
+        # an increment IN the database: `view_count += 1` on the loaded object writes back "what I read, plus
+        # one", so simultaneous views of one listing overwrote each other (the count feeds ranking)
+        db.query(Property).filter(Property.id == property_id).update(
+            {Property.view_count: func.coalesce(Property.view_count, 0) + 1}, synchronize_session=False)
 
         try:
             from PE.weespas.models.analytics import PropertyViewEvent
@@ -486,6 +491,9 @@ class PropertyService:
             return None
 
         update_fields = update_data.dict(exclude_unset=True)
+        # Derived, never declared — by the owner, or by an admin editing the listing
+        # (services/engineer_certification.py is the only writer of the column).
+        update_fields.pop("is_engineer_certified", None)
 
         for field, value in update_fields.items():
             if value is not None and hasattr(property_obj, field):
@@ -1050,4 +1058,4 @@ class PropertyService:
             is_featured=property_obj.is_featured,
             bedrooms=property_obj.bedrooms,
             bathrooms=property_obj.bathrooms,
-        )
+        )

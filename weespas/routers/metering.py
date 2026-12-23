@@ -13,7 +13,7 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from PE.weespas.core.database import get_db
@@ -33,8 +33,10 @@ _CLIENT_ACTIONS = {EVENT_MAP_OPEN, EVENT_DIRECTIONS_OPEN}
 
 
 class ClientEvent(BaseModel):
-    action: str
-    listing_id: Optional[str] = None
+    # Bounded to what the row holds (metering_events.action 32, target_ref 64): this endpoint is reachable without
+    # a session and every accepted event is a broker message — an unbounded string here was an unbounded message.
+    action: str = Field(..., max_length=32)
+    listing_id: Optional[str] = Field(default=None, max_length=64)
 
 
 @router.post("/event", status_code=status.HTTP_202_ACCEPTED)

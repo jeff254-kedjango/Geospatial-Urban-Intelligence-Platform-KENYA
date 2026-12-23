@@ -145,25 +145,30 @@ class Run:
 
 # ---- the pure stages ---------------------------------------------------------------------------------------------
 def intake(run: Run) -> StageResult:
-    content = run.content
-    run.sha256 = sha256_hex(content)
-    facts = {"bytes": run.size, "sha256": run.sha256, "max_bytes": run.max_bytes,
-             "declared_sha256": "absent" if run.declared_sha256 is None else "checked"}
-    if run.size == 0:
+    run.sha256 = sha256_hex(run.content)
+    return intake_verdict(run.size, run.sha256, run.declared_sha256, run.max_bytes)
+
+
+def intake_verdict(size: int, sha256: str, declared_sha256, max_bytes: int) -> StageResult:
+    """The intake decision from the size and the digest alone (the worker's parent uses it for a file over the size
+    limit, which is never sent to a worker)."""
+    facts = {"bytes": size, "sha256": sha256, "max_bytes": max_bytes,
+             "declared_sha256": "absent" if declared_sha256 is None else "checked"}
+    if size == 0:
         return _q("bim.empty", f"the upload is empty (0 bytes); {_EXPORT}", facts)
-    if run.size > run.max_bytes:
-        return _q("bim.too_large", f"the file is {run.size} bytes; the limit is {run.max_bytes} bytes — export a single "
+    if size > max_bytes:
+        return _q("bim.too_large", f"the file is {size} bytes; the limit is {max_bytes} bytes — export a single "
                                    f"building at a lower level of detail, without embedded documents or textures",
                   facts)
-    if run.declared_sha256 is not None:
-        d = run.declared_sha256
+    if declared_sha256 is not None:
+        d = declared_sha256
         declared = d.strip().lower() if isinstance(d, str) else ""
-        if not _SHA256.match(declared) or declared != run.sha256:
+        if not _SHA256.match(declared) or declared != sha256:
             facts["declared_sha256"] = "mismatch"
             return _q("bim.sha256_mismatch", "the SHA-256 of the received bytes is not the one declared for the upload; "
                                              "the file changed in transit — upload it again", facts)
         facts["declared_sha256"] = "matched"
-    return StageResult("passed", facts=facts, output_sha256=run.sha256)
+    return StageResult("passed", facts=facts, output_sha256=sha256)
 
 
 def profiling(run: Run) -> StageResult:

@@ -149,7 +149,10 @@ browsing customer and taking voice calls; held back from every profile until the
 `customers.call.manage`, `customers.attachment.send` and `customers.control.manage` (**added by M13 H13-SF,
 2026-12-20** — managing a call one answered, sending images / voice notes, and blocking a customer or ending a
 conversation for the shop; held back with the call and prompt keys until the Owner decides the grid, OD-29),
-`sales.order.cancel`, `sales.order.negotiate`.
+`customers.phone.read` (**added 2026-12-22, Owner direction on contact visibility** — reading the subscribers who
+share their phone number, with the number: personal data of people who agreed to share it with the shop; proposed to
+stay with the Owner and the Manager in every profile, and every read is attributed), `sales.order.cancel`,
+`sales.order.negotiate`.
 Prohibited (beyond §2): catalogue, inventory, baskets, fulfilment, shop profile writes.
 
 ### 3.6 `cashier` — read-only reporting
@@ -293,6 +296,7 @@ that production keeps six empty bundles. It is **not** a grid file: it has no `g
         "customers.call.manage",
         "customers.attachment.send",
         "customers.control.manage",
+        "customers.phone.read",
         "reputation.comment.moderate",
         "reputation.review.reply"
       ]
@@ -339,6 +343,7 @@ that production keeps six empty bundles. It is **not** a grid file: it has no `g
         "customers.call.manage",
         "customers.attachment.send",
         "customers.control.manage",
+        "customers.phone.read",
         "reputation.comment.moderate",
         "reputation.review.reply"
       ]
@@ -386,6 +391,7 @@ that production keeps six empty bundles. It is **not** a grid file: it has no `g
         "customers.call.manage",
         "customers.attachment.send",
         "customers.control.manage",
+        "customers.phone.read",
         "reputation.comment.moderate",
         "reputation.review.reply"
       ]
@@ -433,6 +439,7 @@ that production keeps six empty bundles. It is **not** a grid file: it has no `g
         "customers.call.manage",
         "customers.attachment.send",
         "customers.control.manage",
+        "customers.phone.read",
         "reputation.comment.moderate",
         "reputation.review.reply"
       ]
@@ -481,7 +488,8 @@ that production keeps six empty bundles. It is **not** a grid file: it has no `g
         "customers.call.answer",
         "customers.call.manage",
         "customers.attachment.send",
-        "customers.control.manage"
+        "customers.control.manage",
+        "customers.phone.read"
       ]
     },
     "fulfilment_assistant": {
@@ -527,6 +535,7 @@ that production keeps six empty bundles. It is **not** a grid file: it has no `g
         "customers.call.manage",
         "customers.attachment.send",
         "customers.control.manage",
+        "customers.phone.read",
         "reputation.comment.moderate",
         "reputation.review.reply"
       ]

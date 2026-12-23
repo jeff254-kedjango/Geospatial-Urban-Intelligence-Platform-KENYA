@@ -32,6 +32,7 @@ import '../../../pages/SellerConsolePage.css';
 import '../seller/team/team.css';
 import '../ops/ops.css';
 import './workspace.css';
+import LoadError from '../../ui/LoadError';
 
 export type WorkspaceSection = ShopOpsTab | 'floor' | 'team';
 
@@ -54,7 +55,7 @@ function railGroups(shopId: string, businessId: string, businessWide: boolean): 
   const tab = (id: ShopOpsTab, label: string, icon: IconName): RailItem => ({ id, label, icon, to: shopOpsPath(shopId, id) });
   return [
     { title: 'Sell', items: [tab('orders', 'Orders', 'cart'), tab('catalogue', 'Catalogue', 'grid'), tab('offers', 'Offers', 'poll'), tab('stock', 'Stock', 'sliders'), tab('transfers', 'Transfers', 'share')] },
-    { title: 'Customers', items: [{ id: 'floor', label: 'Shop floor', icon: 'chat', to: shopFloorPath(shopId) }] },
+    { title: 'Customers', items: [{ id: 'floor', label: 'Shop floor', icon: 'chat', to: shopFloorPath(shopId) }, tab('subscribers', 'Subscribers', 'bell')] },
     { title: 'Money', items: [tab('money', 'Money', 'money')] },
     {
       title: 'Shop',
@@ -144,7 +145,8 @@ const WorkspaceBody: React.FC<{
   return (
     <div className="ws">
       <Rail ctx={ctx} active={section} />
-      <main className="ws-main">
+      {/* a <div>: the route wrapper (PageTransition) is the page's one <main> landmark */}
+      <div className="ws-main">
         <MemoBar placement="workspace" className="ws-memos" />
         {/* the app-wide memos too, inline here — never floating over the workspace's own controls */}
         <MemoBar placement="everywhere" inline className="ws-memos" />
@@ -157,7 +159,7 @@ const WorkspaceBody: React.FC<{
         </header>
         <ProvisionalNotice mine={permitted} />
         <div className="ws-content team">{children(ctx)}</div>
-      </main>
+      </div>
     </div>
   );
 };
@@ -189,7 +191,7 @@ const WorkspaceShell: React.FC<WorkspaceShellProps> = ({ shopId, section, title,
     <div className="seller-console seller-console--admin ws-root">
       <PageMeta title={title} description="Run your shop on Weespas." />
       {isLoading && <p className="seller-console__state" role="status"><RadarLoader size="sm" decorative inline />Connecting…</p>}
-      {error && <p className="seller-console__state seller-console__state--error" role="alert">Couldn’t start a seller session. {error.message}</p>}
+      {error && <LoadError what="the shop workspace" action="open the shop workspace" error={error} testId="workspace-session-error" />}
       {session && <WorkspaceBody session={session} shopId={shopId} section={section} title={title} subtitle={subtitle}>{children}</WorkspaceBody>}
     </div>
   );

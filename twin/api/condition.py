@@ -31,12 +31,16 @@ is NO public BIM product (not even the exterior shell: that needs an Owner decis
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import hashlib
 import json
 import logging
+import os
 import shutil
+import threading
+import time
 import uuid
 from pathlib import Path
 from typing import Literal, Optional
@@ -81,15 +85,63 @@ def _settings(env) -> dict:
         TWIN_BIM_STAGE_TIMEOUTS, TWIN_BIM_TOTAL_TIMEOUT_S, TWIN_BIM_MEMORY_MB, TWIN_BIM_OUTPUT_MAX_BYTES
                                        M15 limits of the BIM pipeline worker (twin/bim/worker.py; derived defaults in
                                        twin/bim/FIXTURES.md). A nonsense value is refused here, at start-up.
+        TWIN_BIM_MAX_CONCURRENT, TWIN_BIM_QUEUE_MAX, TWIN_BIM_QUEUE_WAIT_S, TWIN_BIM_MEMORY_BUDGET_MB,
+        TWIN_BIM_UPLOAD_TIMEOUT_S, TWIN_BIM_DISK_RESERVE_BYTES
+                                       H16 admission control and budgets, shared by every API process of the host
+                                       (twin/bim/admission.py; derivation in twin/bim/FIXTURES.md). Nonsense — e.g. more
+                                       workers than the memory budget holds — is refused here, at start-up.
+        TWIN_BIM_SANDBOX               required | preferred (default: required in production) — twin/bim/sandbox.py
     """
+    from PE.twin import bim
+    from PE.twin.bim import admission as BA
+    from PE.twin.bim import sandbox as BSB
     from PE.twin.bim.worker import Limits
     root = (env.get("TWIN_BIM_ROOT") or "").strip()
     try:
         link_s = int((env.get("TWIN_CONDITION_OWNER_LINK_S") or "3600").strip())
     except ValueError:
         link_s = 3600
+    production = (env.get("TWIN_ENV") or "development").strip().lower() == "production"
+    limits = Limits.from_env(env)
     return {"bim_root": Path(root) if root else None, "owner_link_s": min(86400, max(60, link_s)),
-            "bim_limits": Limits.from_env(env)}
+            "bim_limits": limits,
+            "bim_admission": BA.Settings.from_env(env, limits, production=production, max_bytes=bim.MAX_BYTES),
+            "bim_sandbox": BSB.mode_from_env(env, production=production)}
+
+
+_SANDBOX_REPORTS: dict = {}
+_SANDBOX_LOCK = threading.Lock()
+BIM_READY_CACHE_S = 5.0
+
+
+def _sandbox_report(mode: str) -> dict:
+    """One worker start per process and mode: what the sandbox establishes on this host. `required` and incomplete:
+    raises (the API refuses to start)."""
+    from PE.twin.bim import worker
+    key = (mode, tuple(worker.SANDBOX_DENY))
+    with _SANDBOX_LOCK:
+        if key not in _SANDBOX_REPORTS:
+            _SANDBOX_REPORTS[key] = worker.selftest(mode)
+        return _SANDBOX_REPORTS[key]
+
+
+def _root_problem(root: Optional[Path]) -> Optional[str]:
+    """Why the BIM root cannot be used (None: usable). A real write is attempted — permission bits can lie."""
+    if root is None:
+        return "TWIN_BIM_ROOT is not set"
+    if not root.is_dir():
+        return "TWIN_BIM_ROOT is not a directory"
+    from PE.twin.bim import admission as BA
+    try:
+        state = BA.state_dir(root)
+        state.mkdir(exist_ok=True)
+        probe = state / f".writable-{os.getpid()}-{threading.get_ident()}"
+        with open(probe, "wb") as fh:
+            fh.write(b"x")
+        probe.unlink()
+    except OSError as exc:
+        return f"TWIN_BIM_ROOT is not writable ({type(exc).__name__})"
+    return None
 
 
 def _vocabulary(status: str, ledger: Optional[list], facts: dict, *, stored: bool) -> dict:
@@ -118,6 +170,9 @@ def _ledger_intact(ledger: Optional[list]) -> Optional[bool]:
 def register(app, settings, *, env, reading, review_engine, rid, audit_fields, json_response, responses=None) -> None:
     cfg = _settings(env)
     app.state.condition_writes = limits.WindowLimit(settings.contributions_per_minute)
+    bim_state = _bim_startup(cfg, production=settings.production)
+    app.state.bim_admission = bim_state["controller"]
+    app.state.bim_readiness = lambda: _bim_readiness(cfg, bim_state)
 
     # ---- helpers ------------------------------------------------------------------------------------------------------
     def _building(cur, wsp_id: str) -> tuple[dict, dict]:
@@ -164,6 +219,15 @@ def register(app, settings, *, env, reading, review_engine, rid, audit_fields, j
                             audit={"reason": "condition_owner_path_refused_by_database", "action": action})
         code = {"invalid": "invalid_input", "conflict": "conflict", "not_found": "not_found", "unsupported": "not_supported"}[exc.kind]
         return ApiError(_REFUSAL_STATUS[exc.kind], code, exc.message)
+
+    def _bim_refused(exc: S.OwnerPathRefused, request: Request, action: str) -> ApiError:
+        """A refusal of twin_bim_record / twin_bim_withdraw. SQLSTATE 0A000 there is NOT about the caller: the function's
+        lock refuses any transaction that is not READ COMMITTED (twin 0031) — the API's engines never change the
+        isolation level, so it is a fault of this service: 500, logged, nothing said about it to the caller."""
+        if exc.pgcode == "0A000":
+            logger.error("twin.api.bim_isolation_refused request_id=%s action=%s", rid(request), action)
+            return ApiError(500, "internal_error", "The request could not be processed", audit={"reason": "bim_isolation_refused", "action": action})
+        return _refused(exc, action)
 
     def _attest(p: Principal, request: Request, wsp_id: str, token: Optional[str], *, required: bool) -> Optional[dict]:
         """Verify the Weespas ownership attestation and record / renew the link. Without one: None (reads rely on a
@@ -406,22 +470,31 @@ def register(app, settings, *, env, reading, review_engine, rid, audit_fields, j
             extra["residuals"] = residuals
         return reasons, extra
 
-    def _ingest(p: Principal, request: Request, declaration: dict, content: bytes, declared_sha: Optional[str]) -> dict:
-        from PE.twin import bim
-        from PE.twin.bim import stages as BS
-        from PE.twin.bim import worker
-        root = _bim_root()
+    def _authorise(p: Principal, request: Request, declaration: dict) -> dict:
+        """Before a byte of the body is read or a place is taken: the caller owns the building (attestation)."""
         wsp_id = declaration["wsp_id"]
         _attest(p, request, wsp_id, request.headers.get(AT.HEADER), required=True)
         with reading() as cur:
             a, _verdict = _building(cur, wsp_id)
+        return a
+
+    def _ingest(p: Principal, request: Request, declaration: dict, a: dict, job, declared_sha: Optional[str]) -> dict:
+        from PE.twin import bim
+        from PE.twin.bim import sandbox as BSB
+        from PE.twin.bim import stages as BS
+        from PE.twin.bim import worker
+        wsp_id = declaration["wsp_id"]
         limits = cfg["bim_limits"]
         # the upload's filename only classifies the file (profiling); storage is named by the product uid alone
-        product_uid = str(uuid.uuid4())
-        out_dir = root / product_uid
-        res = worker.run(content, declared_sha256=declared_sha, filename=declaration.get("filename"), max_bytes=bim.MAX_BYTES,
-                         limits=limits, position=lambda f: _georeference_check(a["asset_uid"], f), out_dir=out_dir,
-                         product_id=product_uid)
+        product_uid = job.product_uid
+        try:
+            res = worker.run(job.upload, declared_sha256=declared_sha, filename=declaration.get("filename"), max_bytes=bim.MAX_BYTES,
+                             limits=limits, position=lambda f: _georeference_check(a["asset_uid"], f), out_dir=job.out_dir,
+                             product_id=product_uid, sandbox_mode=cfg["bim_sandbox"], work_dir=job.work / "run")
+        except BSB.SandboxError:
+            logger.error("twin.api.bim_sandbox_unavailable request_id=%s", rid(request))
+            raise ApiError(503, "bim_unavailable", "BIM ingestion is not available on this instance: the worker's sandbox could "
+                                                   "not be established", headers={"Retry-After": "300"}) from None
         status, reasons = res.status, list(res.reasons)
         if any(r.get("code") == "bim.conversion_failed" for r in reasons):
             logger.warning("twin.api.bim_conversion_failed request_id=%s", rid(request))
@@ -441,7 +514,7 @@ def register(app, settings, *, env, reading, review_engine, rid, audit_fields, j
             "function": "twin_bim_record", "ledger_sha256": ledger_sha,
             "atomic": "the stage records are written in the same transaction as the product record and its provenance"})
         pipeline = {"id": BS.PIPELINE_ID, "stages": ledger + [persistence], "limits": limits.describe(),
-                    "worker": {"peak_rss_mib": res.peak_rss_mib, "isolated_process": True}}
+                    "worker": {"peak_rss_mib": res.peak_rss_mib, "isolated_process": True, "sandbox": res.sandbox}}
         document = {"product_uid": product_uid, "status": status, "reasons": reasons, "ifc_sha256": res.sha256,
                     "ifc_bytes": res.bytes, "profile": bim.PROFILE_ID, "converter": converter.get("name", "PE.twin.bim"),
                     "converter_version": str(converter.get("version", "unknown")), "facts": {**facts, "pipeline": pipeline},
@@ -449,15 +522,41 @@ def register(app, settings, *, env, reading, review_engine, rid, audit_fields, j
         if product is not None:
             document.update(product_manifest_sha256=product["manifest_sha256"], product_files=product["files"],
                             limitations=list(product.get("limitations") or []))
+
+        def record() -> dict:
+            return S.bim_record(_owner_engine(p), p.db_assertion, wsp_id=wsp_id, document=document, request_id=rid(request))
+
+        # H16 (BIM-H11): the directory is published, the row is not yet committed — the marker of this job (job.marker)
+        # says so on disk. A directory is discarded ONLY on a definite "not recorded"; see twin/bim/recovery.py.
         try:
-            done = S.bim_record(_owner_engine(p), p.db_assertion, wsp_id=wsp_id, document=document, request_id=rid(request))
-        except Exception as exc:
+            done = record()
+        except S.OwnerPathRefused as exc:                              # the database refused: the transaction rolled back
             if out_dir is not None:
                 shutil.rmtree(out_dir, ignore_errors=True)             # never an unrecorded product on disk
-            if isinstance(exc, S.OwnerPathRefused):
-                raise _refused(exc, "bim.record") from None
-            raise
-        if done["replay"]:
+            raise _bim_refused(exc, request, "bim.record") from None
+        except Exception:
+            if out_dir is None:
+                raise                                                  # nothing on disk depends on the answer
+            # AMBIGUOUS: the commit may have happened and only its acknowledgement was lost. Ask again on a fresh
+            # transaction — the function answers `replay` for a product it has already recorded.
+            logger.warning("twin.api.bim_record_uncertain request_id=%s product_uid=%s — asking again", rid(request), product_uid)
+            try:
+                done = record()
+            except Exception:
+                job.keep_marker = True                                 # undecided: the reconciler decides, with the database
+                logger.error("twin.api.bim_record_undecided request_id=%s product_uid=%s — the product directory is KEPT "
+                             "(python -m PE.twin.bim reconcile)", rid(request), product_uid)
+                raise ApiError(503, "bim_record_uncertain", "The file was processed, but recording it could not be confirmed. "
+                                                            "Nothing was lost; submit the file again.",
+                               headers={"Retry-After": "30"}, audit={"reason": "bim_record_uncertain"}) from None
+            if done["product_uid"] == product_uid:
+                done = {**done, "replay": False}                       # this request's own record, confirmed
+            else:
+                # another product is current for these bytes; whether THIS one was committed before it is not known
+                # here — the directory is kept for the reconciler (an orphan is removed after the grace period)
+                job.keep_marker = True
+                out_dir = None
+        if done["replay"] and done["product_uid"] != product_uid:
             if out_dir is not None:
                 shutil.rmtree(out_dir, ignore_errors=True)             # the recorded product stays; this copy is not needed
             persistence = BS.record("persistence", "skipped", started_at=persistence["started_at"], input_sha256=ledger_sha, facts={
@@ -475,23 +574,87 @@ def register(app, settings, *, env, reading, review_engine, rid, audit_fields, j
                 "stages": stages_out, "ledger_intact": _ledger_intact(stages_out),
                 "pipeline": {k: v for k, v in pipeline.items() if k != "stages"}}
 
+    async def _spool(request: Request, path: Path, declared: int, timeout_s: float) -> None:
+        """The body, straight to disk in the pieces the server hands over (never held): exactly `declared` bytes,
+        within the upload time limit."""
+        from starlette.requests import ClientDisconnect
+        received = 0
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            async with asyncio.timeout(timeout_s):
+                async for chunk in request.stream():
+                    received += len(chunk)
+                    if received > declared:
+                        raise ApiError(400, "invalid_request", "The body is longer than its Content-Length")
+                    view = memoryview(chunk)
+                    while view:
+                        view = view[os.write(fd, view):]
+        except TimeoutError:
+            raise ApiError(408, "upload_timeout", "The file did not arrive within the upload time limit; submit it again",
+                           audit={"reason": "bim_upload_timeout"}) from None
+        except ClientDisconnect:
+            raise ApiError(400, "invalid_request", "The upload was interrupted") from None
+        finally:
+            os.close(fd)
+        if received != declared:
+            raise ApiError(400, "invalid_request", "The body is shorter than its Content-Length")
+
     @app.post(BIM_PATH, tags=["condition"], responses=responses, status_code=201,
               summary="[ownership attestation] Submit an IFC file for a building: validated, converted to OGC 3D Tiles and recorded — or rejected / quarantined")
     async def submit_bim(request: Request, p: Principal = Depends(authenticate),
                          bim_declaration: Optional[str] = Header(None, max_length=_DECLARATION_HEADER_MAX),
                          content_sha256: Optional[str] = Header(None, max_length=128)):
+        from PE.twin.bim import admission as BA
+        from PE.twin.bim import recovery as BR
         declaration = _declaration(bim_declaration)
         if not app.state.condition_writes.allow(p.subject):
             raise ApiError(429, "rate_limited", "Too many submissions; retry later", headers={"Retry-After": "60"},
                            audit={"reason": "bim_limit"})
-        content = await request.body()                       # bounded by the body limit of this path
-        out = await run_in_threadpool(_ingest, p, request, declaration, content, (content_sha256 or "").strip().lower() or None)
+        root = _bim_root()
+        # the size is known BEFORE the body is read: a body without a length is refused, one over the limit never arrives
+        # (app.py _BodyLimit answered 413)
+        try:
+            declared = int(request.headers.get("content-length", ""))
+            if declared < 0 or declared > bim_max_bytes():
+                raise ValueError
+        except ValueError:
+            raise ApiError(411, "length_required", "A BIM upload states its size (Content-Length); chunked bodies are not accepted") from None
+        a = await run_in_threadpool(_authorise, p, request, declaration)
+        controller = app.state.bim_admission
+        if controller is None:
+            raise ApiError(503, "bim_unavailable", "BIM ingestion is not configured on this instance (TWIN_BIM_ROOT)")
+        try:
+            ticket = controller.enter()                          # a place — or 503 before the body is read
+        except BA.Busy as busy:
+            raise ApiError(503, busy.code, busy.message, headers={"Retry-After": str(busy.retry_after)},
+                           audit={"reason": busy.code}) from None
+        job = None
+        try:
+            job = BR.Job(root, str(uuid.uuid4()), rid(request))
+            await _spool(request, job.upload, declared, controller.settings.upload_timeout_s)
+            end = time.monotonic() + controller.settings.queue_wait_s
+            while not ticket.try_slot():                         # a slot — the pipeline itself
+                if time.monotonic() >= end:
+                    busy = controller.no_slot()
+                    raise ApiError(503, busy.code, busy.message, headers={"Retry-After": str(busy.retry_after)},
+                                   audit={"reason": busy.code})
+                await asyncio.sleep(0.05)
+            out = await run_in_threadpool(_ingest, p, request, declaration, a, job, (content_sha256 or "").strip().lower() or None)
+        finally:
+            if job is not None:
+                job.close()
+            ticket.release()
         audit.emit("bim.submitted", action="bim.submit", wsp_id=out["wsp_id"], outcome=out["status"], replay=out["replay"],
                    **audit_fields(request))
         if out["status"] != "accepted":
             raise ApiError(422, f"bim_{out['status']}", "The file was not accepted and nothing from it was published; see details.bim.reasons",
                            details={"bim": json.loads(json.dumps(out, default=str))})
         return json_response(out, status_code=200 if out["replay"] else 201)
+
+    @app.get("/readyz/bim", tags=["service"], summary="Readiness of BIM ingestion: the product store is present and writable, the sandbox is established")
+    def bim_readyz():
+        body, status = app.state.bim_readiness()
+        return json_response(body, status_code=status)
 
     @app.get("/v1/assets/{wsp_id}/bim", tags=["condition"], responses=responses,
              summary="[owner link] Every IFC submission of the building and its current BIM product, with provenance (audited)")
@@ -520,8 +683,9 @@ def register(app, settings, *, env, reading, review_engine, rid, audit_fields, j
             done = S.bim_withdraw(_owner_engine(p), p.db_assertion, wsp_id=wsp_id, product_uid=product_uid,
                                   reason=(x_access_reason or "withdrawn by the owner").strip(), request_id=rid(request))
         except S.OwnerPathRefused as exc:
-            raise _refused(exc, "bim.withdraw") from None
-        audit.emit("bim.withdrawn", action="bim.withdraw", wsp_id=wsp_id, outcome="withdrawn", **audit_fields(request))
+            raise _bim_refused(exc, request, "bim.withdraw") from None
+        if not done.get("replay"):                                   # a repeated withdrawal (twin 0031) changed nothing: one event
+            audit.emit("bim.withdrawn", action="bim.withdraw", wsp_id=wsp_id, outcome="withdrawn", **audit_fields(request))
         return {"contract": V.BIM_CONTRACT, "wsp_id": wsp_id, **done,
                 "note": "the product is no longer displayed; its record and provenance are kept as history"}
 
@@ -548,3 +712,70 @@ def register(app, settings, *, env, reading, review_engine, rid, audit_fields, j
         return Response(content=data, media_type=_TILE_MEDIA[suffix],
                         headers={"X-PE-Development-Data": "true" if cur.get("development_data") else "false",
                                  "X-PE-BIM-Product": cur["product_uid"]})
+
+
+def _bim_startup(cfg: dict, *, production: bool) -> dict:
+    """H16 start-up of BIM ingestion (only when TWIN_BIM_ROOT is set): the root is usable (production: or the API does
+    not start), the sandbox the mode requires can be established (required: or the API does not start), what dead jobs
+    left behind is swept (twin/bim/recovery.py), and the admission controller of this process is made."""
+    from PE.twin import db as twin_db
+    from PE.twin.bim import admission as BA
+    from PE.twin.bim import recovery as BR
+    state = {"controller": None, "sandbox": None, "recovery": None, "cache": {"at": None, "body": None, "status": 503},
+             "lock": threading.Lock()}
+    root = cfg["bim_root"]
+    if root is None:
+        return state
+    problem = _root_problem(root)
+    if problem is not None:
+        if production:
+            raise twin_db.ConfigurationError(f"BIM ingestion: {problem} (set TWIN_BIM_ROOT to a writable local directory, "
+                                             f"or leave it unset to switch BIM ingestion off)")
+        logger.warning("twin.api.bim_root_unusable %s — the BIM routes answer 503", problem)
+        return state
+    state["sandbox"] = _sandbox_report(cfg["bim_sandbox"])
+    if not state["sandbox"].get("complete"):
+        logger.warning("twin.api.bim_sandbox_incomplete mode=%s missing=%s", cfg["bim_sandbox"], state["sandbox"].get("missing"))
+    adm = cfg["bim_admission"]
+    controller = BA.Controller(root, adm)
+    controller.prepare()
+    BR.prepare(root)
+    state["recovery"] = BR.startup(root, stale_after_s=cfg["bim_limits"].total_s + adm.queue_wait_s + adm.upload_timeout_s)
+    state["controller"] = controller
+    return state
+
+
+def _bim_readiness(cfg: dict, state: dict) -> tuple:
+    """(body, status) of GET /readyz/bim — cached for BIM_READY_CACHE_S like /readyz. Not configured is not a failure
+    (the feature is off); configured and unusable is."""
+    now = time.monotonic()
+    cache = state["cache"]
+    with state["lock"]:
+        if cache["at"] is not None and now - cache["at"] < BIM_READY_CACHE_S:
+            return cache["body"], cache["status"]
+    root = cfg["bim_root"]
+    if root is None:
+        body, status = {"status": "not_configured", "checks": {"bim_root": {"ok": True, "state": "not configured"}}}, 200
+    else:
+        checks = {}
+        problem = _root_problem(root)
+        checks["bim_root"] = {"ok": problem is None, "state": "writable" if problem is None else problem.replace("TWIN_BIM_ROOT ", "")}
+        controller = state["controller"]
+        checks["admission"] = {"ok": controller is not None}
+        if controller is not None:
+            try:
+                controller.check_disk()
+                checks["free_space"] = {"ok": True}
+            except Exception as exc:                              # noqa: BLE001 — Busy: below the reserve
+                checks["free_space"] = {"ok": False, "state": getattr(exc, "code", "unavailable")}
+            checks["admission"].update(max_concurrent=controller.settings.max_concurrent, queue_max=controller.settings.queue_max)
+        sb = state["sandbox"] or {}
+        checks["sandbox"] = {"ok": bool(sb.get("complete")) or cfg["bim_sandbox"] == "preferred", "mode": cfg["bim_sandbox"],
+                             "complete": bool(sb.get("complete"))}
+        rec = state["recovery"] or {}
+        checks["recovery"] = {"ok": True, "undecided_directories": len(rec.get("undecided") or [])}
+        ready = all(c["ok"] for c in checks.values())
+        body, status = {"status": "ready" if ready else "not_ready", "checks": checks}, 200 if ready else 503
+    with state["lock"]:
+        cache.update(at=now, body=body, status=status)
+    return body, status

@@ -137,6 +137,14 @@
   color: var(--color-primary-text-hover);
 }
 
+/* A read-only explanation inside a section (e.g. why "engineer certified" cannot be declared) */
+.adv-hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
 /* ── Two-column rows ── */
 .adv-row {
   display: grid;

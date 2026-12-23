@@ -312,6 +312,11 @@ def create_application(
             )
 
     # ── Duplicate-pending guard (idx_role_apps_applicant_status) ──
+    # Serialised per applicant: the check below and the insert are one decision. Without the row lock two
+    # simultaneous submissions (a double tap) both saw "no pending application" and both inserted one — the
+    # index is not unique. FOR NO KEY UPDATE on the applicant's own row: the second request waits here and
+    # then sees the first one's row; it does not block inserts that merely reference the user.
+    db.query(User.id).filter(User.id == current_user.id).with_for_update(key_share=True).first()
     if _has_pending(db, current_user.id, role):
         raise HTTPException(
             status_code=400,
@@ -413,9 +418,15 @@ def admin_review_application(
     if body.status not in (STATUS_APPROVED, STATUS_REJECTED):
         raise HTTPException(status_code=400, detail="status must be 'approved' or 'rejected'")
 
+    # The decision is taken on the LOCKED row: two administrators deciding at the same instant (approve and
+    # reject, or a double-clicked approve) used to both read "pending"; the role was granted and the application
+    # then recorded as rejected, the badge counted down twice. The second one now waits and is told it was
+    # already decided.
     app_row = (
         db.query(RoleApplication)
         .filter(RoleApplication.id == application_id)
+        .populate_existing()
+        .with_for_update()
         .first()
     )
     if not app_row:

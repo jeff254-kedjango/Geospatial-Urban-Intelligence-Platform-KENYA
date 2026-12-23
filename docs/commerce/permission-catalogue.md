@@ -117,6 +117,7 @@ A route bound `owner-account` (§4) is reached by the business Owner only, whate
 | `customers.call.manage` | Manage a call the member answered: report it connected, exchange call signals, end it | operation | in use | allowed | allowed | denied | no | `GET /api/v1/shops/{shop_id}/shop-floor/authority/call-manage` |
 | `customers.attachment.send` | Send an image or a voice note in a customer conversation | operation | in use | allowed | allowed | denied | yes | `POST /api/v1/shops/{shop_id}/shop-floor/authority/attachment` |
 | `customers.control.manage` | Block or unblock a customer for the shop, or end a customer conversation for the shop | operation | in use | allowed | allowed | denied | yes | `POST /api/v1/shops/{shop_id}/shop-floor/authority/control` |
+| `customers.phone.read` | Read the shop's subscribers who share their phone number, with the number | operation | in use | allowed | allowed | denied | yes | `GET /api/v1/shops/{shop_id}/subscribers` |
 
 ### 3.8 Staff invitations, assignments, permission changes and delegation (`staff`)
 
@@ -217,6 +218,7 @@ Access classes that are not a business permission: `public` (no identity), `disc
 | `POST /api/v1/me/invitations/{invitation_id}/decline` | `self` | — | — |
 | `GET /api/v1/me/memberships` | `self` | — | — |
 | `GET /api/v1/me/orders` | `sales.order.read` | owner-account | self |
+| `GET /api/v1/me/phone-visibility` | `self` | — | — |
 | `GET /api/v1/me/receipts` | `records.receipt.read` | owner-account | self |
 | `GET /api/v1/me/review-moderation` | `self` | — | — |
 | `POST /api/v1/me/review-moderation/{case_id}/dispute` | `self` | — | — |
@@ -243,6 +245,7 @@ Access classes that are not a business permission: `public` (no identity), `disc
 | `POST /api/v1/orders/{order_id}/review` | `self` | — | — |
 | `POST /api/v1/orders/{order_id}/settle` | `self` | — | — |
 | `GET /api/v1/permissions/catalogue` | `discovery` | — | — |
+| `GET /api/v1/phone-visibility/notice` | `self` | — | — |
 | `POST /api/v1/posts` | `catalogue.listing.create` | owner-account | — |
 | `GET /api/v1/quick-buys` | `discovery` | — | — |
 | `POST /api/v1/reviews/{review_id}/reports` | `self` | — | — |
@@ -289,6 +292,7 @@ Access classes that are not a business permission: `public` (no identity), `disc
 | `GET /api/v1/shops/{shop_id}/financial-delegations/{delegation_id}` | `staff.delegation.read` | financial | — |
 | `POST /api/v1/shops/{shop_id}/financial-delegations/{delegation_id}/revoke` | `staff.delegation.revoke` | financial | — |
 | `GET /api/v1/shops/{shop_id}/financial-records` | `records.statement.read` | membership (shop) | — |
+| `DELETE /api/v1/shops/{shop_id}/follow` | `self` | — | — |
 | `POST /api/v1/shops/{shop_id}/follow` | `self` | — | — |
 | `PATCH /api/v1/shops/{shop_id}/handle` | `shop_profile.handle.claim` | owner-account | — |
 | `POST /api/v1/shops/{shop_id}/heartbeat` | `self` | — | — |
@@ -341,6 +345,7 @@ Access classes that are not a business permission: `public` (no identity), `disc
 | `GET /api/v1/shops/{shop_id}/shop-receipts/{receipt_id}` | `records.receipt.read` | membership (shop) | — |
 | `GET /api/v1/shops/{shop_id}/sponsored-cap` | `catalogue.sponsored_cap.read` | owner-account | — |
 | `POST /api/v1/shops/{shop_id}/sponsored-cap` | `catalogue.sponsored_cap.manage` | owner-account | — |
+| `GET /api/v1/shops/{shop_id}/subscribers` | `customers.phone.read` | membership (shop) | — |
 | `GET /api/v1/shops/{shop_id}/view-history` | `customers.presence.read` | owner-account | — |
 | `GET /api/v1/trending` | `discovery` | — | — |
 | `GET /api/v1/weesstock/markets` | `discovery` | — | — |
@@ -351,4 +356,4 @@ Access classes that are not a business permission: `public` (no identity), `disc
 | `GET /health/authority` | `public` | — | — |
 | `GET /health/ready` | `public` | — | — |
 
-193 routes: 31 discovery, 11 financial, 67 membership, 42 owner-account, 7 platform, 3 public, 32 self.
+197 routes: 31 discovery, 11 financial, 68 membership, 42 owner-account, 7 platform, 3 public, 35 self.

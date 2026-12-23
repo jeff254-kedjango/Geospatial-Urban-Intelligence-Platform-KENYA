@@ -44,10 +44,12 @@ class ReceiptPage(BaseModel):
     next_cursor: str | None = None
 
 
-def to_receipt_out(receipt, db=None) -> ReceiptOut:
+def to_receipt_out(receipt, db=None, **read) -> ReceiptOut:
+    """``read``: ``statutory=<reference | None>`` when the caller already read the page's references
+    (``to_receipt_page``) — otherwise the receipt's own is read here."""
     from PE.commerce.services import shop_receipts
     return ReceiptOut(
-        **shop_receipts.tax_fields(db, shop_receipts.RECEIPT_KIND_ORDER, str(receipt.id)),
+        **shop_receipts.tax_fields(db, shop_receipts.RECEIPT_KIND_ORDER, str(receipt.id), **read),
         id=str(receipt.id),
         order_id=str(receipt.order_id),
         buyer_uuid=receipt.buyer_uuid,
@@ -63,3 +65,11 @@ def to_receipt_out(receipt, db=None) -> ReceiptOut:
         receipt_hash=receipt.receipt_hash,
         issued_at=receipt.issued_at,
     )
+
+
+def to_receipt_page(receipts, db) -> list[ReceiptOut]:
+    """A page of receipts with ONE read of their statutory references (H17-C2: it was one per receipt)."""
+    from PE.commerce.services import shop_receipts
+    references = shop_receipts.statutory_references(
+        db, shop_receipts.RECEIPT_KIND_ORDER, [str(r.id) for r in receipts])
+    return [to_receipt_out(r, statutory=references.get(str(r.id))) for r in receipts]

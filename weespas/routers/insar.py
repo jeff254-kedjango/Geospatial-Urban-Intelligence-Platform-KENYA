@@ -885,6 +885,11 @@ async def contact_stream(
     # stream (fail closed: the client reconnects and is then answered 401 / 503).
     token = request.headers.get("authorization", "")[7:].strip()
     bind = db.get_bind()
+    # The request's session did its work (the authorization above). Give its connection back NOW: FastAPI keeps a
+    # dependency's session open until the response is finished, and this response finishes when the stream ends —
+    # up to contact_sse_max_connection_s later. Every open stream held one pooled connection, idle in transaction,
+    # for that long (30 open tabs: the whole request pool). The stream re-decides on its own short-lived sessions.
+    db.close()
     recheck_every = max(1.0, float(settings.contact_sse_heartbeat_s))
     last_check = time.monotonic()
 

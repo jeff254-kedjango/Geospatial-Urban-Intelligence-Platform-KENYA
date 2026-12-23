@@ -6,6 +6,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router';
 
 vi.mock('../../api/commerce', async () => {
   const actual = await vi.importActual<typeof import('../../api/commerce')>('../../api/commerce');
@@ -15,22 +16,29 @@ vi.mock('../../api/commerce', async () => {
     getPublicStorefront: vi.fn(),
     getPublicStorefrontByHandle: vi.fn(),
     getShopProfile: vi.fn(),
-    toggleShopFollow: vi.fn(),
     getSellerReviews: vi.fn(),
   };
 });
+// Following a shop (2026-12-22): the notice, then the subscription made WITH it — api/contactVisibility.ts.
+vi.mock('../../api/contactVisibility', async () => {
+  const actual = await vi.importActual<typeof import('../../api/contactVisibility')>('../../api/contactVisibility');
+  return { ...actual, getPhoneNotice: vi.fn(), followShop: vi.fn(), unfollowShop: vi.fn() };
+});
 
 import {
-  toggleSave, getPublicStorefront, getShopProfile, toggleShopFollow, getSellerReviews,
+  toggleSave, getPublicStorefront, getShopProfile, getSellerReviews,
   type CommerceSession, type FeedItem,
 } from '../../api/commerce';
 import ProductCard from './ProductCard';
 import Storefront from './Storefront';
+import { followShop, getPhoneNotice, type FollowState } from '../../api/contactVisibility';
+import { NOTICE, followState } from '../../test-utils/contactVisibilityHarness';
 
 const mockToggleSave = vi.mocked(toggleSave);
 const mockStorefront = vi.mocked(getPublicStorefront);
 const mockProfile = vi.mocked(getShopProfile);
-const mockToggleFollow = vi.mocked(toggleShopFollow);
+const mockNotice = vi.mocked(getPhoneNotice);
+const mockFollow = vi.mocked(followShop);
 const mockReviews = vi.mocked(getSellerReviews);
 
 const SESSION: CommerceSession = { token: 'tok', commerce_url: 'http://c' };
@@ -56,7 +64,7 @@ const feedItem: FeedItem = {
 
 const withQuery = (ui: React.ReactElement) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  return render(<MemoryRouter><QueryClientProvider client={client}>{ui}</QueryClientProvider></MemoryRouter>);
 };
 
 beforeEach(() => {
@@ -133,35 +141,45 @@ describe('storefront Follow', () => {
     mockReviews.mockResolvedValue({ summary: { average: 4.5, count: 12 }, items: [], next_cursor: null });
   });
 
+  // 2026-12-22: Follow opens the phone-number notice; the subscription is sent by its confirmation.
+  const confirmNotice = async () => {
+    fireEvent.click(await screen.findByTestId('storefront-follow'));
+    await screen.findByTestId('phone-notice-body');
+    fireEvent.click(screen.getByTestId('phone-notice-confirm'));
+  };
+
   it('confirms with feedback only after the follow request resolves', async () => {
-    const request = held<{ shop_id: string; following: boolean; follower_count: number }>();
-    mockToggleFollow.mockReturnValue(request.promise);
+    mockNotice.mockResolvedValue(NOTICE);
+    const request = held<FollowState>();
+    mockFollow.mockReturnValue(request.promise);
     withQuery(<Storefront session={SESSION} entry={{ sellerId: 'sel1' }} />);
     const button = await screen.findByTestId('storefront-follow');
     expect(button).not.toHaveAttribute('data-feedback');
 
-    fireEvent.click(button);
+    await confirmNotice();
     await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'));
     expect(button).not.toHaveAttribute('data-feedback');
 
     await act(async () => {
-      request.resolve({ shop_id: 'shop1', following: true, follower_count: 5 });
+      request.resolve(followState());
     });
     await waitFor(() => expect(screen.getByTestId('storefront-follow')).toHaveAttribute('data-feedback', 'success'));
     expect(screen.getByTestId('storefront-follow')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('gives no feedback when the follow request fails', async () => {
-    const request = held<{ shop_id: string; following: boolean; follower_count: number }>();
-    mockToggleFollow.mockReturnValue(request.promise);
+    mockNotice.mockResolvedValue(NOTICE);
+    const request = held<FollowState>();
+    mockFollow.mockReturnValue(request.promise);
     withQuery(<Storefront session={SESSION} entry={{ sellerId: 'sel1' }} />);
     const button = await screen.findByTestId('storefront-follow');
-    fireEvent.click(button);
+    await confirmNotice();
     await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'true'));
     await act(async () => {
       request.reject(new Error('offline'));
     });
     await waitFor(() => expect(screen.getByTestId('storefront-follow')).not.toHaveAttribute('aria-busy'));
     expect(screen.getByTestId('storefront-follow')).not.toHaveAttribute('data-feedback');
+    expect(screen.getByTestId('storefront-follow')).toHaveAttribute('aria-pressed', 'false');
   });
 });

@@ -36,7 +36,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Optional
 
-from sqlalchemy import or_
+from sqlalchemy import and_, or_
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
@@ -538,10 +538,18 @@ def revoke_membership(db: Session, authority: Authority, membership_id: str, rea
     membership.revocation_reason = _clean_reason(reason)
     voided = withdrawn = 0
     if membership.role == perms.MANAGER:
+        # H17-04 (2026-12-23): what the removal withdraws is LOCKED first, in a fixed order (the approvals by id, then
+        # the invitations by id), and decided on the rows then read. The rows were read unlocked: an invitation the
+        # invited person accepted or declined in the same instant was then written ``revoked`` over its answer — the
+        # guard refused it ("an answered or revoked invitation is history", SQLSTATE 42501) and the WHOLE removal
+        # rolled back: the Manager stayed. The lock waits for the answer in flight; a row answered (or an approval
+        # used) meanwhile no longer matches and is skipped — the removal succeeds, the answer stands. No deadlock: an
+        # answer locks its invitation and never the Manager's membership, which this transaction holds.
         for approval in db.query(PermissionApproval).filter(
                 PermissionApproval.business_id == authority.business_id,
                 PermissionApproval.decided_membership_id == str(membership.id),
-                PermissionApproval.state == APPROVAL_APPROVED, PermissionApproval.consumed_at.is_(None)).all():
+                PermissionApproval.state == APPROVAL_APPROVED, PermissionApproval.consumed_at.is_(None)).order_by(
+                PermissionApproval.id).populate_existing().with_for_update().all():
             approval.state = APPROVAL_VOIDED
             voided += 1
         others = [m for m in _active(db.query(Membership).filter(
@@ -550,7 +558,8 @@ def revoke_membership(db: Session, authority: Authority, membership_id: str, rea
         for invitation in db.query(MembershipInvitation).filter(
                 MembershipInvitation.business_id == authority.business_id,
                 MembershipInvitation.invited_by == membership.user_uuid,
-                MembershipInvitation.state == INVITATION_PENDING).all():
+                MembershipInvitation.state == INVITATION_PENDING).order_by(
+                MembershipInvitation.id).populate_existing().with_for_update().all():
             if any(o.shop_id is None or o.shop_id == invitation.shop_id for o in others):
                 continue
             invitation.state, invitation.revoked_by, invitation.revoked_at = INVITATION_REVOKED, authority.user_uuid, now
@@ -620,10 +629,17 @@ def reactivate_membership(db: Session, authority: Authority, membership_id: str,
 
 
 def business_decisions(db: Session, authority: Authority, *, shop_id: Optional[str] = None, limit: int = 100,
-                       before: Optional[datetime] = None) -> list[PermissionDecision]:
+                       before: Optional[datetime] = None, before_id: Optional[str] = None) -> list[PermissionDecision]:
+    """Newest first, in the total order (created_at DESC, id ASC). ``before`` alone pages on the timestamp (rows
+    strictly older). ``before`` + ``before_id`` — the ``created_at`` and ``decision_id`` of the last row received —
+    is the keyset of that order (H17, 2026-12-23): rows that SHARE the boundary timestamp are the next page's, not
+    skipped (several decisions are written in one transaction, at one instant)."""
     q = db.query(PermissionDecision).filter(PermissionDecision.business_id == authority.business_id)
     if shop_id is not None:
         q = q.filter(PermissionDecision.shop_id == shop_id)
-    if before is not None:
+    if before is not None and before_id:
+        q = q.filter(or_(PermissionDecision.created_at < before,
+                         and_(PermissionDecision.created_at == before, PermissionDecision.id > before_id)))
+    elif before is not None:
         q = q.filter(PermissionDecision.created_at < before)
     return q.order_by(PermissionDecision.created_at.desc(), PermissionDecision.id).limit(max(1, min(limit, 500))).all()

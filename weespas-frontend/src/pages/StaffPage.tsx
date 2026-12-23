@@ -7,6 +7,7 @@ import StaffDirectoryCard from '../components/staff/StaffDirectoryCard';
 import RiskTileCard from '../components/analytics/RiskTileCard';
 import FlagReviewQueueCard from '../components/staff/FlagReviewQueueCard';
 import SponsoredCapQueueCard from '../components/staff/SponsoredCapQueueCard';
+import PaymentReviewQueueCard from '../components/staff/PaymentReviewQueueCard';
 import ReviewModerationQueue from '../components/moderation/ReviewModerationQueue';
 import PageMeta from '../components/ui/PageMeta';
 import { useStaffDeletionRequests } from '../hooks/useStaffDeletionRequests';
@@ -79,6 +80,9 @@ const StaffDashboard: React.FC<{ user: StaffUser; token: string }> = ({ user, to
         <FlagReviewQueueCard />
 
         <SponsoredCapQueueCard />
+
+        {/* M-Pesa payments the reconciliation sweep could not confirm with the provider: a person decides */}
+        <PaymentReviewQueueCard />
 
         {/* M13 / WP-C13 (AC-C13-2): reported reviews, decisions with their reason, dispute outcomes */}
         <ReviewModerationQueue />

@@ -51,6 +51,9 @@ def connect_args(url: str) -> dict:
     # JIT compilation on millisecond queries. A session-level setting any role may set; it changes no result.
     if not settings.db_jit:
         args["options"] = (args.get("options", "") + " -c jit=off").strip()
+    # settings.db_lock_timeout_ms (config.py, H16-20): a statement never waits for a lock without a bound.
+    if int(settings.db_lock_timeout_ms) > 0:
+        args["options"] = (args.get("options", "") + f" -c lock_timeout={int(settings.db_lock_timeout_ms)}").strip()
     return args
 
 
@@ -131,6 +134,7 @@ def _create_tables(bind, model=None) -> None:
 
     if bind.dialect.name == "postgresql":
         _apply_additive_columns(bind)
+        _report_variant_name_violations(bind)          # H17: why uq_listing_variants_name_lower may be absent
         _apply_search_indexes(bind)
         apply_row_security(bind, model)
     elif bind.dialect.name == "sqlite":
@@ -142,6 +146,8 @@ def _create_tables(bind, model=None) -> None:
         _upgrade_sqlite_finance(bind)
         _upgrade_sqlite_shop_hero_media(bind)
         _upgrade_sqlite_order_acceptance(bind)
+        _upgrade_sqlite_contact_visibility(bind)
+        _upgrade_sqlite_h17_money(bind)
 
     # Seed the Nairobi-metro neighbourhood rectangles (§8 Chunk C+). Idempotent: INSERT OR
     # IGNORE / ON CONFLICT DO NOTHING per slug — a restart on an already-seeded DB is a
@@ -572,6 +578,65 @@ from PE.commerce.core.rls_financial import FINANCIAL_ADDITIVE_DDL  # noqa: E402
 
 _ADDITIVE_DDL = _ADDITIVE_DDL + FINANCIAL_ADDITIVE_DDL
 
+# Contact visibility (Owner direction of 2026-12-22; services/contact_visibility.py): the notice a follower accepted,
+# recorded with its subscription — five NULLable columns (every existing subscription: no notice accepted, nothing
+# exposed) and their two CHECKs. Additive, idempotent. SQLite: _upgrade_sqlite_contact_visibility.
+CONTACT_VISIBILITY_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    # (column, PostgreSQL type, SQLite type)
+    ("phone_notice_version", "VARCHAR(32)", "VARCHAR(32)"),
+    ("phone_notice_accepted_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
+    ("phone_notice_source", "VARCHAR(12)", "VARCHAR(12)"),
+    ("phone_notified_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
+    ("phone_change_notified_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
+)
+CONTACT_VISIBILITY_ADDITIVE_DDL: tuple[str, ...] = tuple(
+    f"ALTER TABLE shop_subscriptions ADD COLUMN IF NOT EXISTS {name} {pg_type}"
+    for name, pg_type, _sqlite in CONTACT_VISIBILITY_COLUMNS) + (
+    "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_shop_sub_notice_whole' "
+    "AND conrelid = 'shop_subscriptions'::regclass) THEN "
+    "ALTER TABLE shop_subscriptions ADD CONSTRAINT ck_shop_sub_notice_whole CHECK ("
+    "(phone_notice_version IS NULL) = (phone_notice_accepted_at IS NULL)); END IF; END $$",
+    "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_shop_sub_notified_needs_notice' "
+    "AND conrelid = 'shop_subscriptions'::regclass) THEN "
+    "ALTER TABLE shop_subscriptions ADD CONSTRAINT ck_shop_sub_notified_needs_notice CHECK ("
+    "phone_notified_at IS NULL OR phone_notice_accepted_at IS NOT NULL); END IF; END $$",
+)
+
+_ADDITIVE_DDL = _ADDITIVE_DDL + CONTACT_VISIBILITY_ADDITIVE_DDL
+
+
+# Hardening pass 2 (H17, 2026-12-23) — legacy money and idempotency keys. Additive and idempotent; every statement
+# is a no-op once applied. SQLite: _upgrade_sqlite_h17_money (the same steps, in the same order).
+#   orders.currency          the currency the price was LOCKED in (H17-B1). Existing orders: the currency of their
+#                            listing (the foreign key keeps the listing; a listing's currency has no route that
+#                            changes it, so this IS the currency they were opened in).
+#   orders.lock_expires_at   until when a locked price stands (H17-B3). Existing PRICE_LOCKED orders had no deadline:
+#                            they get a FULL period from the upgrade (never expired retroactively); also every later
+#                            boot gives one to a lock an older release wrote during a rolling upgrade.
+#   idempotency_keys.expires_at   from when a NON-financial key may be deleted (H17-F2). Existing non-financial keys:
+#                            their creation + the period (most are deletable at once); financial keys ("fin-*") keep
+#                            NULL and the CHECK holds that for every writer.
+H17_LOCKED_TTL_S = int(settings.locked_ttl_seconds)
+H17_KEY_TTL_S = int(settings.idempotency_key_ttl_seconds)
+H17_MONEY_ADDITIVE_DDL: tuple[str, ...] = (
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS currency VARCHAR(3)",
+    "UPDATE orders o SET currency = l.currency FROM listings l WHERE l.id = o.listing_id AND o.currency IS NULL",
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS lock_expires_at TIMESTAMP WITH TIME ZONE",
+    f"UPDATE orders SET lock_expires_at = now() + interval '{H17_LOCKED_TTL_S} seconds' "  # nosec B608  # an integer setting
+    "WHERE status = 'PRICE_LOCKED' AND lock_expires_at IS NULL",
+    "CREATE INDEX IF NOT EXISTS ix_orders_lock_expires_at ON orders (lock_expires_at)",
+    "ALTER TABLE idempotency_keys ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP WITH TIME ZONE",
+    f"UPDATE idempotency_keys SET expires_at = COALESCE(created_at, now()) + interval '{H17_KEY_TTL_S} seconds' "  # nosec B608  # an integer setting
+    "WHERE expires_at IS NULL AND scope NOT LIKE 'fin-%'",
+    "CREATE INDEX IF NOT EXISTS ix_idempotency_keys_expires_at ON idempotency_keys (expires_at)",
+    "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_idempotency_financial_no_expiry' "
+    "AND conrelid = 'idempotency_keys'::regclass) THEN "
+    "ALTER TABLE idempotency_keys ADD CONSTRAINT ck_idempotency_financial_no_expiry CHECK ("
+    "scope NOT LIKE 'fin-%' OR expires_at IS NULL); END IF; END $$",
+)
+
+_ADDITIVE_DDL = _ADDITIVE_DDL + H17_MONEY_ADDITIVE_DDL
+
 
 # Global trade-search trigram indexes (navbar unified search) — a PERFORMANCE optimisation applied
 # SEPARATELY from the hard additive DDL above, and fail-SOFT. services.search matches a
@@ -752,6 +817,60 @@ def _upgrade_sqlite_operations(bind) -> None:
             "FROM listings l JOIN shops s ON s.id = l.shop_id "
             "WHERE l.post_kind = 'product' AND l.has_variants = 0 AND l.stock_qty >= 0 "
             "AND NOT EXISTS (SELECT 1 FROM inventory_ledger g WHERE g.listing_id = l.id)")
+    _upgrade_sqlite_h17_catalogue(bind)
+
+
+VARIANT_NAME_INDEX = "uq_listing_variants_name_lower"
+
+
+def variant_name_violations(bind, limit: int = 50) -> list[tuple[str, str, int]]:
+    """H17 (2026-12-23): the items that hold more than one variant under ONE name but for its case — what keeps
+    ``uq_listing_variants_name_lower`` from being created on a database that predates it. ``(listing_id,
+    lower(name), how many)``, bounded. Empty on a database that has the index (it cannot hold such a pair)."""
+    with bind.connect() as conn:
+        return [(str(r[0]), str(r[1]), int(r[2])) for r in conn.execute(text(
+            "SELECT listing_id, lower(name) AS k, count(*) FROM listing_variants GROUP BY listing_id, lower(name) "
+            "HAVING count(*) > 1 ORDER BY listing_id, k LIMIT :n"), {"n": int(limit)})]
+
+
+def _upgrade_sqlite_h17_catalogue(bind) -> None:
+    """H17 (2026-12-23) on a SQLite (development / test) database that predates the two indexes of this pass — the
+    SQLite spelling of steps 7 and 8 of OPERATIONS_ADDITIVE_DDL, created FROM THE MODEL (the same statement
+    create_all issues on a new database). The unique (listing_id, lower(name)) of ``listing_variants`` only where no
+    existing row violates it: such rows are left as they are and named in the log. Idempotent."""
+    from PE.commerce.models.listing import Listing
+    from PE.commerce.models.operations import ListingVariant
+
+    def model_index(table, name):
+        return next(i for i in table.indexes if i.name == name)
+
+    with bind.begin() as conn:
+        have = {r[0] for r in conn.exec_driver_sql("SELECT name FROM sqlite_master WHERE type = 'index'")}
+        if "ix_listings_shop_title" not in have:
+            model_index(Listing.__table__, "ix_listings_shop_title").create(conn)
+        if VARIANT_NAME_INDEX in have:
+            return
+        if conn.exec_driver_sql("SELECT 1 FROM listing_variants GROUP BY listing_id, lower(name) "
+                                "HAVING count(*) > 1 LIMIT 1").first() is None:
+            model_index(ListingVariant.__table__, VARIANT_NAME_INDEX).create(conn)
+            return
+    _report_variant_name_violations(bind)
+
+
+def _report_variant_name_violations(bind) -> None:
+    """Say why the index is absent — only then (a database that has it cannot hold such a pair: no scan)."""
+    if bind.dialect.name == "postgresql":
+        with bind.connect() as conn:
+            if conn.execute(text("SELECT 1 FROM pg_indexes WHERE schemaname = current_schema() "
+                                 "AND indexname = :n"), {"n": VARIANT_NAME_INDEX}).first() is not None:
+                return
+    pairs = variant_name_violations(bind)
+    if pairs:
+        logger.warning(
+            "commerce schema: %s was NOT created - %d item(s) hold variants whose names differ only in case "
+            "(listing ids: %s). No row was changed; the service keeps the rule under the item's lock. Rename one of "
+            "each pair (PATCH /shops/{shop}/catalogue/items/{item}/variants/{variant}), then run the upgrade again.",
+            VARIANT_NAME_INDEX, len(pairs), ", ".join(p[0] for p in pairs[:10]))
 
 
 def _upgrade_sqlite_staff_management(bind) -> None:
@@ -814,6 +933,51 @@ def _upgrade_sqlite_order_acceptance(bind) -> None:
         if columns:
             conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_shop_orders_acceptance_due "
                                  "ON shop_orders (fulfilment_status, acceptance_deadline)")
+
+
+def _upgrade_sqlite_contact_visibility(bind) -> None:
+    """Contact visibility (Owner direction of 2026-12-22) on a SQLite (development / test) database whose
+    ``shop_subscriptions`` predates it: the five NULLable notice columns (no row changes — every existing
+    subscription has no accepted notice and exposes nothing). The SQLite spelling of CONTACT_VISIBILITY_ADDITIVE_DDL;
+    idempotent. (The two CHECKs are part of a table create_all builds; SQLite cannot add one to an existing table —
+    the service writes the notice whole, and a confirmation only for an accepted notice.)"""
+    with bind.begin() as conn:
+        columns = [r[1] for r in conn.exec_driver_sql("PRAGMA table_info(shop_subscriptions)")]
+        if not columns:
+            return
+        for name, _pg, sqlite_type in CONTACT_VISIBILITY_COLUMNS:
+            if name not in columns:
+                conn.exec_driver_sql(f"ALTER TABLE shop_subscriptions ADD COLUMN {name} {sqlite_type}")  # nosec B608  # module constants only
+
+
+def _upgrade_sqlite_h17_money(bind) -> None:
+    """Hardening pass 2 (H17, 2026-12-23) on a SQLite (development / test) database that predates it — the SQLite
+    spelling of H17_MONEY_ADDITIVE_DDL, same steps and order: ``orders.currency`` (existing orders: their listing's),
+    ``orders.lock_expires_at`` (existing locked orders: a full period from now), ``idempotency_keys.expires_at``
+    (existing non-financial keys: creation + the period; financial keys stay NULL) and the two indexes. Idempotent.
+    (SQLite cannot add a CHECK to an existing table: the service never gives a financial key an expiry.)"""
+    with bind.begin() as conn:
+        columns = [r[1] for r in conn.exec_driver_sql("PRAGMA table_info(orders)")]
+        if columns:
+            if "currency" not in columns:
+                conn.exec_driver_sql("ALTER TABLE orders ADD COLUMN currency VARCHAR(3)")
+            conn.exec_driver_sql("UPDATE orders SET currency = (SELECT l.currency FROM listings l "
+                                 "WHERE l.id = orders.listing_id) WHERE currency IS NULL")
+            if "lock_expires_at" not in columns:
+                conn.exec_driver_sql("ALTER TABLE orders ADD COLUMN lock_expires_at DATETIME")
+            conn.exec_driver_sql(
+                f"UPDATE orders SET lock_expires_at = datetime('now', '+{H17_LOCKED_TTL_S} seconds') "  # nosec B608  # an integer setting
+                "WHERE status = 'PRICE_LOCKED' AND lock_expires_at IS NULL")
+            conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_orders_lock_expires_at ON orders (lock_expires_at)")
+        columns = [r[1] for r in conn.exec_driver_sql("PRAGMA table_info(idempotency_keys)")]
+        if columns:
+            if "expires_at" not in columns:
+                conn.exec_driver_sql("ALTER TABLE idempotency_keys ADD COLUMN expires_at DATETIME")
+            conn.exec_driver_sql(
+                "UPDATE idempotency_keys SET expires_at = datetime(COALESCE(created_at, CURRENT_TIMESTAMP), "
+                f"'+{H17_KEY_TTL_S} seconds') WHERE expires_at IS NULL AND scope NOT LIKE 'fin-%'")  # nosec B608  # an integer setting
+            conn.exec_driver_sql("CREATE INDEX IF NOT EXISTS ix_idempotency_keys_expires_at "
+                                 "ON idempotency_keys (expires_at)")
 
 
 def apply_row_security(bind=None, model=None) -> dict:

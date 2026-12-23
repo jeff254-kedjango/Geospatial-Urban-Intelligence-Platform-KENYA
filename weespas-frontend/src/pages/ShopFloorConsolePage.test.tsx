@@ -149,7 +149,7 @@ describe('ShopFloorConsole', () => {
       const api = mockShopFloorApi({
         [SYNC]: { body: shopSync({ conversations: [conv] }) },
         ...threadRoutes(conv),
-        [`GET ${CONV}/customer`]: { body: { presence_ref: 'ref-aaaaaaaa', label: 'Visitor 4F2A', avatar: null, named: false, phone_shared: false, phone: null, note: 'not shared' } },
+        [`GET ${CONV}/customer`]: { body: { presence_ref: 'ref-aaaaaaaa', label: 'Visitor 4F2A', avatar: null, named: false, note: 'Phone numbers are not shown in conversations.' } },
         [`POST ${CONV}/messages`]: (call) => ({ status: 201, body: shopMessage({ mine: true, status: 'sent', body: call.body.body, client_id: call.body.client_id }) }),
       });
       renderConsole();
@@ -163,7 +163,7 @@ describe('ShopFloorConsole', () => {
       expect(await within(thread).findByTestId('sf-message')).toHaveTextContent('How can we help?');
       const card = await screen.findByTestId('sfc-customer-card');
       expect(card).toHaveTextContent('Visitor 4F2A');
-      expect(card).toHaveTextContent('Phone not shared');
+      expect(card).toHaveTextContent('Phone numbers are not shown in chats');
       // the same composer as the customer's window
       for (const id of ['sf-message-input', 'sf-send', 'sf-emoji-toggle', 'sf-attach-image', 'sf-share-location', 'sf-voice-record', 'sf-menu']) {
         expect(within(thread).getByTestId(id)).toBeInTheDocument();
@@ -174,17 +174,22 @@ describe('ShopFloorConsole', () => {
       expect(api.of('POST', `${CONV}/messages`)[0].body).toMatchObject({ kind: 'text', body: 'We open at eight' });
     });
 
-    it('shows the phone number only when the customer shares it, and no card without the profile permission', async () => {
+    // Owner direction of 2026-12-22 (until then: "shows the phone number only when the customer shares it"). A
+    // conversation never shows a phone number — even if an answer carried one, the card has no place for it.
+    it('never shows a phone number in a conversation, and no card without the profile permission', async () => {
       mockShopFloorApi({
         [SYNC]: { body: shopSync({ conversations: [shopConversation()] }) },
         ...threadRoutes(),
+        // (an answer of the retired shape: nothing of it reaches the screen)
         [`GET ${CONV}/customer`]: { body: { presence_ref: 'r', label: 'Achieng O.', avatar: null, named: true, phone_shared: true, phone: '+254700000001', note: null } },
       });
       const view = renderConsole();
       fireEvent.click(await screen.findByTestId('sfc-conversation'));
       const card = await screen.findByTestId('sfc-customer-card');
       expect(card).toHaveTextContent('Achieng O.');
-      expect(card).toHaveTextContent('Phone: +254700000001');
+      expect(card).toHaveTextContent('Phone numbers are not shown in chats');
+      expect(card).not.toHaveTextContent('+254700000001');
+      expect(document.body.textContent).not.toContain('254700000001');
       view.unmount();
       vi.unstubAllGlobals();
 
@@ -359,13 +364,13 @@ describe('ShopFloorConsole', () => {
         [`GET ${CONV}/messages`]: { body: { conversation: conv, messages: [img] } },
         [`POST ${CONV}/read`]: { body: conv },
         [`GET ${CONV}/attachments/a1`]: { blob: new Blob(['png']) },
-        [`GET ${CONV}/customer`]: { body: { presence_ref: 'r', label: 'Visitor 4F2A', avatar: null, named: false, phone_shared: false, phone: null, note: null } },
+        [`GET ${CONV}/customer`]: { body: { presence_ref: 'r', label: 'Visitor 4F2A', avatar: null, named: false, note: null } },
       });
       renderConsole();
       fireEvent.click(await screen.findByTestId('sfc-conversation'));
       const info = screen.getByTestId('sfc-info');
       expect(info).toHaveAccessibleName('About this conversation');
-      expect(await within(info).findByTestId('sfc-customer-card')).toHaveTextContent('Phone not shared');
+      expect(await within(info).findByTestId('sfc-customer-card')).toHaveTextContent('Phone numbers are not shown in chats');
       expect(await within(info).findByTestId('sfc-info-image')).toHaveAttribute('src', expect.stringMatching(/^blob:/));
       expect(await within(screen.getByTestId('sfc-thread')).findByTestId('sf-image')).toBeInTheDocument();
       // the bubble and the panel share one object URL: the bytes are fetched once

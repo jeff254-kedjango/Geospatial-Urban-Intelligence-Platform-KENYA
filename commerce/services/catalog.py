@@ -40,6 +40,15 @@ def _business_id(db: Session, shop_id: str) -> str:
     return db.query(Shop.business_id).filter(Shop.id == shop_id).scalar()
 
 
+class ListingRuleRefused(Exception):
+    """H17 (2026-12-23): the legacy edit would break a rule the catalogue routes keep (services/catalogue_items.py)
+    — ``code`` is that route's own word (router → 409)."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
 class ShopUnmapped(Exception):
     """The caller's shop has no point yet (location_status 'unmapped'): a listing carries its shop's
     position — the proximity feed is built on it — so it cannot be created there (router → 409)."""
@@ -270,7 +279,7 @@ def adjust_stock(
         new_qty = body.stock_qty
     else:
         # delta path — schema guarantees exactly one of the two is set.
-        new_qty = max(0, listing.stock_qty + body.delta)
+        new_qty = min(schemas.STOCK_MAX, max(0, listing.stock_qty + body.delta))
     from PE.commerce.services import inventory
     inventory.record_listing_set(db, listing, new_qty, reason="manual_adjustment", actor_user_uuid=user_uuid)
     db.commit()
@@ -292,7 +301,9 @@ def update_listing(
     forbids it). Commerce-only fields (price/pricing/threshold) are ignored on a POST so an edit can
     never make a social post orderable. Location, ownership, post_kind and stock are immutable here
     (stock has its own POS endpoint). O(1): one ownership lookup + an in-place update."""
-    listing = _owned_listing(db, listing_id, user_uuid)
+    # H17 (2026-12-23): the row is LOCKED and read as it is now, as the catalogue route locks it (the edit used to
+    # decide on an unlocked read, so it could interleave with the item's first variant or its publication) …
+    listing = _owned_listing(db, listing_id, user_uuid, for_update=True)
     if listing is None:
         return None
 
@@ -300,6 +311,19 @@ def update_listing(
     is_post = listing.post_kind == POST_KIND_POST
     if is_post:
         fields -= _PRODUCT_ONLY_EDIT_FIELDS  # a post has no price/pricing/threshold to edit
+
+    # … and it keeps the rules of the catalogue routes (services/catalogue_items.py ``update`` / ``publish``):
+    #   * no negotiated pricing on an item with variants (a variant has a price of its own; ``add_variant`` requires
+    #     'fixed' — this edit could set 'bargain' afterwards);
+    #   * a PUBLISHED product has a price of at least 1 (the publication rule; at 0 it stays in every public list and
+    #     can be neither put in a basket nor ordered). An edit that leaves an existing price of 0 alone is not refused.
+    if "pricing_mode" in fields and body.pricing_mode == "bargain" and listing.has_variants:
+        db.rollback()
+        raise ListingRuleRefused("pricing-mode-with-variants")
+    if ("price_cents" in fields and body.price_cents is not None and int(body.price_cents) < 1
+            and int(listing.price_cents) >= 1 and listing.is_public):
+        db.rollback()
+        raise ListingRuleRefused("price-required")
 
     if "title" in fields:
         listing.title = body.title
@@ -335,7 +359,9 @@ def soft_delete_listing(db: Session, user_uuid: str, listing_id: str) -> bool:
     references this listing (settlement §6/§7 relies on the row surviving so a past sale can't be
     rewritten). Idempotent — deleting an already-inactive listing is a clean no-op that still
     reports success (the end state the caller asked for holds)."""
-    listing = _owned_listing(db, listing_id, user_uuid)
+    # H17 (2026-12-23): under the row lock, read as it is now. Unlocked, a delete racing the publication of a
+    # withdrawn item saw ``is_active`` false, wrote 'removed' alone, and left a REMOVED item active.
+    listing = _owned_listing(db, listing_id, user_uuid, for_update=True)
     if listing is None:
         return False
     if listing.is_active or listing.catalogue_status != "removed":
@@ -516,6 +542,8 @@ def bulk_update_stock(db: Session, user_uuid: str, csv_text: str) -> BulkStockRe
             raise BulkStockError(f"line {line_no}: stock_qty must be an integer, got {qty_str!r}")
         if qty < 0:
             raise BulkStockError(f"line {line_no}: stock_qty must be >= 0, got {qty}")
+        if qty > schemas.STOCK_MAX:                        # H16-12: the bound of every other stock route
+            raise BulkStockError(f"line {line_no}: stock_qty must be <= {schemas.STOCK_MAX}, got {qty}")
         if listing_id in seen_ids:
             raise BulkStockError(f"line {line_no}: duplicate listing_id {listing_id!r}")
         seen_ids.add(listing_id)

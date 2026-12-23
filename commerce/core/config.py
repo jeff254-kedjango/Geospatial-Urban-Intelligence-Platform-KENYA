@@ -126,6 +126,15 @@ class Settings(BaseSettings):
     # Admission control (core/admission.py): at most this many requests in the application per
     # worker; one that cannot start within the wait is answered 503 + Retry-After at once instead
     # of queueing past every client's timeout (congestion collapse — dev/bench/RESULTS.md). 0 = off.
+    # H16-20 (2026-12-22): the longest a statement of a RUNTIME connection waits for a lock (PostgreSQL
+    # ``lock_timeout``, set per connection: core/database.py ``connect_args``). 0 = wait for ever (PostgreSQL's
+    # default — what every request did). A request that queued behind a busy row longer than this is answered 503
+    # with Retry-After (main.py: OperationalError), and the client repeats it under its Idempotency-Key — instead of
+    # holding a connection and a threadpool slot for minutes and then failing when its database assertion (120 s)
+    # ran out. An engineering default, derived from the two documented bounds it must sit between: well above the
+    # admission wait (250 ms, below) and the session-authority time-out (1.5 s) so a normal queue never trips it, and
+    # far below the assertion's lifetime. The schema migration sets its own (database.py ``schema_lock``).
+    db_lock_timeout_ms: int = 5000
     admission_max_inflight: int = 12
     admission_max_wait_ms: int = 250
 
@@ -210,6 +219,21 @@ class Settings(BaseSettings):
     # this TTL. settlement.expire_stale does the sweep; services.expiry_sweeper runs it
     # periodically as a standalone process (see expiry_sweep_* below).
     pending_ttl_seconds: int = 3600
+    # H17-B3 (2026-12-23): a LOCKED price stands for this long after the lock (the open of a fixed-price order, the
+    # acceptance of a bargain) and is then expired by the same sweeper — a lock taken at a flash price was otherwise
+    # kept for ever. Derived, no document fixes it: the pending TTL above (the time a party may leave the other
+    # waiting) and the longest flash sale (flash_sales_max_duration_seconds, 1 h — "then it vanishes"): a price that
+    # exists for at most an hour is not honoured for longer than an hour after it was locked.
+    locked_ttl_seconds: int = 3600
+    # H17-F2: a NON-financial Idempotency-Key (checkout, inventory, the legacy order routes) is kept — and replays —
+    # for at least this long, then the sweeper may delete it. Derived, no document fixes it: a key is kept by the
+    # client "for as long as the outcome of that action is unknown" (weespas-frontend/src/api/shopOperations.ts) — a
+    # retry belongs to the session that made the request; 24 h is 24 × the access token's lifetime (Weespas
+    # access_token_expire_minutes = 60) and 24 × the pending / locked TTL above. Financial keys ("fin-*") are not
+    # subject to it (core/rls_financial.py: bound to their request for good).
+    idempotency_key_ttl_seconds: int = 86400
+    # … and the switch of that deletion (the sweeper's tick): false keeps every key (they still replay).
+    expiry_sweep_purge_keys: bool = True
 
     # ---- Expiry sweeper (standalone process — not Celery; commerce keeps the lean sync stack) ----
     # How often the sweeper runs expire_stale. Default 5 min: with a 1h TTL, worst-case a pending

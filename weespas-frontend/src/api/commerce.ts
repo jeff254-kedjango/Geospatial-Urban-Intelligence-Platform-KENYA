@@ -10,6 +10,7 @@
 // The commerce base URL is returned by the bridge (`commerce_url`) rather than hard-coded, so a
 // deploy can move the service without a frontend change. We read the feed/storefront against
 // that base; the weespas API base (API_BASE_URL) is used only to fetch the token.
+import { errorFromFailure, errorFromResponse } from './errors';
 import {
   fetchJson as weespasFetchJson,
   API_BASE_URL,
@@ -53,11 +54,11 @@ export async function commerceFetch(input: RequestInfo, init: RequestInit | unde
  *  a 401 there IS the Weespas session ending. Commerce calls go through commerceFetch. */
 async function fetchJson<T>(input: RequestInfo, init?: RequestInit): Promise<T> {
   if (isWeespasUrl(input)) return weespasFetchJson<T>(input, init);
-  const response = await commerceFetch(input, init, 'include');
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => response.statusText);
-    throw new Error(`Request failed: ${response.status} ${response.statusText} - ${errorText}`);
-  }
+  // A transport failure and a non-2xx answer become ONE plain sentence for the person (api/errors.ts) — never
+  // "TypeError: Failed to fetch" or "Request failed: 500 … {json}". (commerceFetch itself is shared with the clients
+  // that speak in the service's refusal codes — governance, shop operations — and keeps the raw failure for them.)
+  const response = await commerceFetch(input, init, 'include').catch((cause) => { throw errorFromFailure(cause); });
+  if (!response.ok) throw await errorFromResponse(response);
   return response.json() as Promise<T>;
 }
 
@@ -687,16 +688,12 @@ export interface ShopProfile {
   /** §8 "Notify": followers + whether THIS viewer follows (drives Follow/Following). */
   follower_count: number;
   following: boolean;
+  /** Contact visibility (2026-12-22), about THIS viewer's own subscription: whether the shop can see the viewer's
+   *  phone number. null / absent: not following. */
+  phone_visibility?: 'visible' | 'pending-notification' | 'needs-notice' | null;
   /** The owning seller's proof-of-purchase rating (null ⇒ unrated). */
   rating: number | null;
   review_count: number;
-}
-
-/** The new follow state after a toggle — flips Follow/Following + the count without a refetch. */
-export interface FollowToggle {
-  shop_id: string;
-  following: boolean;
-  follower_count: number;
 }
 
 /** A shop's public profile for the hovercard. Any authenticated buyer may view any shop. 404 maps
@@ -710,14 +707,8 @@ export async function getShopProfile(session: CommerceSession, shopId: string): 
   return { ...profile, hero_media: heroMediaOf((profile as { hero_media?: unknown }).hero_media) };
 }
 
-/** Toggle the caller's follow ("Notify") on a shop — subscribe to its updates. Idempotent
- *  server-side (a double-follow stays following); returns the new state so the UI flips at once. */
-export async function toggleShopFollow(session: CommerceSession, shopId: string): Promise<FollowToggle> {
-  return fetchJson<FollowToggle>(
-    `${apiBase(session.commerce_url)}/shops/${encodeURIComponent(shopId)}/follow`,
-    { ...crossOrigin, method: 'POST', headers: authHeaders(session.token) },
-  );
-}
+// (Following a shop is api/contactVisibility.ts since 2026-12-22: subscribing lets the shop see the subscriber's
+// phone number, so it is made with the confirmed notice — no longer a body-less toggle.)
 
 // ----------------------------- shop handle (§8 shareable storefront URL) -----------------------------
 //
@@ -1192,15 +1183,15 @@ export interface LiveCountOut {
 
 /** One hydrated live viewer row — §8 Chunk C+. The server does the identity + area +
  *  viewing-listing hydration; the FE just renders. Every field except session_id and
- *  last_heartbeat_at may be missing (anonymous viewer, no geolocation grant, not on a PDP,
- *  or not following → phone withheld). display_name falls back to "Guest" server-side, so
- *  the FE never has to synthesize a label. */
+ *  last_heartbeat_at may be missing (anonymous viewer, no geolocation grant, not on a PDP).
+ *  display_name falls back to "Guest" server-side, so the FE never has to synthesize a label.
+ *  There is NO phone number here (2026-12-22): presence never carries one — a subscriber's
+ *  number is in the shop's subscribers list only (api/contactVisibility.ts). */
 export interface LiveViewerOut {
   session_id: string;
   viewer_uuid: string | null;
   display_name: string;
   avatar_url: string | null;
-  phone: string | null;                    // followers-only; server enforces
   area_label: string | null;               // e.g. 'Kilimani'; null outside Nairobi metro
   viewing_listing_id: string | null;
   viewing_listing_title: string | null;
@@ -1696,11 +1687,8 @@ export async function uploadTradeMedia(
 /** Fire a commerce request that returns 204 No Content (no JSON body). Mirrors fetchJson's auth
  *  failure + error handling, but never parses a body. */
 async function fetchNoContent(input: RequestInfo, init?: RequestInit): Promise<void> {
-  const response = await commerceFetch(input, init, 'omit');
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => response.statusText);
-    throw new Error(`Request failed: ${response.status} ${response.statusText} - ${errorText}`);
-  }
+  const response = await commerceFetch(input, init, 'omit').catch((cause) => { throw errorFromFailure(cause); });
+  if (!response.ok) throw await errorFromResponse(response);
 }
 
 // ----------------------------- promotion (§8 ephemerality) -----------------------------

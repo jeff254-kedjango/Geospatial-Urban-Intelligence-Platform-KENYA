@@ -6,7 +6,7 @@ twin/bim/FIXTURES.md). A development measuring tool — never run by the API.
 
 (from the directory that CONTAINS the checkout, OPENBLAS_NUM_THREADS=1 as in the worker). Each run is a FRESH process
 running exactly the worker's stage code (stages.run_stages + product convert / verify) in-process, so its peak RSS is
-the worker's; the startup is the worker's boot (Python + imports of PE.twin.bim).
+the worker's; the startup is the worker's real start (worker.selftest: process, imports, sandbox, until "ready").
 """
 from __future__ import annotations
 
@@ -65,10 +65,10 @@ def main(argv=None) -> int:
         path.write_bytes(data)
         runs, startups = [], []
         for _ in range(args.runs):
+            # the worker's real start: process, imports (numpy and the converter are loaded before the sandbox's
+            # filesystem view is entered), namespaces, the view, the privilege drop — until it reports ready (H16)
             t0 = time.perf_counter()
-            subprocess.run([sys.executable, "-B", "-E", "-s", "-c",
-                            f"import sys;sys.path.insert(0,{str(ROOT)!r});import PE.twin.bim.worker"],
-                           check=True, env=env)
+            worker.selftest("preferred")
             startups.append(time.perf_counter() - t0)
             p = subprocess.run([sys.executable, "-m", "PE.twin.bim.measure_limits", "--one", str(path)], check=True,
                                env=env, capture_output=True, text=True, cwd=str(ROOT))

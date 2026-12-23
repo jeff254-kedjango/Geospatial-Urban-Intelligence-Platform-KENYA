@@ -113,8 +113,14 @@ The specification states no values; this is the recorded derivation (decision of
   `startup` (the worker process start: Python and the imports of `PE.twin.bim`) is bounded the same way.
 * memory cap of the worker = **max(512 MiB, 4 × the measured peak RSS of that fixture)**, rounded up to 64 MiB — an
   address-space limit (`RLIMIT_AS`) set by the worker on itself before it imports anything heavy (one BLAS thread).
-* output limit of the product stage = **2 × `bim.MAX_BYTES`** = 67 108 864 bytes (`RLIMIT_FSIZE` in the worker and a
-  check of the product's total size in the worker and again in the parent).
+* output limit of the product stage = **2 × `bim.MAX_BYTES`** = 67 108 864 bytes — an AGGREGATE limit enforced WHILE
+  writing (H16, BIM-H08): the converter counts every byte before it writes a file and stops at the file that would
+  pass the limit; the worker's only writable place is a tmpfs of the limit + 4 MiB (and `RLIMIT_FSIZE` per file); the
+  parent — the only writer of the product store — counts the bytes it receives and refuses the product from its
+  announced sizes before a byte arrives. Test: `test_no_single_file_exceeds_the_limit_but_the_product_does`.
+* CPU (H16, BIM-H07) = **`RLIMIT_CPU` = the total budget in CPU seconds** (90; the hard limit 2 s later), one thread
+  (`RLIMIT_NPROC 0` — the worker can start neither a thread nor a process), nice +10. A wall-clock deadline is not a
+  CPU quota; this is. Test: `test_the_cpu_quota_stops_a_stage_that_burns_processor_time`.
 
 Settings (twin API environment; a nonsense value is refused when the API starts): `TWIN_BIM_STAGE_TIMEOUTS`
 (`stage=seconds,…`), `TWIN_BIM_TOTAL_TIMEOUT_S` (0 < s ≤ 110), `TWIN_BIM_MEMORY_MB` (256 … 65536),
@@ -156,3 +162,81 @@ Through the worker under these limits (`test_the_largest_accepted_fixture_passes
 2026-12-22 05:37, junit properties `m15_largest_fixture_*`): intake 0.101 s, profiling 0.467 s, format_detection
 0.094 s, parsing 20.512 s, geometry 5.337 s, georeferencing 1.788 s, product 2.321 s; worker peak RSS 834.8 MiB
 (cap 3392 MiB).
+
+## Admission and budgets (H16, BIM-H05 … H09) — derived, recorded
+
+One admission control for BIM uploads, shared by **every twin API process of a host** (`twin/bim/admission.py`):
+exclusive `flock`s on files under `<TWIN_BIM_ROOT>/.pe-bim/admission/` — `slot-<i>.lock` (a running pipeline) and
+`place-<i>.lock` (an admitted upload: running or waiting). The kernel releases a flock when its holder ends, SIGKILL
+included, so nothing leaks and a restart needs no clean-up. The specification states no values; the derivation:
+
+* **Per-worker memory** = `TWIN_BIM_MEMORY_MB` (the address-space cap, 3392 MiB) + the scratch tmpfs (the output limit
+  64 MiB + 4 MiB) = **3460 MiB**. The API process itself holds no upload body (spooled to disk in the pieces the
+  server hands over; measured below).
+* **Memory budget** `TWIN_BIM_MEMORY_BUDGET_MB` = **0.75 × the host's RAM** unless set (the rest is the API processes,
+  the page cache of the spooled uploads, and whatever else the host runs). On the development host (7 832 MiB): 5874 MiB.
+* **Slots** `TWIN_BIM_MAX_CONCURRENT` = **min(budget // 3460, CPUs // 2)**, at least 1 — every worker is one thread, and
+  half the CPUs stay with the API and the database. Development host: min(1, 4) = **1**; a 16 GiB / 8-CPU host: 3; a
+  64 GiB / 16-CPU host: 8. A setting whose `slots × per-worker memory` exceeds the budget is **refused at start-up**;
+  so is, in production, a host whose budget is below one worker (development runs one slot and says so).
+* **Queue** `TWIN_BIM_QUEUE_MAX` = **8** places: 8 spooled uploads are 256 MiB of disk, and at the measured ~1 – 2.5 s of
+  an ordinary model 8 waiting uploads drain within the wait below on a single slot.
+* **Queue wait** `TWIN_BIM_QUEUE_WAIT_S` = **min(20, 120 − total − 10) s** = 20 s: the Weespas door waits 120 s for the
+  twin (`BIM_TIMEOUT_S`), the pipeline may take 90 s, 10 s are the transfer and the record. After it: 503 `bim_busy`
+  with `Retry-After`. A request that finds no place at all gets the same answer **before its body is read**.
+* **Upload time** `TWIN_BIM_UPLOAD_TIMEOUT_S` = 20 s for the body to arrive (behind the gateway nginx has buffered it;
+  the Weespas door sends it from memory): then 408 and the place is free again. A body without `Content-Length`: 411.
+* **CPU, aggregate** = slots × 90 CPU-seconds per 90 s of wall clock: at most `slots` CPUs busy with BIM, at nice +10.
+* **Disk, per job** = the spooled upload (≤ 32 MiB) + the staged product (≤ 64 MiB) + the worker's diagnostics (≤ 1 MiB,
+  watched) + — only where the kernel refused the scratch tmpfs — the scratch directory (≤ 64 + 4 MiB, watched).
+  **Host budget** = places × 32 MiB + slots × (2 × 64 + 4 + 1) MiB; with the defaults of the development host
+  (9 places, 1 slot): **441 450 496 bytes**. Admission requires `free ≥ TWIN_BIM_DISK_RESERVE_BYTES + host budget`
+  (`shutil.disk_usage`; default reserve = the host budget, i.e. a full complement of jobs still fits after this one);
+  below it: 503 `bim_storage_low`. Published products are outside this budget (retention is the operator's).
+* **Clean-up on every path** — success, rejection, quarantine, time-out, worker killed, refusal, upload time-out: the
+  job's work directory and marker are removed in a `finally`; an API process killed mid-upload leaves them, and the
+  next start-up removes work directories whose marker no live process holds and that are older than
+  total + queue wait + upload time (130 s with the defaults) — `twin/bim/recovery.py`.
+
+Settings (twin API environment; a nonsense value is refused when the API starts): `TWIN_BIM_MAX_CONCURRENT` (1 … 64),
+`TWIN_BIM_QUEUE_MAX` (0 … 256), `TWIN_BIM_QUEUE_WAIT_S` (0 … 60), `TWIN_BIM_MEMORY_BUDGET_MB` (256 … the host's RAM),
+`TWIN_BIM_UPLOAD_TIMEOUT_S` (1 … 300), `TWIN_BIM_DISK_RESERVE_BYTES` (≥ 0), and `TWIN_BIM_SANDBOX`
+(`required` | `preferred`; `twin/bim/SECURITY.md`). `python -m PE.twin.bim limits` prints what an environment resolves to.
+
+Tests: `twin/tests/test_h16_bim_admission.py` (12 processes against 2 slots + 3 queue places, three rounds; SIGKILL of
+a holder; refusal before the body is read), `twin/tests/test_h16_bim_load.py` (20 simultaneous uploads through a real
+HTTP server). Measured there, 2026-12-22, development host:
+
+(Test environment: `TWIN_BIM_MEMORY_MB=1024`, 2 – 3 slots; every file a SYNTHETIC fixture. Evidence:
+`~/.local/share/pe-evidence/2026-12-22-hardening/bim-runtime/` — `api-2-*.log`, `final-regression-*.log`,
+`h06-load-maxsize-before.log` for the tree before this round.)
+
+| load (all requests opened at once) | answers | admitted / refused before the body | peak workers | API process RSS growth | latency p50 / p95 / max (s) | left behind |
+|---|---|---|---|---|---|---|
+| **before H16**: 20 × 31 MiB (refused at profiling) | 20 × 422 | no admission: all 20 | **13** at once | **+1 509 MiB** | 16.4 / 17.4 / 17.5 | — |
+| 20 × 31 MiB, 2 slots + 18 queue places | 20 × 422 | 20 / 0 | 2 | **+22.8 MiB** (620 MiB crossed it) | 9.6 / 12.8 / 12.8 | 0 files, 0 processes |
+| 20 mixed (8 valid, 4 × 31 MiB, 3 oversized, 3 malformed, 1 slow, 1 stalled), 2 slots + 2 queue places | 2 accepted (201 + replay 200), 2 × 422, 3 × 413, 13 × 503 `bim_busy` + `Retry-After` | 4 / 13 (the 3 oversized: 413 from `Content-Length`) | 2 | +6.8 MiB | 1.7 / 3.2 / 3.2 | 0 files, 0 processes; 1 product = 1 accepted row |
+| 4 valid, 2 slots + 2 queue places | 1 × 201, 3 × 200 (replay) | 4 / 0 | 2 | +0.6 MiB | 1.3 / 1.3 / 1.3 | 0; 1 product |
+| 10 identical, 3 slots + 7 queue places (twin 0031) | 1 × 201, 9 × 200 naming the same product | 10 / 0 | 3 | +0.9 MiB | 1.8 / 2.8 / 2.8 | 0; exactly 1 row, 1 directory |
+
+The numbers of a run vary with the host's load (which requests reach the 4 places first); the invariants the tests
+assert do not: never more workers than slots, every refusal carries `Retry-After`, nothing is left behind.
+
+## IPC (H16, BIM-H03) — measured
+
+The protocol is described in `twin/bim/SECURITY.md` §2 (`twin/bim/ipc.py`). Limits: control frame ≤ 1 MiB, data frame
+≤ 1 MiB (256 KiB sent), both checked before allocation on both sides.
+
+| measured 2026-12-22 / 23, development host | before H16 (pickle) | now |
+|---|---|---|
+| API process, growth for ONE 31 MiB upload (fresh process; file refused at profiling) | +62.1 MiB | **+0.0 MiB** |
+| worker peak RSS for that upload | 129.3 MiB | 67.2 MiB |
+| API process, growth under 20 simultaneous 31 MiB uploads (real HTTP server) | +1 509 MiB, 13 workers at once | +19.7 … 22.8 MiB, 2 workers at once |
+| worker peak RSS, `large_ifc()` accepted and converted | 834.7 MiB | 770.4 MiB |
+
+Through the worker under the derived limits now (`test_the_largest_accepted_fixture_passes_under_the_derived_limits`,
+run of 2026-12-23): intake 0.110 s, profiling 0.524 s, format_detection 0.123 s, parsing 23.176 s, geometry 7.791 s,
+georeferencing 2.632 s, product 2.700 s (the product then crosses the pipe: 24.5 MiB), 37.7 s in all; peak RSS
+770.4 MiB. The stage code is unchanged by the protocol; the stage limits are unchanged (see "Limits").
+Evidence: `h03-rss-before.log`, `h03-rss-after.log`, `h06-load-maxsize-before.log`, `final-regression-*.log` under
+`~/.local/share/pe-evidence/2026-12-22-hardening/bim-runtime/`.

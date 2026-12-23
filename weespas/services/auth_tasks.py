@@ -52,11 +52,16 @@ def send_otp(self, phone: str, sealed_code: str) -> bool:
         logger.warning("auth.send_otp: dropping task with an unreadable/expired sealed code")
         return False
     try:
-        return sms_service.send_otp(phone, code)
+        sent = bool(sms_service.send_otp(phone, code))
     except Exception as exc:
         logger.warning("auth.send_otp failed (attempt %s): %s",
                        self.request.retries, type(exc).__name__)
+        otp_service.note_delivery(False)
         raise
+    # The outcome is a fact about the SMS service (otp_service.note_delivery): a failed send is NOT repeated here
+    # — the next person who asks for a code is told the truth, and asks again when the service is back.
+    otp_service.note_delivery(sent)
+    return sent
 
 
 @celery_app.task(

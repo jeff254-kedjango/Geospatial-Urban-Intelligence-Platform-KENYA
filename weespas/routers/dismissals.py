@@ -9,6 +9,7 @@ from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from PE.weespas.core.database import get_db
@@ -73,9 +74,14 @@ def dismiss_property(
 
     row = PropertyDismissal(user_id=user.id, property_id=property_id)
     db.add(row)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # the same dismissal committed by a concurrent request (uq_dismissal_user_property): it is in force
+        db.rollback()
+        return DismissalOut(property_id=property_id)
     _enqueue_feed_invalidation(user.id)
-    return DismissalOut(property_id=row.property_id)
+    return DismissalOut(property_id=property_id)
 
 
 @router.delete("/{property_id}", status_code=204)

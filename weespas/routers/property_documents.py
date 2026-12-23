@@ -315,6 +315,10 @@ def upload_document(
         raise _refusal(db, HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                                          detail="Unsupported document type. Allowed: PDF, PNG, JPEG, WebP."),
                        ACTION_UPLOAD, prop.id, code="unsupported_type")
+    # Counted and inserted under the listing's row lock (FOR NO KEY UPDATE, held until this request commits or
+    # rolls back): as count-then-insert, simultaneous uploads at one below the cap each counted "room for one"
+    # and all were stored.
+    db.query(Property.id).filter(Property.id == prop.id).with_for_update(key_share=True).first()
     held = (db.query(PropertyDocument)
             .filter(PropertyDocument.property_id == prop.id, PropertyDocument.deleted_at.is_(None))
             .count())

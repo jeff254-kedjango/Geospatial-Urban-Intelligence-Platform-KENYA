@@ -267,6 +267,8 @@ class DelegationOut(BaseModel):
 
 class DelegationList(BaseModel):
     items: list[DelegationOut]
+    # H17-C2: a page carries at most 200 delegations; the cursor of the next page when there is more (additive)
+    next_cursor: Optional[str] = None
 
 
 class MyFinancialAuthorityOut(BaseModel):
@@ -277,6 +279,9 @@ class MyFinancialAuthorityOut(BaseModel):
     permissions: dict[str, str]
     reasons: dict[str, str]
     delegations: list[DelegationOut]
+    # the caller's delegations IN THIS SHOP, newest first, at most 200; when there are more, the cursor to read on
+    # with GET /me/financial-delegations?shop_id=…&cursor=… (additive, H17-C2)
+    delegations_next_cursor: Optional[str] = None
     limits_enabled: bool
     # the payment actions the caller may LEND right now (a Manager who may grant, under the authority in force);
     # empty for everyone else and under default deny. The delegation form offers exactly these.

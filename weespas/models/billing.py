@@ -31,6 +31,13 @@ INTENT_PENDING = "pending"
 INTENT_PAID = "paid"
 INTENT_FAILED = "failed"
 INTENT_EXPIRED = "expired"
+# The reconciliation sweep gave up asking the provider (past its query horizon, or the intent has no Daraja id to
+# ask with and its callback never came): a HUMAN must compare it with the M-Pesa statement. Staff see these
+# (GET /staff/billing/manual-review). Still OPEN: a confirmed late callback or a staff re-check that the provider
+# confirms settles it exactly once; nothing is ever credited without the provider's confirmation.
+INTENT_MANUAL_REVIEW = "manual_review"
+# the states a payment can still settle from
+INTENT_OPEN_STATES = (INTENT_PENDING, INTENT_MANUAL_REVIEW)
 
 
 class PaymentIntent(Base):

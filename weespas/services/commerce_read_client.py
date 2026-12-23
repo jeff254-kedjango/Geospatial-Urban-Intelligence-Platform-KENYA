@@ -25,6 +25,7 @@ from urllib.parse import quote
 import requests
 
 from PE.weespas.core.config import settings
+from PE.weespas.services import outbound
 from PE.weespas.services.auth_service import create_commerce_token
 
 logger = logging.getLogger(__name__)
@@ -33,6 +34,17 @@ logger = logging.getLogger(__name__)
 # the path so a route change is a one-line edit.
 _SHOPS_BY_PROPERTY_PATH = "/api/v1/shops/by-property"
 # The single-shop → owning-seller lookup (§8.1b pair-radiate). Same source-of-path convention.
+def one_path_segment(value) -> bool:
+    """Whether ``value`` can be ONE path segment of a request to another service.
+
+    ``quote(value, safe="")`` makes a slash harmless — it does not touch "." and "..", and the HTTP client removes
+    dot segments before it sends (RFC 3986 §5.2.4): ``/shops/../seller`` leaves this process as ``/seller``. A
+    caller-supplied id of ".." therefore addressed a DIFFERENT route of the other service, with a token minted here
+    for this call. Such an id names no shop, order or building: callers answer exactly as for an unknown one and
+    send nothing."""
+    return isinstance(value, str) and value not in ("", ".", "..")
+
+
 _SHOP_SELLER_PATH = "/api/v1/shops/{shop_id}/seller"
 # The scope Commerce requires on that route (commerce/routers/sellers.py SHOP_OWNER_RESOLVE_SCOPE).
 SHOP_OWNER_RESOLVE_SCOPE = "resolve:shop-owner"
@@ -72,7 +84,8 @@ def shops_by_property(user_id: str, role: str, property_uuids: list[str], *,
     token = create_commerce_token(user_id, role, scopes=["read:feed"], epoch=epoch, sid=sid)
     url = f"{settings.commerce_public_url}{_SHOPS_BY_PROPERTY_PATH}"
     try:
-        resp = requests.post(
+        resp = outbound.send(
+            outbound.COMMERCE, requests.post,
             url,
             json={"property_uuids": property_uuids},
             headers={"Authorization": f"Bearer {token}"},
@@ -105,7 +118,7 @@ def seller_uuid_for_shop(user_id: str, role: str, shop_id: str, *,
     Returns the seller uuid, or ``None`` when the shop is unknown/unowned (commerce answers 200 with
     ``seller_uuid: null``). Raises ``CommerceReadError`` on any transport failure so the caller can
     degrade to buyer-local glow (skip the publish) rather than error the whole contact."""
-    if not shop_id:
+    if not shop_id or not one_path_segment(shop_id):
         return None
     # The owner's account id is an owner identifier: Commerce answers this route only to a token carrying the
     # dedicated scope, which is minted HERE — server side, for this call — and never placed in the token a user
@@ -113,7 +126,8 @@ def seller_uuid_for_shop(user_id: str, role: str, shop_id: str, *,
     token = create_commerce_token(user_id, role, scopes=[SHOP_OWNER_RESOLVE_SCOPE], epoch=epoch, sid=sid)
     url = f"{settings.commerce_public_url}{_SHOP_SELLER_PATH.format(shop_id=quote(shop_id, safe=''))}"
     try:
-        resp = requests.get(
+        resp = outbound.send(
+            outbound.COMMERCE, requests.get,
             url,
             headers={"Authorization": f"Bearer {token}"},
             timeout=settings.commerce_read_timeout_s,
@@ -154,7 +168,8 @@ def shops_by_building(user_id: str, role: str, wsp_ids: list[str], *,
     token = create_commerce_token(user_id, role, scopes=["read:feed"], epoch=epoch, sid=sid)
     url = f"{settings.commerce_public_url}{_SHOPS_BY_BUILDING_PATH}"
     try:
-        resp = requests.post(
+        resp = outbound.send(
+            outbound.COMMERCE, requests.post,
             url,
             json={"wsp_ids": list(wsp_ids)},
             headers={"Authorization": f"Bearer {token}"},
@@ -184,13 +199,14 @@ def shop_building(user_id: str, role: str, shop_id: str, *,
     Returns ``None`` when commerce does not know the shop (404), or for an empty ``shop_id`` (no
     network call). Same token minting, timeout and no-retry posture as ``seller_uuid_for_shop``.
     Raises ``CommerceReadError`` on any other failure (network, timeout, non-OK, malformed body)."""
-    if not shop_id:
+    if not shop_id or not one_path_segment(shop_id):
         return None
     token = create_commerce_token(user_id, role, scopes=["read:feed"], epoch=epoch, sid=sid)
     # quote: the id is ONE path segment — it must not be able to address another commerce route.
     url = f"{settings.commerce_public_url}{_SHOP_BUILDING_PATH.format(shop_id=quote(shop_id, safe=''))}"
     try:
-        resp = requests.get(
+        resp = outbound.send(
+            outbound.COMMERCE, requests.get,
             url,
             headers={"Authorization": f"Bearer {token}"},
             timeout=settings.commerce_read_timeout_s,

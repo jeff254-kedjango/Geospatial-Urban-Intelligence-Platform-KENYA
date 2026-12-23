@@ -22,10 +22,13 @@ export interface SfShop {
   development_data: boolean | null;
 }
 
+/** The customer's shop-floor settings. (The account-wide "share my phone number with shops" setting is retired —
+ *  2026-12-22: a shop sees a number only for a subscription whose notice the person accepted; the server neither
+ *  returns nor accepts it. See api/contactVisibility.ts.) */
 export interface SfSettings {
   presence_visibility: SfVisibility;
-  share_phone_with_shops: boolean;
-  defaults?: { presence_visibility: SfVisibility; share_phone_with_shops: boolean };
+  defaults?: { presence_visibility: SfVisibility };
+  phone_visibility?: { rule: string; screen: string };
   status?: string;
 }
 
@@ -154,9 +157,9 @@ export interface SfShopSync {
   interim: Record<string, string>;
 }
 
+/** What a shop member may know of a conversation's customer. No phone number (2026-12-22): a conversation is not
+ *  a subscription — a subscriber's number is in the shop's subscribers list. */
 export interface SfCustomerProfile extends SfCustomerView {
-  phone_shared: boolean;
-  phone: string | null;
   note: string | null;
 }
 
@@ -320,7 +323,7 @@ export const fetchSettings = (token: string) => json<SfSettings>(token, '/me/set
 
 export const updateSettings = (
   token: string,
-  patch: { presence_visibility?: SfVisibility; share_phone_with_shops?: boolean },
+  patch: { presence_visibility?: SfVisibility },
 ) =>
   json<SfSettings>(token, '/me/settings', {
     method: 'PUT',

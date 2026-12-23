@@ -229,6 +229,18 @@ class Settings(BaseSettings):
     admission_max_inflight: int = 12
     authority_admission_max_inflight: int = 64
     admission_max_wait_ms: int = 250
+    # Outage isolation of the services Weespas calls — Commerce, the Twin, Daraja, the InSAR control API
+    # (services/outbound.py): per dependency and per worker, a bulkhead (calls in flight) and a circuit breaker.
+    # OUTBOUND_MAX_INFLIGHT = 0 derives the bulkhead from the request bound: max(2, ADMISSION_MAX_INFLIGHT // 3)
+    # = 4 — one stalled dependency then holds at most a third of a worker's 12 request slots (and 4 of its 30
+    # pooled connections). A caller waits at most OUTBOUND_MAX_WAIT_MS for a slot, and only while the dependency
+    # looks healthy. OUTBOUND_BREAKER_FAILURES consecutive
+    # failures (timeout, connection error, 5xx) open the dependency for OUTBOUND_BREAKER_OPEN_S seconds (every
+    # call refused at once: the affected routes degrade or answer 503 + Retry-After), then one probe decides.
+    outbound_max_inflight: int = 0
+    outbound_max_wait_ms: int = 250
+    outbound_breaker_failures: int = 5
+    outbound_breaker_open_s: float = 10.0
     db_tcp_user_timeout_ms: int = 5000            # request pool
     authority_db_tcp_user_timeout_ms: int = 2000  # authority pool (its statements are ≤ 1.5 s)
     # ---- Retired (M3): accepted and IGNORED, so an existing .env still loads (unknown keys are
@@ -319,6 +331,17 @@ class Settings(BaseSettings):
     # URL ending in /api/v1/billing/mpesa/callback.
     mpesa_callback_url: str = ""
     mpesa_timeout_s: float = 30.0        # STK round-trip can be slow
+    # The reconciliation sweep (services/billing_tasks.py). One STK Query of the sweep is bounded by
+    # BILLING_RECONCILE_INTENT_TIMEOUT_S per request (token, query) — not the interactive 30 s — and the whole sweep
+    # by BILLING_RECONCILE_BUDGET_S, which stays under the task's soft time limit (CELERY_TASK_SOFT_TIME_LIMIT,
+    # 120 s) so the sweep ends itself, says what it did not reach, and the next one continues there.
+    # BILLING_RECONCILE_HORIZON_S: how long a pending payment is still asked about (on an escalating schedule)
+    # before it is handed to staff as "manual review". Daraja does not publish how long a CheckoutRequestID can be
+    # queried; 72 h is three times the longest entitlement a purchase buys (T3, 24 h) — to be confirmed against the
+    # live provider (a real-data question; the software is exercised with the fake adapter).
+    billing_reconcile_intent_timeout_s: float = 10.0
+    billing_reconcile_budget_s: float = 90.0
+    billing_reconcile_horizon_s: int = 259200
 
     # Checkout rate-limit (billing_architecture.md §10) — a user must not be able
     # to machine-gun STK prompts (cost + abuse). Fixed window, O(1) in Redis, keyed
@@ -437,6 +460,11 @@ class Settings(BaseSettings):
     # reconnects. Bounds server-side fan-out state so a forgotten open tab can't hold a subscriber
     # slot forever (anti-resource-leak). Client transparently re-opens. 0 disables the cap.
     contact_sse_max_connection_s: float = 3600.0
+    # Open streams per worker (middleware/admission.py). A stream does not hold a request slot once its response
+    # has started; it holds one of these. Derived from what an open stream costs: one Redis subscription, and one
+    # session decision on the request pool every contact_sse_heartbeat_s (20 s) — 200 streams are 10 decisions/s,
+    # a small share of the pool (10 + 20 connections). Beyond it: a fast 503, the client's EventSource retries.
+    contact_sse_max_streams: int = 200
     # Glow TTL (seconds) advertised to the frontend in the contact payload — the breath-then-fade
     # window after which a pin returns to the data ramp. No "contact ended" bookkeeping: a closed
     # tab simply never refreshes and the glow decays. Frontend clamps this defensively.
@@ -469,6 +497,12 @@ class Settings(BaseSettings):
     property_document_max_bytes: int = 20 * 1024 * 1024      # 20 MB
     # Most non-deleted documents one listing may hold.
     property_document_max_per_listing: int = 30
+    # /media/trade (shop / listing media of the trade app) — per user and per day (UTC). Derived from the route's
+    # own limits: one upload carries at most 20 images (10 MB each) and one video (250 MB); a day's allowance is
+    # TEN full uploads — 200 images, 10 videos — i.e. at most 200 × 10 MB + 10 × 250 MB = 4.5 GB per account per
+    # day instead of no bound at all. 0 disables a limit.
+    trade_media_daily_images: int = 200
+    trade_media_daily_videos: int = 10
     # Reminder lead times of the daily retention sweep (services/property_document_tasks.py).
     # The owner specified the periods themselves — available for four months within the six
     # months after upload; a floor plan never made available is deleted after six months — but
@@ -556,7 +590,23 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> list[str]:
         """Parsed CORS allow-list (CSV → list) for the CORSMiddleware in main.py."""
-        return [o.strip() for o in (self.cors_origins or "").split(",") if o.strip()]
+        return [o.strip().rstrip("/") for o in (self.cors_origins or "").split(",") if o.strip()]
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _cors_origins_are_exact_origins(cls, value: str) -> str:
+        """CORS_ORIGINS is a list of EXACT origins (scheme://host[:port]). The CORS layer answers with
+        Access-Control-Allow-Credentials: true; with a wildcard in the list it would echo ANY site's Origin back
+        beside it — every website could then read this API's authenticated responses from a signed-in visitor's
+        browser. A wildcard, a path, credentials or a bare host name refuses the start, in every environment."""
+        from urllib.parse import urlsplit
+        for origin in (o.strip() for o in (value or "").split(",") if o.strip()):
+            parts = urlsplit(origin)
+            if ("*" in origin or parts.scheme not in ("http", "https") or not parts.hostname or parts.username
+                    or parts.password or parts.path not in ("", "/") or parts.query or parts.fragment):
+                raise ValueError(f"CORS_ORIGINS: {origin!r} is not an exact origin (scheme://host[:port]); "
+                                 "wildcards are refused because credentials are allowed")
+        return value
 
     @field_validator("media_origins")
     @classmethod
@@ -634,6 +684,13 @@ class Settings(BaseSettings):
         t = self.twin_introspection_secret
         if t and t in (c, i):
             raise ValueError("TWIN_INTROSPECTION_SECRET must differ from the commerce and InSAR introspection secrets")
+        # The user-lookup bridge (POST /api/v1/commerce/users/lookup) is routed from the internet; the introspection
+        # secrets open the INTERNAL doors (/internal/auth, /internal/commerce — the latter answers phone numbers since
+        # 2026-12-22). One value for both would make the public route's secret a key to the internal ones.
+        u = self.commerce_users_lookup_secret
+        if u and u in (c, i, t, self.metrics_token):
+            raise ValueError("COMMERCE_USERS_LOOKUP_SECRET must differ from the introspection secrets and the "
+                             "metrics token")
         if int(self.otp_max_failures) < 1 or int(self.otp_send_max) < 1:
             raise ValueError("OTP_MAX_FAILURES and OTP_SEND_MAX must be at least 1")
         for name in ("otp_send_cooldown_s", "otp_ip_send_max", "auth_ip_attempt_max",
@@ -686,7 +743,9 @@ class Settings(BaseSettings):
                     "APP_ENV=development for a local stack). Refusing to start."
                 )
             for name in ("commerce_introspection_secret", "insar_introspection_secret",
-                         "twin_introspection_secret", "metrics_token"):
+                         "twin_introspection_secret", "metrics_token",
+                         # the S2S secret of the user-lookup bridge (hardening round 2026-12-22: it was not checked)
+                         "commerce_users_lookup_secret"):
                 value = getattr(self, name) or ""
                 if value and len(value) < _MIN_SECRET_KEY_LEN:
                     raise ValueError(f"{name.upper()} must be at least {_MIN_SECRET_KEY_LEN} "

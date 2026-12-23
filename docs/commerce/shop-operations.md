@@ -138,6 +138,7 @@ records; **discovery**: any signed-in person, published fields only.
 | `PATCH /listings/{listing_id}/stock`, `POST /sellers/me/stock/bulk-csv` | unchanged request / response; every change now writes an inventory-ledger row (reason `manual_adjustment` / `bulk_update`). A listing **with variants** is refused: `409 "listing-has-variants"` (stock moves per variant, §7.4); in the CSV such a row is a `422` naming the line |
 | `POST /shops/{shop_id}/listings`, `POST /posts` | unchanged; the listing is created `published` (as before) and an opening-balance ledger row is written |
 | `DELETE /listings/{listing_id}` | unchanged; additionally sets `catalogue_status = "removed"` |
+| `PATCH /listings/{listing_id}` | unchanged request / response; it keeps the rules of the catalogue routes (2026-12-23, H17): `409 "pricing-mode-with-variants"` (`pricing_mode = "bargain"` on an item with variants, as §5.5), `409 "price-required"` (a price below 1 on a **published** product whose price is at least 1 — the publication rule of §5.6; an edit that leaves an existing price of 0 alone is not refused). The row is locked for the edit, as the catalogue routes lock it |
 | `POST /orders` (legacy) | a listing with variants is refused `409 "This listing has variants: order it from the shop basket"`; a draft / withdrawn listing is `404` exactly like an inactive one today |
 | `POST /orders/{id}/settle` (legacy) | unchanged; the unit taken (or returned on a failed rail) now also writes a ledger row (`sale` / `sale_reversal`, reference `order`) |
 | `GET /me/saves` | **privacy fix (AC-C9-6):** `listing` no longer carries `stock_qty`, `low_stock_threshold`, `is_low_stock`, `intent_weight` (another seller's stock levels were exposed to any buyer). `is_out_of_stock` (availability) stays; `product_category` and `has_variants` are added. No frontend code read the removed fields. A saved item its shop **withdrew** is not listed until it is published again |
@@ -367,6 +368,9 @@ row `variant_conversion` (delta = −stock) in the same transaction; from then o
 
 `PATCH …/variants/{variant_id}` — any subset of `name`, `attributes`, `sku`, `price_cents`, `position` (0–999).
 `200` → item. `404 variant-not-found`; `409 variant-name-taken`; `409 variant-archived`.
+A name is unique within the item **whatever its case** ("Red" and "red" are one name), compared exactly (a name is
+not a pattern: "50%" and "a_b" are names). The database keeps it for every writer — a unique index on
+`(listing_id, lower(name))` (2026-12-23, H17); a rename runs under the item's row lock, as an addition does.
 
 `DELETE …/variants/{variant_id}` — archives the variant (`is_active: false`; history and past order lines keep
 it). `200` → item. `409 variant-has-stock` (adjust its stock to 0 first); `404 variant-not-found`.
@@ -449,7 +453,10 @@ Offer object:
   yet over per shop).
 * `PATCH /shops/{shop_id}/offers/{offer_id}` — `name`, `starts_at`, `ends_at` only (the value and scope of an
   offer are immutable: end it and create another). `200`. `404 offer-not-found`; `409 offer-ended`;
-  `422 offer-window-invalid` (also a new `ends_at` in the past — to stop an offer now, use `…/end`).
+  `422 offer-window-invalid` (also a new `ends_at` in the past — to stop an offer now, use `…/end`);
+  `409 offer-limit` when the edit would make an offer that is OVER (expired) run again and the shop already has 50
+  offers not yet over (2026-12-23, H17: the limit is counted under the shop's row lock, for a new offer and for a
+  revived one).
 * `POST /shops/{shop_id}/offers/{offer_id}/end` — ends it now (`ended_by`, `ended_at`). `200`. `409 offer-ended`.
 
 ---

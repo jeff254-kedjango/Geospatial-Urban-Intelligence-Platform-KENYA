@@ -35,7 +35,9 @@ served by owner-owned views that expose counts only — never the rows (``VIEWS`
 
 The principal's policies name commerce_app ONLY (a purpose role setting a principal gains nothing); the public-read
 policies name PUBLIC. Purpose roles (OD-28) get exactly their purpose's rows; nothing else names them:
-  commerce_sweeper     orders pending (REQUESTED / OFFERED / COUNTERED) → EXPIRED only; their events; the receipt
+  commerce_sweeper     orders pending (REQUESTED / OFFERED / COUNTERED) → EXPIRED only — and (H17-B3) a PRICE_LOCKED
+                       order past its lock_expires_at → EXPIRED; their events; (H17-F2) NON-financial idempotency
+                       keys past their expires_at: read / delete; the receipt
                        outbox; shop orders whose closed-shop acceptance window passed → cancelled by the system,
                        their stock returned, the notices (core/rls_acceptance.py)
   commerce_references  shops (update the building reference), shop_building_reviews, business_identity_events,
@@ -95,6 +97,8 @@ def _order_visible(column: str) -> str:
     return f"EXISTS (SELECT 1 FROM orders o WHERE o.id = {column})"  # nosec B608  # called only with literal column names of this module
 LISTED_SELLERS = "(SELECT s.id FROM sellers s WHERE s.weesstock_listed)"
 OPEN = "('REQUESTED', 'OFFERED', 'COUNTERED')"
+LOCK_EXPIRED = "status = 'PRICE_LOCKED' AND lock_expires_at IS NOT NULL AND lock_expires_at <= now()"
+KEY_EXPIRED = "expires_at IS NOT NULL AND expires_at <= now() AND scope NOT LIKE 'fin-%'"
 
 # Purpose → the role name of ops/db/privileges.py COMMERCE (unprefixed).
 PURPOSE_ROLES = {"app": "commerce_app", "sweeper": "commerce_sweeper", "references": "commerce_references",
@@ -228,6 +232,11 @@ POLICIES: tuple[Policy, ...] = (
     Policy("orders", "pe_sweeper_select", "SELECT", using=f"status IN {OPEN[:-1]}, 'EXPIRED')", to="sweeper"),
     Policy("orders", "pe_sweeper_expire", "UPDATE", using=f"status IN {OPEN}", check="status = 'EXPIRED'",
            to="sweeper"),
+    # H17-B3 (2026-12-23): a LOCKED price whose time has passed (orders.lock_expires_at, written with the lock) →
+    # EXPIRED, by the same sweeper — that move and no other: an order still inside its time is no row of this role.
+    Policy("orders", "pe_sweeper_locked_select", "SELECT", using=LOCK_EXPIRED, to="sweeper"),
+    Policy("orders", "pe_sweeper_locked_expire", "UPDATE", using=LOCK_EXPIRED, check="status = 'EXPIRED'",
+           to="sweeper"),
     Policy("orders", "pe_ranking_select", "SELECT", using="status = 'SETTLED'", to="ranking"),
     Policy("orders", "pe_weesstock_select", "SELECT", using=f"seller_id IN {LISTED_SELLERS}", to="weesstock"),
 
@@ -249,6 +258,11 @@ POLICIES: tuple[Policy, ...] = (
     # Granted by an administrative process (none in the API): the runtime role reads its user's own only.
     Policy("ranking_entitlements", "pe_user_select", "SELECT", using=f"user_uuid = {P}"),
     *_owner_rw("idempotency_keys", f"split_part(scope, ':', 2) = {P}", update=False, name="actor"),
+    # H17-F2 (2026-12-23): the sweeper deletes NON-financial keys whose time has passed (idempotency_keys.expires_at)
+    # — it reads and deletes those rows and no other; a financial key ("fin-*") has no expiry (CHECK) and is named
+    # out here as well.
+    Policy("idempotency_keys", "pe_sweeper_expired_select", "SELECT", using=KEY_EXPIRED, to="sweeper"),
+    Policy("idempotency_keys", "pe_sweeper_expired_delete", "DELETE", using=KEY_EXPIRED, to="sweeper"),
     Policy("listing_inquiries", "pe_party_select", "SELECT",
            using=f"from_user_uuid = {P} OR seller_id IN {MY_SELLERS}"),
     Policy("listing_inquiries", "pe_sender_insert", "INSERT", check=f"from_user_uuid = {P}"),
@@ -279,6 +293,19 @@ from PE.commerce.core.rls_operations import (  # noqa: E402
 
 POLICIES = POLICIES + tuple(Policy(table, name, command, using=using, check=check, to=to)
                             for table, name, command, using, check, to in OPERATIONS_POLICIES)
+
+# Contact visibility (Owner direction of 2026-12-22; services/contact_visibility.py). A shop's subscribers are read
+# by the people who OPERATE the shop (the Owner of its business and every membership in force that covers it — the
+# operators of core/rls_operations.py), so that an authorised MEMBER reaches the subscribers list and nobody of another
+# shop does: until now only the owner account read them (pe_read). Which member may see a subscriber's number is the
+# permission engine's (customers.phone.read) — the row holds no phone number. The follower alone records the notice
+# on its own subscription (pe_user_update); a shop can change no column of a subscription.
+from PE.commerce.core.rls_operations import OPERATED_SHOPS as _OPERATED_SHOPS  # noqa: E402
+
+POLICIES = POLICIES + (
+    Policy("shop_subscriptions", "pe_operator_read", "SELECT", using="shop_id IN " + _OPERATED_SHOPS),
+    Policy("shop_subscriptions", "pe_user_update", "UPDATE", using=f"user_uuid = {P}", check=f"user_uuid = {P}"),
+)
 
 # --- orders to money (M10 / WP-C10): financial records, delegations, receipts, the receipt outbox —
 # core/rls_financial.py (literal SQL; every table append-only; the Owner reads and writes none; Staff write only under

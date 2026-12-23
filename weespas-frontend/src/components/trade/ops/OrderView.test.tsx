@@ -27,7 +27,8 @@ describe('OrderView', () => {
 
   it('member view: the buyer’s name, and person ids with “(you)” on the viewer’s own', () => {
     render(<OrderView order={shopOrder({ history: [PLACED_EVENT, MEMBER_EVENT] })} me={MANAGER} />);
-    expect(screen.getByTestId('order-buyer')).toHaveTextContent('for Amina');
+    expect(screen.getByTestId('order-buyer')).toHaveTextContent('Buyer: Amina');
+    expect(screen.queryByTestId('buyer-phone-masked')).not.toBeInTheDocument();      // no contact block in this answer
     const [placed, accepted] = screen.getAllByTestId('order-event');
     expect(placed).toHaveTextContent('Customer');
     expect(placed).toHaveTextContent(CUSTOMER);
@@ -40,7 +41,7 @@ describe('OrderView', () => {
 
   it('member view without a buyer name: “a customer”', () => {
     render(<OrderView order={shopOrder({ buyer_name: null })} />);
-    expect(screen.getByTestId('order-buyer')).toHaveTextContent('for a customer');
+    expect(screen.getByTestId('order-buyer')).toHaveTextContent('Buyer: a customer');
   });
 
   it('member view: a cancellation names the role and the person', () => {
@@ -51,6 +52,27 @@ describe('OrderView', () => {
     expect(cancellation).toHaveTextContent(MANAGER);
     expect(cancellation).toHaveTextContent('(you)');
     expect(screen.getByTestId('order-cancel-reason')).toHaveTextContent('out of sukuma today');
+  });
+
+  it('member view: the buyer’s name as the account holds it and the PARTLY HIDDEN phone number (2026-12-22)', () => {
+    render(<OrderView order={shopOrder({ buyer_name: 'Francis',
+      buyer_contact: { name: 'Francis Nganga Ojwando', phone_masked: '+2547X86X13XX' } })} />);
+    const buyer = screen.getByTestId('order-buyer');
+    expect(buyer).toHaveTextContent('Buyer: Francis Nganga Ojwando');
+    expect(screen.getByTestId('buyer-phone-masked')).toHaveTextContent('+2547X86X13XX');
+    expect(buyer).toHaveTextContent('phone number partly hidden');          // said to a screen reader
+    expect(buyer.querySelector('a')).toBeNull();                            // nothing to call: it is not a number
+  });
+
+  it('member view: the contact block without a number shows the name only', () => {
+    render(<OrderView order={shopOrder({ buyer_contact: { name: 'Amina W.', phone_masked: null } })} />);
+    expect(screen.getByTestId('order-buyer')).toHaveTextContent('Buyer: Amina W.');
+    expect(screen.queryByTestId('buyer-phone-masked')).not.toBeInTheDocument();
+  });
+
+  it('customer view (the server sends the buyer fields as null): no buyer line at all', () => {
+    render(<OrderView order={shopOrder({ buyer_uuid: null, buyer_name: null, buyer_contact: null }, 'customer')} me={CUSTOMER} />);
+    expect(screen.queryByTestId('order-buyer')).not.toBeInTheDocument();
   });
 
   it('customer view: no buyer, the shop’s people are “The shop” with no person id, and never “(you)”', () => {

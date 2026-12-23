@@ -35,7 +35,7 @@ at an exact boundary. Endpoint concerns (auth, consent gating, audit logging) be
 router; the WeesStock listing/consent check is emphatically NOT this file's job — it computes
 the profile, it does not decide who may see it.
 
-**Cost.** ``compute_credit_profile`` issues a FIXED number of aggregate queries (currently 6),
+**Cost.** ``compute_credit_profile`` issues a FIXED number of aggregate queries (currently 5),
 independent of order/receipt count — every one is a grouped aggregate the DB answers from an
 index, never a row-by-row scan and never a per-order query. The 90-day revenue window rides
 ``ix_receipts_seller_issued (seller_id, issued_at)``; no new index is required.
@@ -102,6 +102,8 @@ W_TENURE = 0.08         # survivorship; weakest term — age alone doesn't repay
 # neighbourhood shop: below it a business is genuinely fledgling, at or above it revenue has
 # stopped being the differentiator and the other components carry the picture.
 REVENUE_SATURATION_CENTS = 150_000 * 100
+# The currency that bar is an amount of (H17-B2): revenue in any other currency is reported, never scored against it.
+SCORE_CURRENCY = "KES"
 
 # Tenure saturation. Two years of trading is treated as fully seasoned; beyond it, age adds
 # nothing to the credit question.
@@ -126,14 +128,16 @@ class CreditSignals:
     """Raw, un-weighted signals for one seller. Every field is a number a human can verify
     against the underlying rows — that verifiability IS the product (doctrine 3).
 
-    Money is integer cents throughout (S9). Currency is NOT mixed: see ``currency``.
+    Money is integer cents throughout (S9). Currency is NOT mixed: every money figure here is in ``currency``
+    alone (H17-B2); receipts in other currencies are listed in ``other_currency_revenue`` and are part of the
+    order COUNTS only.
     """
     seller_id: str
     # Verified revenue: settled receipts only.
     revenue_cents: int              # over REVENUE_WINDOW_DAYS
     recent_revenue_cents: int       # over RECENT_WINDOW_DAYS (nested inside the above)
-    currency: str                   # ISO-4217 of the receipts summed; "KES" when none
-    settled_orders: int             # count of settled orders in the revenue window
+    currency: str                   # ISO-4217 of the receipts summed (the dominant one); "KES" when none
+    settled_orders: int             # count of settled orders in the revenue window (every currency)
     failed_orders: int              # cancelled/expired/settlement-failed in the same window
     unique_buyers: int              # distinct buyers in the window
     repeat_buyers: int              # buyers with >1 settled order in the window
@@ -141,6 +145,10 @@ class CreditSignals:
     rating_count: int
     inquiries: int                  # demand signal: inbound inquiries in the window
     tenure_days: float              # since the seller row was created
+    # H17-B2: how many of the settled orders are the ones ``revenue_cents`` sums (those in ``currency``); None = all
+    revenue_orders: int | None = None
+    # (currency, net cents, receipts) of every OTHER currency in the window — reported, never added to a figure
+    other_currency_revenue: tuple[tuple[str, int, int], ...] = ()
 
     @property
     def total_orders(self) -> int:
@@ -162,8 +170,10 @@ class CreditSignals:
 
     @property
     def avg_order_value_cents(self) -> int:
-        """Mean settled order value, floor-divided to stay in integer cents (S9)."""
-        return (self.revenue_cents // self.settled_orders) if self.settled_orders > 0 else 0
+        """Mean settled order value, floor-divided to stay in integer cents (S9) — over the orders the revenue
+        sums (those in ``currency``), never over orders settled in another currency."""
+        orders = self.settled_orders if self.revenue_orders is None else self.revenue_orders
+        return (self.revenue_cents // orders) if orders > 0 else 0
 
     @property
     def revenue_trend(self) -> float | None:
@@ -275,13 +285,22 @@ def compute_credit_profile(
     recent_start = now - timedelta(days=RECENT_WINDOW_DAYS)
     seller_id = str(seller.id)
 
-    # 1) Verified revenue, both windows, in ONE grouped aggregate over the seller's receipts.
+    # 1) + 2) Verified revenue, both windows, PER CURRENCY, in ONE grouped aggregate over the seller's receipts.
     #    Receipts — not orders — because only a receipt proves the money actually moved.
     #    ``net_to_seller_cents`` is the honest number for underwriting: it is what the business
     #    actually received, with our 3% already removed.
     #    Rides ix_receipts_seller_issued (seller_id, issued_at).
-    revenue_row = (
+    #
+    #    H17-B2 (2026-12-23): amounts of different currencies are NEVER added. The figures were one sum over every
+    #    receipt, labelled with the dominant currency — KES and USD cents added and called KES. Now the revenue
+    #    figures are those of the DOMINANT currency (most receipts in the window; ties: alphabetical — the rule this
+    #    module and the market series already named), frozen on each receipt at issue time; receipts in any other
+    #    currency are reported beside them (``other_currency_revenue``) and count as settled orders (a completed
+    #    sale is a completed sale), but add nothing to a money figure.
+    per_currency = (
         db.query(
+            Receipt.currency,
+            func.count(Receipt.id),
             func.coalesce(func.sum(Receipt.net_to_seller_cents), 0),
             func.coalesce(
                 func.sum(
@@ -289,26 +308,21 @@ def compute_credit_profile(
                 ),
                 0,
             ),
-            func.count(Receipt.id),
         )
-        .filter(Receipt.seller_id == seller_id, Receipt.issued_at >= window_start)
-        .one()
-    )
-    revenue_cents = int(revenue_row[0] or 0)
-    recent_revenue_cents = int(revenue_row[1] or 0)
-    settled_orders = int(revenue_row[2] or 0)
-
-    # 2) Currency of those receipts. Summing across currencies would silently add KES to USD, so
-    #    we detect mixing and report the dominant one. Frozen at issue time on the receipt, so
-    #    this is the currency the money actually moved in.
-    currency_rows = (
-        db.query(Receipt.currency, func.count(Receipt.id))
         .filter(Receipt.seller_id == seller_id, Receipt.issued_at >= window_start)
         .group_by(Receipt.currency)
         .order_by(func.count(Receipt.id).desc(), Receipt.currency.asc())
         .all()
     )
-    currency = str(currency_rows[0][0]) if currency_rows else "KES"
+    settled_orders = sum(int(r[1] or 0) for r in per_currency)
+    if per_currency:
+        currency = str(per_currency[0][0])
+        revenue_orders = int(per_currency[0][1] or 0)
+        revenue_cents = int(per_currency[0][2] or 0)
+        recent_revenue_cents = int(per_currency[0][3] or 0)
+    else:
+        currency, revenue_orders, revenue_cents, recent_revenue_cents = SCORE_CURRENCY, 0, 0, 0
+    other_currency_revenue = tuple((str(r[0]), int(r[2] or 0), int(r[1] or 0)) for r in per_currency[1:])
 
     # 3) Failed orders in the same window — the fulfilment denominator's other half.
     failed_orders = int(
@@ -372,6 +386,8 @@ def compute_credit_profile(
         revenue_cents=revenue_cents,
         recent_revenue_cents=recent_revenue_cents,
         currency=currency,
+        revenue_orders=revenue_orders,
+        other_currency_revenue=other_currency_revenue,
         settled_orders=settled_orders,
         failed_orders=failed_orders,
         unique_buyers=unique_buyers,
@@ -383,7 +399,12 @@ def compute_credit_profile(
     )
 
     # Weighted sub-scores. Each is absolute — a fixed band, no peer set anywhere.
-    revenue_score = W_REVENUE * _saturating(float(revenue_cents), float(REVENUE_SATURATION_CENTS))
+    # The revenue bar is an amount of SCORE_CURRENCY: revenue in another currency cannot be measured against it (no
+    # exchange rate exists anywhere in this service, and inventing one would be inventing data) — the term is 0 and
+    # the composite is withheld below, with the reason.
+    revenue_comparable = currency == SCORE_CURRENCY
+    revenue_score = (W_REVENUE * _saturating(float(revenue_cents), float(REVENUE_SATURATION_CENTS))
+                     if revenue_comparable else 0.0)
     fulfilment_score = W_FULFILMENT * signals.fulfilment_rate
     repeat_score = W_REPEAT * signals.repeat_rate
     rating_score = W_RATING * _rating_term(rating, rating_count)
@@ -396,6 +417,8 @@ def compute_credit_profile(
         missing.append("settled_orders")
     if tenure_days < MIN_TENURE_DAYS:
         missing.append("tenure")
+    if not revenue_comparable:
+        missing.append("revenue_currency")      # H17-B2: a thin answer, not a wrong one
 
     score = (
         None if missing

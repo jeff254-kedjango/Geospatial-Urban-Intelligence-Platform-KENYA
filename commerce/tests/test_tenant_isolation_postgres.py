@@ -284,7 +284,9 @@ PRIVATE_ZERO = {t: 0 for t in ("businesses", "business_identity_events", "shop_b
                                # tests/test_review_moderation_postgres.py)
                                "review_reports", "review_moderation_cases", "review_disputes",
                                # 2026-12-20 (closed-shop acceptance): the order notices — none here
-                               "shop_order_notices", "shop_order_notice_attempts")}
+                               "shop_order_notices", "shop_order_notice_attempts",
+                               # H17-01 (2026-12-23): the delivery work tables — the dispatcher's alone, none here
+                               "receipt_outbox_due", "shop_order_notice_due")}
 NO_CONTEXT = {**PUBLIC, **PRIVATE_ZERO, "boost_grants": 1, "shop_sponsored_cap_overrides": 1}
 EXPECTED = {
     None: NO_CONTEXT,

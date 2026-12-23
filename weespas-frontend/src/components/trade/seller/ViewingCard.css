@@ -243,13 +243,6 @@
   white-space: nowrap;
 }
 
-.viewing-card__viewer-phone {
-  font-size: var(--fs-xs, 12px);
-  color: var(--color-primary-text, #2563eb);
-  text-decoration: none;
-}
-.viewing-card__viewer-phone:hover { text-decoration: underline; }
-
 /* -- History tab -- */
 
 .viewing-card__history {

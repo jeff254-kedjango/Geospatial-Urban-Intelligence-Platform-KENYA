@@ -154,7 +154,7 @@ def test_a_production_instance_serves_no_contract_and_no_documentation_page(api,
                     assert client.request(method, path).status_code == 404, (method, path)
                 assert client.get(path, headers=api.staff()).status_code == 404, path    # not for a signed-in user either
             assert client.get("/healthz").status_code == 200
-        assert sorted(r.path for r in app.routes if not r.path.startswith("/v1/")) == ["/healthz", "/readyz"]
+        assert sorted(r.path for r in app.routes if not r.path.startswith("/v1/")) == ["/healthz", "/readyz", "/readyz/bim", "/readyz/evidence"]   # H16: the readiness of the BIM and evidence stores
     finally:
         read.dispose()
         review.dispose()
@@ -215,7 +215,8 @@ SESSION_ROUTES = {("GET", "/v1/me"), ("GET", "/v1/assets"), ("POST", "/v1/assets
                   ("GET", "/v1/assets/{wsp_id}/history"), ("GET", "/v1/assets/{wsp_id}/state"),
                   ("GET", "/v1/assets/{wsp_id}/compare"), ("GET", "/v1/layers/{layer}/state"),
                   ("GET", "/v1/assets/{wsp_id}/integrated-risk")}
-OPEN_ROUTES = {("GET", "/healthz"), ("GET", "/readyz")}
+# H16 (2026-12-22): /readyz/bim and /readyz/evidence — readiness of the two file stores; no session, no record, not routed by the gateway
+OPEN_ROUTES = {("GET", "/healthz"), ("GET", "/readyz"), ("GET", "/readyz/bim"), ("GET", "/readyz/evidence")}
 
 
 def _dependencies(dependant, seen=None) -> set:
@@ -241,6 +242,8 @@ def test_the_route_inventory_is_exactly_this_and_every_data_route_requires_a_ses
     BIM routes added); 7 POST. (49 before M12.)
     Since M15 (2026-12-22): 73 application routes — the 9 M13 professional-verification routes and the M14 places
     status (both missing from this pin until 2026-12-22) and the 5 M15 history / integrated-risk routes; 12 POST. (58 before.)
+    Since the H16 hardening (2026-12-22): 75 — the 2 unauthenticated readiness probes of the file stores (/readyz/bim,
+    /readyz/evidence: no session, no record; not routed by the gateway) join /healthz and /readyz. (73 before.)
     Development adds 4 framework routes (the contract and its pages). Nothing is mounted: the 3D tiles are served by
     routes with the session dependency, not by a static mount. A route added without a session dependency fails here."""
     from fastapi.routing import APIRoute
@@ -251,7 +254,7 @@ def test_the_route_inventory_is_exactly_this_and_every_data_route_requires_a_ses
         if isinstance(r, APIRoute):
             for m in r.methods:
                 found[(m, r.path)] = _dependencies(r.dependant)
-    assert set(found) == REVIEWER_ROUTES | SESSION_ROUTES | CONTRIBUTOR_ROUTES | OPEN_ROUTES and len(found) == 73
+    assert set(found) == REVIEWER_ROUTES | SESSION_ROUTES | CONTRIBUTOR_ROUTES | OPEN_ROUTES and len(found) == 75
     for key in REVIEWER_ROUTES:
         assert {"reviewer", "authenticate"} <= found[key], key
     for key in CONTRIBUTOR_ROUTES:

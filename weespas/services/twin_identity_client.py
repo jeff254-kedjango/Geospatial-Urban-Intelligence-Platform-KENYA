@@ -49,6 +49,7 @@ from urllib3.util.retry import Retry
 from PE.ops import data_origin as O
 from PE.weespas.core.config import settings
 from PE.weespas.services import auth_service
+from PE.weespas.services import outbound
 
 FORMAT = "pe-twin-identity-verdicts/1"
 ELIGIBILITY_CONTRACT = "pe-twin-discovery-eligibility/1"
@@ -281,6 +282,8 @@ def check_identity(wsp_id: str, token: str, *, deadline: Optional[float] = None)
 # and refreshes the entries — so a withdrawn identity leaves the map within the client's revalidation period and the
 # lists within CACHE_TTL_S.
 _cache: dict[tuple, tuple[float, dict]] = {}
+# verdict reasons that mean "the Twin did not answer" (they count towards its circuit breaker — services/outbound.py)
+_OUTAGE_REASONS = frozenset({"twin-timeout", "twin-unreachable", "twin-error"})
 _cache_lock = threading.Lock()
 
 
@@ -337,24 +340,34 @@ def verify_identities(wsp_ids: Iterable[str], sub: str, *, sid: Optional[str], e
         ids = [w for w in ids if w not in out]
         if not ids:
             return out
-    token = mint_identity_token(sub, sid, epoch)
-    budget = DEADLINE_S if deadline_s is None else max(0.1, min(float(deadline_s), DEADLINE_S))
-    deadline = time.monotonic() + budget
-    pool = ThreadPoolExecutor(max_workers=min(MAX_PARALLEL, len(ids)), thread_name_prefix="twin-identity")
+    # ONE guarded unit per batch (services/outbound.py): the batch fans out up to MAX_PARALLEL reads, so the Twin's
+    # bulkhead counts batches, and its breaker hears one outcome per batch. A refusal is "unverified" — fail closed.
     try:
-        futures = {pool.submit(check_identity, w, token, deadline=deadline): w for w in ids}
-        done, _pending = wait(futures, timeout=budget + 0.5)
-        for f, w in futures.items():
-            if f in done:
-                try:
-                    out[w] = f.result()
-                except Exception:  # noqa: BLE001 — never a yes; the code only
-                    out[w] = verdict(w, UNVERIFIED, "error")
-            else:
-                out[w] = verdict(w, UNVERIFIED, "twin-timeout")
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
-        del token
+        with outbound.call(outbound.TWIN) as guard:
+            token = mint_identity_token(sub, sid, epoch)
+            budget = DEADLINE_S if deadline_s is None else max(0.1, min(float(deadline_s), DEADLINE_S))
+            deadline = time.monotonic() + budget
+            pool = ThreadPoolExecutor(max_workers=min(MAX_PARALLEL, len(ids)), thread_name_prefix="twin-identity")
+            try:
+                futures = {pool.submit(check_identity, w, token, deadline=deadline): w for w in ids}
+                done, _pending = wait(futures, timeout=budget + 0.5)
+                for f, w in futures.items():
+                    if f in done:
+                        try:
+                            out[w] = f.result()
+                        except Exception:  # noqa: BLE001 — never a yes; the code only
+                            out[w] = verdict(w, UNVERIFIED, "error")
+                    else:
+                        out[w] = verdict(w, UNVERIFIED, "twin-timeout")
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
+                del token
+            if any(out[w].get("reason") in _OUTAGE_REASONS for w in ids):
+                guard.fail()
+    except outbound.DependencyUnavailable:
+        for w in ids:
+            out.setdefault(w, verdict(w, UNVERIFIED, "twin-unreachable"))
+        return out
     for w in ids:
         _remember(sub, sid, epoch, out[w])
     return out

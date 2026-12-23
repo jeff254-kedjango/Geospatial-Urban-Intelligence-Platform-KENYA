@@ -8,8 +8,8 @@ Guarantees:
   * **Exactly once per order.** Issuance is idempotent: if a receipt already exists for the
     order (a replayed settle, or a belt-and-braces re-call) it is returned unchanged, never
     duplicated. The UNIQUE(order_id) constraint is the hard backstop.
-  * **Snapshot, not a join.** The listing title/currency are frozen at issue time; a later
-    listing edit/delete cannot rewrite history. If the listing was already removed, we still
+  * **Snapshot, not a join.** The listing title is frozen at issue time and the currency is the
+    ORDER's (the one its price was locked in — H17-B1); a later listing edit/delete cannot rewrite history. If the listing was already removed, we still
     issue (a sale that happened must be receiptable) with a neutral placeholder title.
   * **Money is split here once** from the order's SACRED locked price:
     net_to_seller = gross − commission. Integer cents only (S9); never recomputed elsewhere.
@@ -81,7 +81,11 @@ def issue_receipt(db: Session, order, *, chain_tip_hash: str) -> Receipt:
 
     listing = db.query(Listing).filter(Listing.id == order.listing_id).one_or_none()
     title = listing.title if listing is not None else _REMOVED_LISTING_TITLE
-    currency = listing.currency if listing is not None else "KES"
+    # H17-B1 (2026-12-23): the receipt is issued in the currency the price was LOCKED in — the order's own
+    # (models/order.py ``Order.currency``, written when the order was opened) — not in whatever the listing says at
+    # settle time. The listing is asked only for an order that carries none (written before the column existed and
+    # not backfilled).
+    currency = getattr(order, "currency", None) or (listing.currency if listing is not None else "KES")
 
     receipt = Receipt(
         order_id=order.id,

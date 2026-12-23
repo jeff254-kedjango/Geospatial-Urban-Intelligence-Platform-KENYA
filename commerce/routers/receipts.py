@@ -54,5 +54,5 @@ def my_receipts(
         db, principal.sub, as_seller=(role == "seller"), cursor=cursor, limit=page_size,
     )
     return schemas.ReceiptPage(
-        items=[schemas.to_receipt_out(r, db) for r in rows], next_cursor=next_cursor,
+        items=schemas.to_receipt_page(rows, db), next_cursor=next_cursor,
     )

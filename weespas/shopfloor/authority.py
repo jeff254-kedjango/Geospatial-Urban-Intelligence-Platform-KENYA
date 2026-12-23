@@ -36,6 +36,7 @@ from urllib3.util.retry import Retry
 
 from PE.weespas.core import db_context
 from PE.weespas.core.config import settings
+from PE.weespas.services import outbound
 from PE.weespas.services.auth_service import create_commerce_token, current_sid
 from PE.weespas.shopfloor import config as cfg
 
@@ -129,7 +130,7 @@ def _call(user, method: str, path: str) -> dict:
                                   sid=sid, ttl_seconds=TOKEN_TTL_S)
     timeout = float(settings.commerce_read_timeout_s)
     try:
-        resp = _http.request(method, f"{settings.commerce_public_url}{path}",
+        resp = outbound.send(outbound.COMMERCE, _http.request, method, f"{settings.commerce_public_url}{path}",
                              headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
                              timeout=(min(timeout, 2.0), timeout), allow_redirects=False)
     except requests.RequestException:
@@ -163,6 +164,9 @@ def _shop(doc: dict, shop_id: str) -> ShopIdentity:
 
 
 def _path(shop_id: str, tail: str) -> str:
+    from PE.weespas.services.commerce_read_client import one_path_segment
+    if not one_path_segment(str(shop_id)):
+        raise Denied(NOT_FOUND)             # "." / "..": no shop — and it would address another Commerce route
     return f"/api/v1/shops/{quote(str(shop_id), safe='')}/shop-floor/{tail}"
 
 

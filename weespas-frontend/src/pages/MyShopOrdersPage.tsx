@@ -194,7 +194,7 @@ const MyShopOrdersPage: React.FC = () => {
   const { orderId } = useParams<{ orderId?: string }>();
   return (
     <TeamShell title={orderId ? 'Order' : 'My orders'} eyebrow="Shop orders" nav={<Nav back={!!orderId} />}
-               gateText="Sign in to see your orders." gateNext="trade">
+               gateText="Sign in to see your orders." gateNext="trade" sessionAction="load your orders">
       {(session) => (orderId ? <OrderDetail key={orderId} session={session} orderId={orderId} /> : <OrdersList session={session} />)}
     </TeamShell>
   );

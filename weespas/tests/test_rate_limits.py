@@ -31,8 +31,19 @@ def _setup(world):
 def test_the_limits_are_explicit_configurable_and_marked_as_the_owners_decision(world, monkeypatch):
     assert set(cfg.LIMIT_DEFAULTS) == {"prompt_member", "prompt_member_hour", "prompt_pair", "prompt_pair_hour",
                                        "prompt_customer", "message_conversation", "message_user", "attachment_user",
-                                       "call_customer", "report_user"}
+                                       "call_customer", "report_user",
+                                       # contact visibility (Owner direction of 2026-12-22): a block WITHOUT a
+                                       # conversation writes a row for any shop id, so it is bounded — explicit,
+                                       # configurable and reported as awaiting the Owner like every other limit
+                                       "block_user"}
     assert all(lim.count > 0 and lim.window_s > 0 and what and why for lim, what, why in cfg.LIMIT_DEFAULTS.values())
+    assert cfg.limit("block_user") == cfg.Limit(60, 3600)
+    monkeypatch.setenv("SHOPFLOOR_LIMIT_BLOCK_USER", "5/600")
+    assert cfg.limit("block_user") == cfg.Limit(5, 600)
+    monkeypatch.setenv("SHOPFLOOR_LIMIT_BLOCK_USER", "garbage")
+    assert cfg.limit("block_user") == cfg.Limit(60, 3600)                         # a bad value is not "no limit"
+    status = world.client.get(f"{API}/status", headers=world.h(world.user("Limits Reader"))).json()["limits"]
+    assert set(status) == set(cfg.LIMIT_DEFAULTS) and status["block_user"]["status"] == "NEEDS OWNER DECISION"
     assert cfg.limit("message_conversation") == cfg.Limit(20, 60)
     monkeypatch.setenv("SHOPFLOOR_LIMIT_MESSAGE_CONVERSATION", "5/30")
     assert cfg.limit("message_conversation") == cfg.Limit(5, 30)

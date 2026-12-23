@@ -189,3 +189,73 @@ export function imgSrcSources(config: ImagePolicyConfig): string[] {
 export function contentSecurityPolicy(config: ImagePolicyConfig): string {
   return `img-src ${imgSrcSources(config).join(' ')}`;
 }
+
+// ── The response headers a host sends with every file of this application ───────────────────
+//
+// UX sweep F-01 (2026-12-22): a page of another origin could show the signed-in application in a frame — the only
+// policy shipped was `img-src`, and `frame-ancestors` cannot be delivered by the <meta> the build writes. These are
+// HEADERS: the dev and preview servers send them (vite.config.ts), and a deployment's host must
+// (deploy/weespas-frontend.conf includes deploy/snippets/frontend-security-headers.conf, which
+// scripts/image-csp.test.mjs compares with this list).
+//
+// The image policy keeps its own header, byte-identical to the build's <meta> (scripts/image-csp.mjs verifies
+// exactly that), so framing is refused by X-Frame-Options — honoured by every browser this application supports —
+// rather than by a second Content-Security-Policy header beside it.
+export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Content-Type-Options': 'nosniff',
+};
+
+/** Where the web fonts come from while they are not self-hosted (index.html; UX sweep F-06). */
+export const FONT_STYLE_ORIGIN = 'https://fonts.googleapis.com';
+export const FONT_FILE_ORIGIN = 'https://fonts.gstatic.com';
+
+export interface ApplicationPolicyConfig extends ImagePolicyConfig {
+  /** VITE_CONNECT_ORIGINS: the other origins the application calls — the Commerce API (its address reaches the page
+   *  at run time, from the Weespas bridge, so the build must be told) and any further API. Bare origins, like
+   *  VITE_MEDIA_ORIGINS. */
+  connectOrigins?: string;
+  /** `'sha256-…'` sources of the inline scripts index.html carries (the theme pre-paint). */
+  inlineScriptHashes?: readonly string[];
+  /** The fonts are served from the application's own origin (public/fonts/, scripts/fetch_fonts.sh): the font host
+   *  is then not in the policy at all. */
+  selfHostedFonts?: boolean;
+}
+
+/**
+ * The WHOLE policy this application is meant to run under: everything from its own origin, and beyond it only what
+ * is named — the API(s) it calls, the media origins, the map tiles, the font host. No inline script except the
+ * hashed theme pre-paint, no plugin content, no foreign form target, no foreign frame around it.
+ *
+ * It is delivered as `Content-Security-Policy-Report-Only` (vite.config.ts on the preview server; a host may do the
+ * same): the browser REPORTS what it would refuse (`securitypolicyviolation`; e2e/security.sweep.cjs counts them)
+ * and refuses nothing. It becomes the enforced policy — replacing the img-src-only one in the <meta> and the header —
+ * once a full run of the browser journeys reports no violation with VITE_CONNECT_ORIGINS set for the deployment.
+ * Until then the ENFORCED protections are the image policy and SECURITY_HEADERS above.
+ *
+ * `style-src 'unsafe-inline'`: React writes `style` attributes and Leaflet positions its tiles with them; no inline
+ * <style> or script depends on it.
+ */
+export function applicationContentSecurityPolicy(config: ApplicationPolicyConfig): string {
+  const apiOrigin = httpOrigin(config.apiBaseUrl);
+  const api = apiOrigin ? [apiOrigin] : [];
+  const media = configuredMediaOrigins(config.mediaOrigins);
+  const connect = configuredMediaOrigins(config.connectOrigins);
+  const list = (sources: readonly string[]) => [...new Set(sources)].join(' ');
+  return [
+    "default-src 'self'",
+    `script-src ${list(["'self'", ...(config.inlineScriptHashes ?? [])])}`,
+    `style-src ${list(["'self'", "'unsafe-inline'", ...(config.selfHostedFonts ? [] : [FONT_STYLE_ORIGIN])])}`,
+    `font-src ${list(["'self'", ...(config.selfHostedFonts ? [] : [FONT_FILE_ORIGIN]), 'data:'])}`,
+    `img-src ${imgSrcSources(config).join(' ')}`,
+    `media-src ${list(["'self'", ...api, ...media, 'blob:', 'data:'])}`,
+    `connect-src ${list(["'self'", ...api, ...connect])}`,
+    "worker-src 'self' blob:",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}

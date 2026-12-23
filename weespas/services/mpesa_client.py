@@ -12,18 +12,47 @@ invoked when configured.
 from __future__ import annotations
 
 import base64
+import contextlib
+import contextvars
 import logging
 from datetime import datetime, timezone
 
 import requests
 
 from PE.weespas.core.config import settings
+from PE.weespas.services import outbound
 
 logger = logging.getLogger(__name__)
 
 
+# A tighter per-request timeout for a caller that must not wait the interactive MPESA_TIMEOUT_S (the reconciliation
+# sweep: one stalled intent must not hold the others — services/billing_tasks.py). Never loosens the setting.
+_timeout_override: contextvars.ContextVar[float | None] = contextvars.ContextVar("mpesa_timeout", default=None)
+
+
+@contextlib.contextmanager
+def bounded(timeout_s: float):
+    token = _timeout_override.set(float(timeout_s))
+    try:
+        yield
+    finally:
+        _timeout_override.reset(token)
+
+
+def _timeout() -> float:
+    override = _timeout_override.get()
+    base = float(settings.mpesa_timeout_s)
+    return base if override is None else max(0.1, min(base, override))
+
+
 class MpesaError(RuntimeError):
     """A Daraja call failed (network, auth, or a non-OK response body)."""
+
+
+class MpesaOutcomeUnknown(MpesaError):
+    """The STK Push request was SENT and no usable answer came back (a read timeout, a dropped connection, a 5xx,
+    an unreadable body). Daraja may have accepted it — the customer may be looking at the PIN prompt right now and
+    may pay — so this is NOT "the push failed". The caller must not record the purchase as failed."""
 
 
 def _timestamp() -> str:
@@ -44,10 +73,10 @@ def get_access_token() -> str:
     operation — simple and correct. (A 50-min cache is a later optimisation.)"""
     url = f"{settings.mpesa_host}/oauth/v1/generate?grant_type=client_credentials"
     try:
-        resp = requests.get(
-            url,
+        resp = outbound.send(
+            outbound.DARAJA, requests.get, url,
             auth=(settings.mpesa_consumer_key, settings.mpesa_consumer_secret),
-            timeout=settings.mpesa_timeout_s,
+            timeout=_timeout(),
         )
         resp.raise_for_status()
         token = resp.json().get("access_token")
@@ -82,13 +111,24 @@ def stk_push(*, phone: str, amount: int, account_ref: str, description: str) -> 
     }
     url = f"{settings.mpesa_host}/mpesa/stkpush/v1/processrequest"
     try:
-        resp = requests.post(url, json=payload,
+        resp = outbound.send(outbound.DARAJA, requests.post, url, json=payload,
                              headers={"Authorization": f"Bearer {token}"},
                              timeout=settings.mpesa_timeout_s)
-        resp.raise_for_status()
-        body = resp.json()
+    except requests.ConnectTimeout as e:
+        raise MpesaError(f"stk_push failed: {e}") from e          # never connected: nothing was sent
     except requests.RequestException as e:
-        raise MpesaError(f"stk_push failed: {e}") from e
+        # sent (or possibly sent) and no answer: Daraja may have accepted the push
+        raise MpesaOutcomeUnknown(f"stk_push outcome unknown: {e}") from e
+    if resp.status_code >= 500:
+        raise MpesaOutcomeUnknown(f"stk_push outcome unknown: HTTP {resp.status_code}")
+    try:
+        resp.raise_for_status()
+    except requests.RequestException as e:
+        raise MpesaError(f"stk_push failed: {e}") from e          # a 4xx is Daraja's refusal
+    try:
+        body = resp.json()
+    except ValueError as e:
+        raise MpesaOutcomeUnknown(f"stk_push outcome unknown: unreadable answer ({e})") from e
     # Daraja returns ResponseCode "0" on a successfully *accepted* request (not yet paid).
     if str(body.get("ResponseCode", "")) != "0":
         raise MpesaError(f"stk_push rejected: {body}")
@@ -97,7 +137,8 @@ def stk_push(*, phone: str, amount: int, account_ref: str, description: str) -> 
 
 def stk_query(*, checkout_request_id: str) -> dict:
     """Query the status of a prior STK Push (the reconciliation path for a lost
-    callback). Returns the Daraja response; `ResultCode` 0 means the user paid."""
+    callback). Returns the Daraja response; `ResultCode` 0 means the user paid.
+    Each of its two requests (token, query) is bounded by MPESA_TIMEOUT_S, or by `bounded(...)` around the call."""
     token = get_access_token()
     ts = _timestamp()
     payload = {
@@ -108,9 +149,9 @@ def stk_query(*, checkout_request_id: str) -> dict:
     }
     url = f"{settings.mpesa_host}/mpesa/stkpushquery/v1/query"
     try:
-        resp = requests.post(url, json=payload,
+        resp = outbound.send(outbound.DARAJA, requests.post, url, json=payload,
                              headers={"Authorization": f"Bearer {token}"},
-                             timeout=settings.mpesa_timeout_s)
+                             timeout=_timeout())
         resp.raise_for_status()
         return resp.json()
     except requests.RequestException as e:

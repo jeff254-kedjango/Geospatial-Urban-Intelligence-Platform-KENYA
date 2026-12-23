@@ -39,6 +39,7 @@ from sqlalchemy.orm import Session
 
 from PE.weespas.core.config import settings
 from PE.weespas.models.insar_link import StructuralFlag, FLAG_NONE
+from PE.weespas.services import outbound
 
 logger = logging.getLogger(__name__)
 
@@ -180,8 +181,12 @@ def trigger_rebuild(aoi_code: str) -> bool:
         headers={"Content-Type": "application/json", "X-Admin-Token": token},
     )
     try:
-        with urllib.request.urlopen(req, timeout=settings.insar_control_timeout_s) as resp:
-            return 200 <= resp.status < 300
+        # guarded (services/outbound.py): a stalled control API costs a flag write its timeout a few times, then
+        # the breaker answers at once; DependencyUnavailable is an OSError — "rebuild deferred" like any outage
+        with outbound.call(outbound.INSAR) as guard:
+            with urllib.request.urlopen(req, timeout=settings.insar_control_timeout_s) as resp:
+                guard.status(resp.status)
+                return 200 <= resp.status < 300
     except (urllib.error.URLError, OSError, ValueError) as e:
         logger.warning("InSAR rebuild trigger failed for aoi=%s (flag exported, rebuild "
                        "deferred to operator): %s", aoi_code, e)

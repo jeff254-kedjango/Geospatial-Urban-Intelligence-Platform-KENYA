@@ -9,7 +9,12 @@ import uuid
 import shutil
 from pathlib import Path
 
-from PE.weespas.services.image_processing import process_property_images_batch, process_property_video
+from PE.weespas.services.image_processing import (
+    ImageRefused, check_image_bytes, process_property_images_batch, process_property_video, strip_image_metadata,
+)
+from PE.weespas.core.config import settings
+from PE.weespas.services import entitlement_service
+from PE.weespas.services.celery_helpers import safe_delay
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Path as PathParam, status
 from sqlalchemy.orm import Session
@@ -79,6 +84,11 @@ def upload_images(
     if len(files) > 20:
         raise HTTPException(status_code=400, detail="Maximum 20 images per upload")
 
+    # Serialised per listing: "is there a main image?" and "which position is next?" are answered and acted on
+    # under the listing's row lock. Two simultaneous uploads to a listing without images both read "no main
+    # image" and both wrote one (nothing in the schema refuses a second), with the same positions.
+    db.query(Property.id).filter(Property.id == property_id).with_for_update(key_share=True).first()
+
     has_main = db.query(PropertyImage).filter(
         PropertyImage.property_id == property_id,
         PropertyImage.is_main == True,
@@ -91,46 +101,69 @@ def upload_images(
     )
 
     created = []
-    for i, file in enumerate(files):
-        if file.content_type not in ALLOWED_IMAGE_TYPES:
-            raise HTTPException(
-                status_code=400,
-                detail=f"'{file.filename}' has unsupported type '{file.content_type}'. Allowed: JPEG, PNG, WebP, AVIF.",
+    written: list[Path] = []          # files of THIS request: all of them go if the request does not commit
+    try:
+        for i, file in enumerate(files):
+            if file.content_type not in ALLOWED_IMAGE_TYPES:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"'{file.filename}' has unsupported type '{file.content_type}'. Allowed: JPEG, PNG, WebP, AVIF.",
+                )
+
+            # At most the limit (+1 byte, to tell "too large") is ever read into memory — never the whole part,
+            # whatever its size.
+            content = file.file.read(MAX_IMAGE_SIZE + 1)
+            if len(content) > MAX_IMAGE_SIZE:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"'{file.filename}' exceeds 10 MB limit.",
+                )
+            # The declared type is the client's word. The bytes must BE an image of an accepted format, within
+            # the pixel bound — checked on the header, before anything is stored or decoded.
+            # … and what is stored — this file is PUBLIC under /uploads — carries no metadata: where the photo
+            # was taken (EXIF GPS), device, time, XMP / IPTC. The upload as it arrived is never written.
+            try:
+                check_image_bytes(content)
+                content = strip_image_metadata(content)
+            except ImageRefused:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"'{file.filename}' is not a JPEG, PNG, WebP or AVIF image this service accepts.",
+                )
+
+            ext = (file.filename or "image.jpg").rsplit(".", 1)[-1].lower()
+            if ext not in ("jpg", "jpeg", "png", "webp", "avif"):
+                ext = "jpg"
+            filename = f"{uuid.uuid4().hex}.{ext}"
+            filepath = IMAGE_DIR / filename
+
+            written.append(filepath)
+            with open(filepath, "wb") as f:
+                f.write(content)
+
+            image = PropertyImage(
+                property_id=property_id,
+                url=f"/uploads/images/{filename}",
+                thumbnail_url=f"/uploads/images/{filename}", # This will be updated by the worker later
+                original_filename=(file.filename or "")[:255] or None,
+                file_size=len(content),
+                mime_type=file.content_type,
+                order=next_order + i,
+                is_main=(not has_main and i == 0),
             )
+            db.add(image)
+            created.append(image)
+            if not has_main and i == 0:
+                has_main = True
 
-        # Read into memory and check size
-        content = file.file.read()
-        if len(content) > MAX_IMAGE_SIZE:
-            raise HTTPException(
-                status_code=400,
-                detail=f"'{file.filename}' exceeds 10 MB limit.",
-            )
-
-        ext = (file.filename or "image.jpg").rsplit(".", 1)[-1].lower()
-        if ext not in ("jpg", "jpeg", "png", "webp", "avif"):
-            ext = "jpg"
-        filename = f"{uuid.uuid4().hex}.{ext}"
-        filepath = IMAGE_DIR / filename
-
-        with open(filepath, "wb") as f:
-            f.write(content)
-
-        image = PropertyImage(
-            property_id=property_id,
-            url=f"/uploads/images/{filename}",
-            thumbnail_url=f"/uploads/images/{filename}", # This will be updated by the worker later
-            original_filename=file.filename,
-            file_size=len(content),
-            mime_type=file.content_type,
-            order=next_order + i,
-            is_main=(not has_main and i == 0),
-        )
-        db.add(image)
-        created.append(image)
-        if not has_main and i == 0:
-            has_main = True
-
-    db.commit()
+        db.commit()
+    except BaseException:
+        # A later file of the batch was refused, or the commit failed: no row of this request exists, so no file
+        # of it may stay (a file without a row is public under /uploads and reachable by no clean-up).
+        db.rollback()
+        for path in written:
+            path.unlink(missing_ok=True)
+        raise
     batch_payload = []
     for img in created:
         db.refresh(img)
@@ -139,7 +172,9 @@ def upload_images(
             "image_id": img.id,
         })
     if batch_payload:
-        process_property_images_batch.delay(batch_payload)
+        # safe_delay: the rows are committed — a broker outage must not turn the upload into a 500 that the
+        # client retries (every retry stored the images again)
+        safe_delay(process_property_images_batch, batch_payload)
 
     return {
         "uploaded": len(created),
@@ -219,10 +254,6 @@ def upload_video(
             detail=f"Unsupported video type '{file.content_type}'. Allowed: MP4, WebM, MOV.",
         )
 
-    content = file.file.read()
-    if len(content) > MAX_VIDEO_SIZE:
-        raise HTTPException(status_code=400, detail="Video exceeds 100 MB limit.")
-
     # Generate unique filename
     ext = (file.filename or "video.mp4").rsplit(".", 1)[-1].lower()
     if ext not in ("mp4", "webm", "mov"):
@@ -230,34 +261,45 @@ def upload_video(
     filename = f"{uuid.uuid4().hex}.{ext}"
     filepath = VIDEO_DIR / filename
 
-    # 1. Save file to disk
-    with open(filepath, "wb") as f:
-        f.write(content)
+    # 1. Save file to disk — STREAMED, the limit enforced while writing (peak memory: one chunk). It used to be
+    #    `file.file.read()`: the whole part in memory before its size was looked at.
+    try:
+        size = _stream_to_disk(file, filepath, MAX_VIDEO_SIZE)
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_413_REQUEST_ENTITY_TOO_LARGE:
+            raise HTTPException(status_code=400, detail="Video exceeds 100 MB limit.")   # this route's answer
+        raise
 
-    # Calculate order
-    next_order = (
-        db.query(PropertyVideo)
-        .filter(PropertyVideo.property_id == property_id)
-        .count()
-    )
+    try:
+        # Calculate order — under the listing's row lock (see upload_images)
+        db.query(Property.id).filter(Property.id == property_id).with_for_update(key_share=True).first()
+        next_order = (
+            db.query(PropertyVideo)
+            .filter(PropertyVideo.property_id == property_id)
+            .count()
+        )
 
-    # 2. Create the Database Record
-    video = PropertyVideo(
-        property_id=property_id,
-        url=f"/uploads/videos/{filename}",
-        thumbnail_url=None,  # Worker will fill this in
-        title=file.filename,
-        file_size=len(content),
-        mime_type=file.content_type,
-        order=next_order,
-    )
-    db.add(video)
-    db.commit()
+        # 2. Create the Database Record
+        video = PropertyVideo(
+            property_id=property_id,
+            url=f"/uploads/videos/{filename}",
+            thumbnail_url=None,  # Worker will fill this in
+            title=(file.filename or "")[:255] or None,
+            file_size=size,
+            mime_type=file.content_type,
+            order=next_order,
+        )
+        db.add(video)
+        db.commit()
+    except BaseException:
+        db.rollback()
+        filepath.unlink(missing_ok=True)       # no row: the file must not stay (public, and nothing would remove it)
+        raise
     db.refresh(video)
 
     # 3. TRIGGER CELERY TASK
-    # We pass the ID so the worker can update the DB later
-    process_property_video.delay(str(filepath), video.id)
+    # We pass the ID so the worker can update the DB later (safe_delay: the row is committed — see upload_images)
+    safe_delay(process_property_video, str(filepath), video.id)
 
     return {
         "id": video.id,
@@ -350,6 +392,22 @@ def _stream_to_disk(upload: UploadFile, dest: Path, max_bytes: int) -> int:
         raise
 
 
+def _seconds_to_utc_midnight() -> int:
+    import time
+    return max(1, 86400 - int(time.time()) % 86400)
+
+
+def _is_video_container(path: Path) -> bool:
+    """The first bytes ARE an ISO-BMFF file (MP4 / MOV: a `ftyp` box first) or a Matroska / WebM file (EBML magic).
+    The declared content type is the client's word; a file stored under /uploads/trade/videos is public."""
+    try:
+        with open(path, "rb") as fh:
+            head = fh.read(12)
+    except OSError:
+        return False
+    return (len(head) >= 12 and head[4:8] == b"ftyp") or head[:4] == b"\x1a\x45\xdf\xa3"
+
+
 def _safe_ext(filename: str | None, allowed: set[str], default: str) -> str:
     ext = (filename or f"file.{default}").rsplit(".", 1)[-1].lower()
     return ext if ext in allowed else default
@@ -376,6 +434,24 @@ def upload_trade_media(
     if not images and video is None:
         raise HTTPException(status_code=400, detail="Provide at least one image or a video.")
 
+    # The day's allowance of this account (core/config.py: TRADE_MEDIA_DAILY_IMAGES / _VIDEOS), reserved atomically
+    # BEFORE anything is written and given back if the upload is refused or fails.
+    user_id = str(current_user.id)
+    reserved: list[tuple[str, int]] = []
+    for action, amount, limit, what in (
+            ("trade-media-images", len(images), int(settings.trade_media_daily_images), "images"),
+            ("trade-media-videos", 1 if video is not None else 0, int(settings.trade_media_daily_videos), "videos")):
+        if amount and not entitlement_service.reserve_daily_quota(action, user_id, amount, limit=limit):
+            for done_action, done_amount in reserved:
+                entitlement_service.release_daily_quota(done_action, user_id, done_amount)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={"code": "daily_upload_limit",
+                        "message": f"You have reached today's upload limit of {limit} {what}. Try again tomorrow."},
+                headers={"Retry-After": str(_seconds_to_utc_midnight())})
+        if amount:
+            reserved.append((action, amount))
+
     saved_images: list[dict] = []
     written_paths: list[Path] = []
     try:
@@ -385,16 +461,34 @@ def upload_trade_media(
                     status_code=400,
                     detail=f"'{file.filename}' has unsupported type '{file.content_type}'. Allowed: JPEG, PNG, WebP, AVIF.",
                 )
+            # The same door as a listing image: a bounded read (never the whole part, whatever its size), the
+            # bytes must BE an accepted image within the pixel bound, and what is stored — PUBLIC under /uploads
+            # — carries no metadata (EXIF GPS: where the seller's photo was taken). The upload as it arrived is
+            # never written.
+            content = file.file.read(MAX_IMAGE_SIZE + 1)
+            if len(content) > MAX_IMAGE_SIZE:
+                raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                                    detail=f"'{file.filename}' exceeds 10 MB limit.")
+            try:
+                check_image_bytes(content)
+                content = strip_image_metadata(content)
+            except ImageRefused:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"'{file.filename}' is not a JPEG, PNG, WebP or AVIF image this service accepts.",
+                )
             ext = _safe_ext(file.filename, _IMAGE_EXT, "jpg")
             filename = f"{uuid.uuid4().hex}.{ext}"
             dest = TRADE_IMAGE_DIR / filename
-            size = _stream_to_disk(file, dest, MAX_IMAGE_SIZE)
             written_paths.append(dest)
+            with open(dest, "wb") as out:
+                out.write(content)
+            size = len(content)
             url = f"/uploads/trade/images/{filename}"
             saved_images.append({
                 "url": url,
                 "thumbnail_url": url,  # transcode deferred (v2) — no DB row to update
-                "original_filename": file.filename,
+                "original_filename": (file.filename or "")[:255] or None,
                 "file_size": size,
                 "mime_type": file.content_type,
             })
@@ -409,8 +503,11 @@ def upload_trade_media(
             ext = _safe_ext(video.filename, _VIDEO_EXT, "mp4")
             filename = f"{uuid.uuid4().hex}.{ext}"
             dest = TRADE_VIDEO_DIR / filename
-            size = _stream_to_disk(video, dest, MAX_TRADE_VIDEO_SIZE)
             written_paths.append(dest)
+            size = _stream_to_disk(video, dest, MAX_TRADE_VIDEO_SIZE)
+            if not _is_video_container(dest):
+                raise HTTPException(status_code=400,
+                                    detail="The video is not an MP4, WebM or MOV file this service accepts.")
             url = f"/uploads/trade/videos/{filename}"
             saved_video = {
                 "url": url,
@@ -420,9 +517,12 @@ def upload_trade_media(
                 "mime_type": video.content_type,
             }
     except BaseException:
-        # A later file failing must not leave earlier files orphaned — roll back the whole upload.
+        # A later file failing must not leave earlier files orphaned — roll back the whole upload, and give the
+        # day's allowance back.
         for p in written_paths:
             p.unlink(missing_ok=True)
+        for action, amount in reserved:
+            entitlement_service.release_daily_quota(action, user_id, amount)
         raise
 
     return {

@@ -23,6 +23,7 @@ import { buildTimeline, type CycleSection } from './timelineCycle';
 import type { CommerceSession, FeedItem } from '../../api/commerce';
 import type { PropertyShort } from '../../api/shorts';
 import './MobileTradeTimeline.css';
+import LoadError from '../ui/LoadError';
 
 const MemoCard = React.memo(ProductCard);
 
@@ -129,7 +130,7 @@ const MobileTradeTimeline: React.FC<Props> = ({ session, lat, lng, onSelectSelle
       <h2 className="tp-timeline__title">Posts near you</h2>
       {widenNote && <p className="product-feed__widen-note" role="status">{widenNote}</p>}
       {feed.isLoading && <div className="product-feed__state" role="status"><RadarLoader size="md" decorative className="radar-loader--flush" />Finding posts near you…</div>}
-      {feed.isError && <div className="product-feed__state product-feed__state--error" role="alert"><p>Couldn’t load the posts. {feed.error?.message ?? ''}</p></div>}
+      {feed.isError && <LoadError what="the posts" error={feed.error} testId="timeline-error" />}
       {!feed.isLoading && !feed.isError && feed.items.length === 0 && (
         <p className="product-feed__state" role="status" data-testid="timeline-no-posts">No posts near you yet — be the first to write one.</p>
       )}

@@ -327,6 +327,64 @@ class ReceiptDeliveryAttempt(Base):
     )
 
 
+class ReceiptOutboxDue(Base):
+    """The dispatcher's WORK TABLE (H17-01, 2026-12-23): one row per receipt event that still has work to do — small,
+    whatever the number of delivered events. ``receipt_outbox`` and ``receipt_delivery_attempts`` stay append-only and
+    the delivery state stays DERIVED from the attempts; this row only says WHEN the dispatcher looks at the event next.
+
+      written   by the database, in the transaction that writes the event (trigger ``trg_receipt_outbox_due_enqueue``
+                on ``receipt_outbox``): ``next_attempt_at`` = now, ``attempts`` = 0 — no event without its work row;
+      claimed   by a dispatcher, ``FOR UPDATE SKIP LOCKED`` in ``next_attempt_at`` order: it takes a lease
+                (``next_attempt_at`` moves to the lease's end, ``claim_token`` names the claim) and commits BEFORE it
+                sends anything — no lock is held across the network call;
+      settled   in the transaction that appends the attempt's rows: deleted when the event reached the inbox, else
+                ``attempts`` + 1 and ``next_attempt_at`` = the end of the backoff, or NULL (parked: the attempts are
+                exhausted — the event is ``failed`` and waits for an operator; it is never deleted undelivered).
+
+    A dispatcher that dies between the send and the record leaves the lease to lapse: the event is sent again
+    (at-least-once; the consumer answers ``duplicate``). Who may do what: core/rls_financial.py (DELIVERY_DUE_*)."""
+    __tablename__ = "receipt_outbox_due"
+
+    event_id = Column(String(64), ForeignKey("receipt_outbox.id"), primary_key=True)
+    next_attempt_at = Column(DateTime(timezone=True), nullable=True)          # NULL: parked (attempts exhausted)
+    attempts = Column(Integer, nullable=False, default=0, server_default="0")  # attempts recorded so far
+    claim_token = Column(String(32), nullable=True)                           # the claim that holds the lease
+
+    __table_args__ = (
+        Index("ix_receipt_outbox_due_next", "next_attempt_at", "event_id"),
+        CheckConstraint("attempts >= 0", name="ck_receipt_outbox_due_attempts"),
+    )
+
+
+def delivery_due_sqlite_ddl(event_table: str, due_table: str, attempts_table: str, fk: str) -> tuple[str, str]:
+    """SQLite (development / tests) spelling of the work table's two database rules — PostgreSQL: core/rls_financial.py
+    ``delivery_due_ddl``: (1) the trigger that writes the work row with its event (due at once: the earlier of the
+    event's own time and the database's clock), (2) the backfill of the events that were undelivered when the work
+    table was created (an upgrade): due now, with the attempts they already made. Literal table names only."""
+    return (
+        f"CREATE TRIGGER IF NOT EXISTS trg_{event_table}_due_enqueue AFTER INSERT ON {event_table} FOR EACH ROW "  # nosec B608  # module constants only
+        f"BEGIN INSERT OR IGNORE INTO {due_table} (event_id, next_attempt_at, attempts) "
+        "VALUES (NEW.id, MIN(NEW.created_at, datetime('now') || '.000000'), 0); END",
+        f"INSERT OR IGNORE INTO {due_table} (event_id, next_attempt_at, attempts) "  # nosec B608  # module constants only
+        f"SELECT o.id, COALESCE((SELECT MAX(a.attempted_at) FROM {attempts_table} a WHERE a.{fk} = o.id), o.created_at), "
+        f"COALESCE((SELECT MAX(a.attempt) FROM {attempts_table} a WHERE a.{fk} = o.id), 0) FROM {event_table} o "
+        f"WHERE NOT EXISTS (SELECT 1 FROM {attempts_table} a WHERE a.{fk} = o.id AND a.channel = 'in_app' "
+        "AND a.status IN ('delivered', 'duplicate'))",
+    )
+
+
+def install_delivery_due_sqlite(due, attempts, event_table: str, fk: str) -> None:
+    """Create the two rules above with the work table itself (``after_create``: a new database, or the upgrade of one
+    that predates the work table — exactly once, when the table appears). ``due`` / ``attempts``: the mapped classes."""
+    from sqlalchemy import DDL, event
+    due.__table__.add_is_dependent_on(attempts.__table__)        # the backfill reads the attempts
+    for stmt in delivery_due_sqlite_ddl(event_table, due.__tablename__, attempts.__tablename__, fk):
+        event.listen(due.__table__, "after_create", DDL(stmt.replace("%", "%%")).execute_if(dialect="sqlite"))
+
+
+install_delivery_due_sqlite(ReceiptOutboxDue, ReceiptDeliveryAttempt, "receipt_outbox", "outbox_id")
+
+
 class ReceiptStatutoryReference(Base):
     """A statutory invoice reference linked to a receipt (IC-10). A receipt is never edited, so the link is a row.
     No runtime role may write it (core/rls_financial.py): whether, when and how one is recorded is OD-34."""

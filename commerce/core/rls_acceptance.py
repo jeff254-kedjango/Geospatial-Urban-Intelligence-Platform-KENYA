@@ -118,3 +118,18 @@ DO $$ BEGIN
 END $$
 """,
 )
+
+
+# ----------------------------- the notices' delivery work table (H17-01, 2026-12-23) -----------------------------
+# ``shop_order_notice_due`` (models/operations.py) — the mechanism, its guard and its bounds are the receipt outbox's:
+# core/rls_financial.py "the delivery work tables" (the two functions are installed there, before these triggers).
+# The notices are written by persons (the buyer, an operator of the shop) AND by the worker (the ``expired`` notice).
+from PE.commerce.core.rls_financial import (  # noqa: E402
+    delivery_due_ddl, delivery_due_guards, delivery_due_policies,
+)
+
+NOTICE_DUE_TABLE = "shop_order_notice_due"
+NOTICE_DUE_GUARDS = delivery_due_guards("shop_order_notices", NOTICE_DUE_TABLE)
+ACCEPTANCE_POLICIES = ACCEPTANCE_POLICIES + delivery_due_policies(NOTICE_DUE_TABLE, event_writers=("app", "sweeper"))
+ACCEPTANCE_GUARD_DDL = ACCEPTANCE_GUARD_DDL + (
+    delivery_due_ddl("shop_order_notices", NOTICE_DUE_TABLE, "shop_order_notice_attempts", "notice_id"),)

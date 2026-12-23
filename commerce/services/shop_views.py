@@ -243,23 +243,37 @@ class ViewHistoryPage:
 
 
 def _decode_cursor(cursor: Optional[str]) -> Optional[tuple[datetime, str]]:
-    """Decode an opaque keyset cursor into (viewed_at, event_id). Format: 'ISO|id'. Returns
-    None for None or malformed cursors (a malformed cursor is treated as "start from the top"
-    rather than raising — a stale cursor from a client is a normal event, not a bug)."""
+    """Decode the keyset cursor into (viewed_at, event_id). None for no cursor; a cursor that cannot be read is
+    422 ``cursor-invalid`` (H17, 2026-12-23) — it was treated as "start from the top": a client whose cursor was
+    damaged on the way got page 1 again, with a next cursor, for ever.
+
+    Two forms are read: the opaque one this module emits (``operations.encode_cursor``: URL-safe base64, nothing a
+    query string can damage), and the previous ``ISO|id`` — also with the ``+`` of its UTC offset turned into a
+    space, which is what a client that did not percent-encode it sends (``+00:00`` is every PostgreSQL timestamp)."""
+    from PE.commerce.services import operations
     if not cursor:
         return None
-    try:
-        iso, event_id = cursor.split("|", 1)
-        dt = datetime.fromisoformat(iso)
+    if "|" in cursor:
+        iso, _, event_id = cursor.partition("|")
+        try:
+            dt = datetime.fromisoformat(iso.strip().replace(" ", "+"))
+        except ValueError:
+            raise operations.OperationError(422, "cursor-invalid")
+        if not event_id:
+            raise operations.OperationError(422, "cursor-invalid")
         return _ensure_aware(dt), event_id
-    except (ValueError, AttributeError):
-        return None
+    iso, event_id = operations.decode_cursor(cursor, 2)
+    try:
+        return _ensure_aware(datetime.fromisoformat(iso)), event_id
+    except ValueError:
+        raise operations.OperationError(422, "cursor-invalid")
 
 
 def _encode_cursor(row: ShopViewEvent) -> str:
     """Encode the keyset cursor for the next page: the (viewed_at, id) of the LAST row on this
-    page. The caller passes this back verbatim."""
-    return f"{row.viewed_at.isoformat()}|{row.id}"
+    page, opaque (URL-safe). The caller passes this back verbatim."""
+    from PE.commerce.services import operations
+    return operations.encode_cursor(row.viewed_at.isoformat(), row.id)
 
 
 def list_view_history(

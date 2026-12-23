@@ -147,6 +147,8 @@ const SearchPanel: React.FC<SearchPanelProps> = ({ filters, onChange, onSearch, 
         className={`search-filter__locate ${locating ? 'locating' : ''} ${located ? 'located' : ''}`}
         onClick={handleLocationClick}
         disabled={locating}
+        // the label is hidden on phones (icon-only): the button keeps its name (axe button-name — UX sweep F-14)
+        aria-label={locating ? 'Locating…' : located ? 'Location set' : 'Search My Location'}
         data-testid="search-locate"
       >
         <Icon name="crosshair" size={18} />

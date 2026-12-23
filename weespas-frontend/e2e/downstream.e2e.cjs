@@ -218,6 +218,9 @@ test.describe('commerce with an authenticated browser session', () => {
  *  minted for the deep-link (read off the navigation, before InSAR strips it from the URL). */
 async function openRiskMapViaUi(page, isMobile) {
   const nav = page.waitForRequest((r) => r.isNavigationRequest() && r.url().startsWith(INSAR_WEB));
+  // (UX sweep F-20, 2026-12-22) the hand-over token travels in the URL FRAGMENT now — never sent to the InSAR host, so not in
+  // the navigation request's URL: it is read from the Weespas answer that minted it (the page's own call).
+  const minted = page.waitForResponse((r) => /\/insar\/session-token(\?|$)/.test(r.url()) && r.status() === 200);
   if (isMobile) {
     // 2026-12-20: the phone menu is the bottom dock's centre button → a full-screen sheet of service tiles
     await page.getByRole('button', { name: 'Open menu' }).click();
@@ -227,8 +230,9 @@ async function openRiskMapViaUi(page, isMobile) {
     await page.locator('button.navbar__help-trigger').hover();
     await page.getByRole('menuitem', { name: /InSAR/ }).click();
   }
-  const wt = new URL((await nav).url()).searchParams.get('wt');
+  const wt = (await (await minted).json()).token;
   expect(wt).toBeTruthy();
+  expect(new URL((await nav).url()).searchParams.has('wt'), 'the token is not in the request the InSAR host receives').toBe(false);
   await expect(page.getByRole('button', { name: /Download CSV/ })).toBeVisible({ timeout: 30_000 });
   return wt;
 }
@@ -383,13 +387,15 @@ test.describe('InSAR with a revoked Weespas session', () => {
 
     // Sign in again → Weespas mints a fresh token → straight back onto the map.
     const back = page.waitForRequest((r) => r.isNavigationRequest() && r.url().startsWith(INSAR_WEB));
+    const mintedAgain = page.waitForResponse((r) => /\/insar\/session-token(\?|$)/.test(r.url()) && r.status() === 200);
     // On the sign-in page the redirect landed on (it carries ?next=insar — no fresh page.goto).
     const c = card(page);
     await c.getByRole('button', { name: 'Email', exact: true }).click();
     await c.getByLabel('Email').fill(person.email);
     await c.getByLabel('Password', { exact: true }).fill('insar-elsewhere-1');
     await c.getByRole('button', { name: 'Sign In', exact: true }).click();
-    const freshWt = new URL((await back).url()).searchParams.get('wt');
+    const freshWt = (await (await mintedAgain).json()).token;
+    await back;
     expect(freshWt).not.toBe(wt);
     await expect(page.getByRole('button', { name: /Download CSV/ })).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(2000);

@@ -31,7 +31,8 @@ import { AttachmentImage } from '../components/shopfloor/ShopFloorMessage';
 import { ShopFloorThread } from '../components/shopfloor/ShopFloorThread';
 import { useMicConsent } from '../components/shopfloor/MicConsent';
 import { resetMicConsent } from '../components/shopfloor/mic';
-import { CONSOLE_POLL_MS, formatElapsed, formatListTime, formatTime, reconcileById, sameJson } from '../components/shopfloor/format';
+import { pollDelay } from '../components/shopfloor/store';
+import { CONSOLE_IDLE_POLL_MS, CONSOLE_POLL_MS, formatElapsed, formatListTime, formatTime, reconcileById, sameJson } from '../components/shopfloor/format';
 import { DevBadge, MicIndicator, SfAvatar } from '../components/shopfloor/ui';
 import Icon from '../components/ui/Icon';
 import { shopOpsPath } from '../components/trade/ops/opsPaths';
@@ -87,7 +88,9 @@ const PresenceEntry: React.FC<{
   serverTime: string;
   canOpenConversations: boolean;
   onOpenConversation: (id: string) => void;
-}> = ({ token, shopId, entry, latestPrompt, serverTime, canOpenConversations, onOpenConversation }) => {
+  /** The prompt was accepted by the service: the console reads its state at once. */
+  onSent?: () => void;
+}> = ({ token, shopId, entry, latestPrompt, serverTime, canOpenConversations, onOpenConversation, onSent }) => {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -101,6 +104,7 @@ const PresenceEntry: React.FC<{
     setText('');                    // the text does not stay on this page
     try {
       await sendPrompt(token, shopId, entry.presence_ref, body);
+      onSent?.();
     } catch (err) {
       setError(promptErrorText(err));
     } finally {
@@ -165,7 +169,7 @@ const CustomerCard: React.FC<{ token: string; shopId: string; conversationId: st
       <span className="sfc-customer__line">{present ? 'In the shop now' : 'Not in the shop'}</span>
       <span className="sfc-customer__phone" data-testid="sfc-customer-phone">
         <Icon name="phone" size={14} />
-        {profile.phone_shared && profile.phone ? `Phone: ${profile.phone}` : 'Phone not shared'}
+        Phone numbers are not shown in chats
       </span>
     </div>
   );
@@ -274,9 +278,20 @@ export const ShopFloorConsole: React.FC<{ token: string; shopId: string }> = ({ 
   const threadRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  // The console's sync cadence (UX sweep F-04): every second only while a conversation is open in the thread pane;
+  // otherwise every 2.5 s (presence, a ringing call and prompt states still arrive well inside their windows).
+  // Failures back off (doubling, 60 s at most), and a REFUSAL — 403 / 404: no authority in this shop — ends the loop:
+  // a Staff member's console used to ask once a second for an answer that was 403 every time.
+  const threadOpen = useRef(false);
+  threadOpen.current = activeId !== null;
+  /** A prompt of this shop is still counting down: its state must be followed second by second. */
+  const promptLive = useRef(false);
+  /** Ask again NOW (after an action of this page — a prompt was sent). */
+  const syncNow = useRef<() => void>(() => {});
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let failures = 0;
     setSync(null);
     setDenied(false);
     setError(null);
@@ -286,6 +301,7 @@ export const ShopFloorConsole: React.FC<{ token: string; shopId: string }> = ({ 
       if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
         try {
           const doc = await fetchShopSync(token, shopId);
+          failures = 0;
           if (stopped) return;
           // keep the identity of what did not change, so the memoised rows and panels skip their render
           setSync((prev) => (prev ? {
@@ -297,6 +313,7 @@ export const ShopFloorConsole: React.FC<{ token: string; shopId: string }> = ({ 
           setPatched(null);
           setDenied(false);
           setError(null);
+          promptLive.current = doc.prompts.some((p) => p.state === 'pending');
           const ringing = new Set(doc.calls.filter((c) => c.state === 'ringing').map((c) => c.id));
           const unread = new Map(doc.conversations.map((c) => [c.id, c.unread] as const));
           if (seen.current) {
@@ -308,15 +325,21 @@ export const ShopFloorConsole: React.FC<{ token: string; shopId: string }> = ({ 
           seen.current = { ringing, unread };
         } catch (err) {
           if (stopped) return;
-          if (err instanceof ShopFloorError && (err.status === 403 || err.status === 404)) {
+          if (err instanceof ShopFloorError && (err.status === 401 || err.status === 403 || err.status === 404)) {
             setDenied(true);
             setSync(null);
-          } else {
-            setError(sfMessageOf(err));
+            return;                                   // refused: asking again cannot change it (until the shop / session does)
           }
+          failures += 1;
+          setError(sfMessageOf(err));
         }
       }
-      if (!stopped) timer = setTimeout(tick, CONSOLE_POLL_MS);
+      if (!stopped) timer = setTimeout(tick, pollDelay(threadOpen.current || promptLive.current ? CONSOLE_POLL_MS : CONSOLE_IDLE_POLL_MS, failures));
+    };
+    syncNow.current = () => {
+      if (stopped || timer === null) return;          // a request is already in flight (or the loop has ended)
+      clearTimeout(timer);
+      void tick();
     };
     void tick();
     return () => {
@@ -475,7 +498,8 @@ export const ShopFloorConsole: React.FC<{ token: string; shopId: string }> = ({ 
                   {sync.presence.map((entry) => (
                     <PresenceEntry key={entry.presence_ref} token={token} shopId={shopId} entry={entry}
                       latestPrompt={latestPromptOf(entry.presence_ref)} serverTime={sync.server_time}
-                      canOpenConversations={capabilities.conversations} onOpenConversation={openConversation} />
+                      canOpenConversations={capabilities.conversations} onOpenConversation={openConversation}
+                      onSent={() => syncNow.current()} />
                   ))}
                 </ul>
               )}

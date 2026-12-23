@@ -11,9 +11,9 @@ Two surfaces:
 
   * POST /commerce/users/lookup  — the COMMERCE → WEESPAS direction, added for the seller-
     console Viewing Card (§8 Chunk C+). Commerce takes a list of viewer uuids from
-    shop_view_events, calls this endpoint, and gets back {display_name, avatar_url, phone}
-    for each existing user — ``phone`` only for a person who switched on "share my phone number
-    with shops" (PRIV-SHOP-07; see UserSummary). NO user auth involved (commerce is the caller, not a browser);
+    shop_view_events, calls this endpoint, and gets back {display_name, avatar_url} for each
+    existing user — never a phone number (Owner direction of 2026-12-22; see UserSummary). NO
+    user auth involved (commerce is the caller, not a browser);
     S2S auth is a shared-secret header (X-Service-Secret). Fail-closed: if the secret is
     unset in config, the endpoint 503s so a dev env can't silently accept a wrong secret.
 
@@ -72,19 +72,17 @@ _MAX_LOOKUP_UUIDS = 100
 
 
 class UserSummary(BaseModel):
-    """One viewer's summary.
+    """One viewer's summary: the display name and the avatar. NO PHONE NUMBER, for anybody.
 
-    `phone` (PRIV-SHOP-07; M12 / WP-C12, 2026-12-17): present ONLY for a person who switched on the explicit
-    setting ``share_phone_with_shops`` (users table; default false; weespas/shopfloor — GET/PUT
-    /shopfloor/me/settings). Without it the phone number does not leave Weespas: it is withheld HERE, at the source,
-    whatever Commerce would do with it. Following a shop is not consent to share a phone number (OD-25): Commerce's
-    followers-only rule (commerce/services/live_viewers.py) still applies on top and can only narrow further.
-    ``display_name`` / ``avatar_url`` are unchanged by this revision (the Viewing Card's existing behaviour; the
-    presence-visibility default for shops is OD-36, open)."""
+    Owner direction of 2026-12-22 (it replaces PRIV-SHOP-07 of 2026-12-17 and the account-wide setting
+    ``share_phone_with_shops``, which is retired): this bridge names the people on a shop's Viewing Card — presence —
+    and presence never carries a phone number. What a shop may learn of a number (the partial form for a buyer, the
+    full number for a subscriber who accepted the notice) is answered by ONE other door, service to service on the
+    internal prefix: ``POST /internal/commerce/contacts`` (routers/internal_commerce.py,
+    services/contact_visibility.py). (The presence-visibility default for shops is OD-36, open.)"""
     uuid: str
     display_name: str
     avatar_url: str | None = None
-    phone: str | None = None
 
 
 class UserLookupRequest(BaseModel):
@@ -104,7 +102,11 @@ def _require_service_secret(x_service_secret: str | None = Header(default=None))
     configured = settings.commerce_users_lookup_secret
     if not configured:
         raise HTTPException(status_code=503, detail="Service bridge not configured")
-    if not x_service_secret or not hmac.compare_digest(configured, x_service_secret):
+    # Compared as BYTES: hmac.compare_digest refuses two str values when either holds a non-ASCII character
+    # (TypeError), which answered 500 to a header such as "sécret" instead of the 401 every other wrong secret
+    # gets (hardening round 2026-12-22; tests/test_users_lookup_bridge.py).
+    if not x_service_secret or not hmac.compare_digest(configured.encode("utf-8"),
+                                                       x_service_secret.encode("utf-8")):
         raise HTTPException(status_code=401, detail="Invalid service credentials")
 
 
@@ -128,14 +130,7 @@ def users_lookup(
     rows = db.query(User).filter(User.id.in_(unique_uuids)).all()
     return UserLookupResponse(
         items=[
-            UserSummary(
-                uuid=u.id,
-                display_name=u.name,
-                avatar_url=u.avatar,
-                # Withheld at the source unless the person chose to share it with shops (PRIV-SHOP-07): no setting,
-                # no phone number leaves Weespas. Commerce's followers-only rule can only narrow this further.
-                phone=u.phone if u.share_phone_with_shops else None,
-            )
+            UserSummary(uuid=u.id, display_name=u.name, avatar_url=u.avatar)
             for u in rows
         ],
     )

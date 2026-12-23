@@ -260,8 +260,26 @@ class ShopSubscription(Base):
     # Python-side default so a future "my follows" keyset cursor round-trips on SQLite (see
     # core.database.utcnow); server_default is the DB-side fallback.
     created_at = Column(DateTime(timezone=True), default=utcnow, server_default=func.now())
+    # Contact visibility (Owner direction of 2026-12-22; services/contact_visibility.py). Subscribing to a shop lets
+    # the shop see the subscriber's FULL phone number — but only with the notice the person accepted, recorded HERE
+    # with the subscription: which version, when, and where it was accepted ('subscribe': the confirmation of the
+    # follow action; 'existing': the one-time prompt of a subscription that predates the rule). All NULL = a
+    # subscription whose notice was never accepted (every row that existed before the rule): it exposes nothing.
+    phone_notice_version = Column(String(32), nullable=True)
+    phone_notice_accepted_at = Column(DateTime(timezone=True), nullable=True)
+    phone_notice_source = Column(String(12), nullable=True)
+    # When Weespas — where the number lives — confirmed that it recorded this subscription's grant AND filed the
+    # person's inbox notification (one transaction there). NULL: not confirmed yet → the number is not asked for.
+    phone_notified_at = Column(DateTime(timezone=True), nullable=True)
+    # A subscription that predates the rule: when its follower was notified of the change (once per person).
+    phone_change_notified_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
+        # the notice is recorded whole or not at all, and a confirmation exists only for an accepted notice
+        CheckConstraint("(phone_notice_version IS NULL) = (phone_notice_accepted_at IS NULL)",
+                        name="ck_shop_sub_notice_whole"),
+        CheckConstraint("phone_notified_at IS NULL OR phone_notice_accepted_at IS NOT NULL",
+                        name="ck_shop_sub_notified_needs_notice"),
         # One follow per (user, shop): makes toggle_follow idempotent + powers the count/membership.
         UniqueConstraint("user_uuid", "shop_id", name="uq_shop_sub_user_shop"),
         # "my follows" keyset, newest-first, scoped to the caller.

@@ -4,6 +4,7 @@
 // server-side to the caller (weespas/routers/memos.py); the admin calls need the staff or admin role
 // (403 otherwise).
 import { fetchJson, API_BASE_URL, handleSessionExpired } from './config';
+import { errorFromResponse } from './errors';
 
 const authHeaders = (token: string) => ({ Authorization: `Bearer ${token}` });
 
@@ -58,10 +59,7 @@ export async function dismissMemo(token: string, id: string): Promise<void> {
     headers: authHeaders(token),
   });
   if (res.status === 401) handleSessionExpired(token);
-  if (!res.ok) {
-    const text = await res.text().catch(() => res.statusText);
-    throw new Error(`Request failed: ${res.status} ${res.statusText} - ${text}`);
-  }
+  if (!res.ok) throw await errorFromResponse(res);
 }
 
 // ---- staff / admin ------------------------------------------------------------------------------

@@ -239,6 +239,12 @@ def test_fresh_install_and_every_later_boot(new_db):
         ("permission_decisions", "trg_permission_decisions_guard"),
         ("receipt_delivery_attempts", "trg_receipt_delivery_attempts_append_only"),
         ("receipt_outbox", "trg_receipt_outbox_append_only"),
+        # H17-01 (2026-12-23; core/rls_financial.py RECEIPT_DUE_GUARDS, core/rls_acceptance.py NOTICE_DUE_GUARDS): the
+        # delivery work tables — the enqueue trigger on each event table, the guard and the TRUNCATE refusal on each
+        # work table, registered too (pin extended)
+        ("receipt_outbox", "trg_receipt_outbox_due_enqueue"),
+        ("receipt_outbox_due", "trg_receipt_outbox_due_guard"),
+        ("receipt_outbox_due", "trg_receipt_outbox_due_no_truncate"),
         ("receipt_statutory_references", "trg_receipt_statutory_references_append_only"),
         # M13 / WP-C13 (AC-C13-2; core/rls_moderation.py MODERATION_GUARDS): five more guards, registered too
         ("review_disputes", "trg_review_disputes_guard"), ("review_disputes", "trg_review_disputes_no_truncate"),
@@ -251,7 +257,10 @@ def test_fresh_install_and_every_later_boot(new_db):
         ("shop_order_lines", "trg_shop_order_lines_append_only"),
         # 2026-12-20 (closed-shop acceptance, core/rls_acceptance.py ACCEPTANCE_GUARDS) — pinned 2026-12-21 (m13-moderation)
         ("shop_order_notice_attempts", "trg_shop_order_notice_attempts_append_only"),
+        ("shop_order_notice_due", "trg_shop_order_notice_due_guard"),
+        ("shop_order_notice_due", "trg_shop_order_notice_due_no_truncate"),
         ("shop_order_notices", "trg_shop_order_notices_append_only"),
+        ("shop_order_notices", "trg_shop_order_notices_due_enqueue"),
         ("shop_orders", "trg_shop_orders_guard"),
         ("shop_receipts", "trg_shop_receipts_append_only"), ("shop_receipts", "trg_shop_receipts_guard"),
         ("shops", "trg_shops_business_immutable"), ("shops", "trg_shops_location_revision"),

@@ -9,6 +9,7 @@ import { useAwaitingShopOrders, useShopOrderAction } from '../../../../hooks/use
 import type { CommerceSession } from '../../../../api/commerce';
 import type { PermissionsMineOut } from '../../../../api/governance';
 import { CANCEL_REASON_MAX, CANCEL_REASON_MIN, OPS_PERMISSION, type ShopOrder } from '../../../../api/shopOperations';
+import BuyerContact from '../../ops/BuyerContact';
 import AcceptanceStatus from '../../ops/AcceptanceStatus';
 import { OpsRefusal } from '../../ops/OpsRefusal';
 import { formatMoney, methodLabel, permits } from '../../ops/opsText';
@@ -37,7 +38,7 @@ const AwaitingCard: React.FC<Props & { order: ShopOrder; onElapsed: () => void }
     <li className="acc-card acc-card--awaiting" data-testid="awaiting-order" data-order-id={order.id}>
       <AcceptanceStatus acceptance={order.acceptance} viewer="shop" onElapsed={onElapsed} bare />
       <p className="acc-queue__meta">
-        <strong>{order.buyer_name || 'A customer'}</strong>{' · '}{order.line_count} line{order.line_count === 1 ? '' : 's'}
+        <strong><BuyerContact order={order} /></strong>{' · '}{order.line_count} line{order.line_count === 1 ? '' : 's'}
         {' · '}{formatMoney(order.total_cents, order.currency)}{' · '}{methodLabel(order.fulfilment_method)}
         {' · '}placed {formatWhen(order.created_at)}
       </p>

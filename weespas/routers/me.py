@@ -89,9 +89,22 @@ def upload_avatar(
 
     # Stream into memory once — avatars are <5MB so the in-memory cost is
     # bounded and avoids a second read for size validation.
-    content = file.file.read()
+    content = file.file.read(MAX_AVATAR_SIZE + 1)          # never more than the limit (+1) in memory
     if len(content) > MAX_AVATAR_SIZE:
         raise HTTPException(status_code=400, detail="Avatar exceeds 5 MB limit.")
+    # the bytes must be an image of an accepted format within the pixel bound (the declared type is the client's
+    # word) — checked on the header, before anything is stored or handed to the transcoder
+    from PE.weespas.services.image_processing import ImageRefused, check_image_bytes, strip_image_metadata
+    try:
+        check_image_bytes(content)
+        # the file is public under /uploads until (and unless) the transcode replaces it: no EXIF GPS / XMP in it
+        content = strip_image_metadata(content)
+    except ImageRefused:
+        raise HTTPException(status_code=400, detail="That file is not a JPEG, PNG, WebP or AVIF image we accept.")
+    # One avatar upload per user at a time (FOR NO KEY UPDATE on the user's own row, held to the commit below):
+    # two simultaneous uploads each swept "every avatar file of this user but mine" — i.e. each other's new file —
+    # and the row ended on a URL whose file was gone.
+    db.query(User.id).filter(User.id == current_user.id).with_for_update(key_share=True).first()
 
     ext = (file.filename or "avatar.jpg").rsplit(".", 1)[-1].lower()
     if ext not in ("jpg", "jpeg", "png", "webp", "avif"):
@@ -510,6 +523,9 @@ def request_self_deletion(
 
     # Prevent spam: refuse if there's already a pending request from this user
     # targeting themselves. Quick indexed lookup on (target_user_id, status).
+    # Serialised on the user's own row (FOR NO KEY UPDATE): the lookup and the insert are one decision, so a
+    # double tap files ONE request (there is no unique index on pending requests).
+    db.query(User.id).filter(User.id == user.id).with_for_update(key_share=True).first()
     existing = (
         db.query(DeletionRequest)
         .filter(

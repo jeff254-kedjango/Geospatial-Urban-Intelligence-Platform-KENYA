@@ -28,6 +28,12 @@ ROOT = Path(__file__).resolve().parents[2]
 MIGRATION = ROOT / "weespas/migrations/versions/e3f4a5b6c7d8_shop_floor.py"
 
 USER_COLUMNS = ("shop_presence_visibility", "share_phone_with_shops")
+# Indexes the models gained AFTER e3f4a5b6c7d8 was released: each belongs to the LATER revision named here, which
+# creates it on every database (also on one whose shop-floor tables this revision has just created) — the released
+# file stays as it was released.
+LATER_INDEXES = {
+    "uq_sf_calls_one_live": "c7d8e9f0a1b2",        # one live call per conversation (hardening round 2026-12-22)
+}
 
 
 def _context():
@@ -60,6 +66,8 @@ def schema_code() -> str:
         table = Base.metadata.tables[name]
         block = [render.render_op_text(ac, ops.CreateTableOp.from_table(table))]
         for index in sorted(table.indexes, key=lambda i: i.name):
+            if index.name in LATER_INDEXES:
+                continue
             block.append(render.render_op_text(ac, ops.CreateIndexOp.from_index(index)))
         out.append(f'    if "{name}" not in have:\n{_indent(chr(10).join(block), 8)}')
     return "\n".join(out) + "\n"

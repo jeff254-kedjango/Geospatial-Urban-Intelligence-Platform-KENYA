@@ -2,12 +2,16 @@
 // TradeProductCards, one prev / next pager in the storefront's pill style — the two sections differ only in their data
 // and their header, so they no longer carry two copies of the grid, the skeleton and the pager.
 //
-// Layout: `variant="rail"` is the desktop right column (three columns, the pager under the grid); `variant="feed"` is
-// the phone / tablet section inside the timeline — a CAROUSEL (Owner, 2026-12-22): one page of six cards (two columns ×
-// three rows on a phone, three × two on a tablet — ProductShelf.css) with the previous / next arrows on EITHER SIDE of
-// the grid, so nobody scrolls to the bottom of the section to page it; a horizontal swipe pages it too. The page is
-// `pageSize` cards; the skeleton reserves exactly one page, and the feed's arrow columns are always reserved, so
-// nothing moves when the data lands.
+// Layout: `variant="rail"` is the desktop right column (TWO columns × three rows — the WeesStock Markets grid's tile
+// scale and gap, directly above it in the same rail — with the pager under the grid); `variant="feed"` is the phone /
+// tablet section inside the timeline — a CAROUSEL (Owner, 2026-12-22): one page of six cards (two columns × three rows
+// on a phone, three × two on a tablet — ProductShelf.css) with the previous / next arrows on EITHER SIDE of the grid,
+// so nobody scrolls to the bottom of the section to page it; a horizontal swipe pages it too.
+//
+// The arrows are OVERLAID on the grid's left and right edges (round, semi-opaque, 40 px): they take no layout width,
+// so the two columns use the whole section (the first version reserved a 36 px gutter on each side and left the
+// cards 121 px wide on a 360 px phone — UX sweep F-10). The page count sits in the header row. The page is `pageSize`
+// cards; the skeleton reserves exactly one page, so nothing moves when the data lands.
 import React, { useMemo, useRef, useState } from 'react';
 import Icon from '../ui/Icon';
 import TradeProductCard from './TradeProductCard';
@@ -64,7 +68,7 @@ const ProductShelf: React.FC<ProductShelfProps> = ({
     if (dx < 0) next(); else prev();
   };
   const arrow = (dir: 'prev' | 'next') => (
-    <button type="button" className={`tp-shelf__nav-btn tp-shelf__nav-btn--${dir}`}
+    <button type="button" className={carousel ? `tp-shelf__arrow tp-shelf__arrow--${dir}` : `tp-shelf__nav-btn tp-shelf__nav-btn--${dir}`}
             onClick={dir === 'prev' ? prev : next}
             disabled={dir === 'prev' ? safePage === 0 : safePage >= pageCount - 1}
             aria-label={`${dir === 'prev' ? 'Previous' : 'Next'} ${label}`} data-testid={`${testId}-${dir}`}>
@@ -75,13 +79,12 @@ const ProductShelf: React.FC<ProductShelfProps> = ({
 
   return (
     <section className={`tp-shelf tp-shelf--${variant}${className ? ` ${className}` : ''}`} aria-label={label} data-testid={testId}>
-      <header className="tp-shelf__head">{header}</header>
-      {carousel && pageCount > 1 && <div className="tp-shelf__pages">{pageLabel}</div>}
+      <header className="tp-shelf__head">{header}{carousel && pageCount > 1 && pageLabel}</header>
       <div className={carousel ? 'tp-shelf__carousel' : 'tp-shelf__body'} data-paged={pageCount > 1 ? 'true' : 'false'}
            onPointerDown={carousel ? onPointerDown : undefined} onPointerUp={carousel ? onPointerUp : undefined}
            onPointerCancel={carousel ? () => { swipe.current = null; } : undefined}>
-      {/* The arrow columns are reserved even on a single page (hidden there), so the grid never changes width. */}
-      {carousel && <div className="tp-shelf__side">{pageCount > 1 && arrow('prev')}</div>}
+      {/* Overlaid on the grid's edges (absolutely positioned — ProductShelf.css): no layout width, on one page none. */}
+      {carousel && pageCount > 1 && arrow('prev')}
       {showSkeleton ? (
         <ul className="tp-shelf__grid tp-shelf__grid--skeleton" aria-hidden="true" data-testid={`${testId}-skeleton`}>
           {/* Each placeholder is a card of the real card's size (square picture + the fixed-height body), so the grid is
@@ -109,7 +112,7 @@ const ProductShelf: React.FC<ProductShelfProps> = ({
           ))}
         </ul>
       )}
-      {carousel && <div className="tp-shelf__side">{pageCount > 1 && arrow('next')}</div>}
+      {carousel && pageCount > 1 && arrow('next')}
       </div>
       {!carousel && pageCount > 1 && (
         <nav className="tp-shelf__nav" aria-label={`${label} pages`}>

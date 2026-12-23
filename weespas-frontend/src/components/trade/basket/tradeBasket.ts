@@ -18,6 +18,14 @@ function need(session: CommerceSession | null): CommerceSession {
   return session;
 }
 
+/** The read of "my baskets" shed by a busy server (503 + Retry-After) is asked again a moment later, up to three
+ *  times — the rule of hooks/useShopOperations `opsRetry`, spelled structurally here because this file must not
+ *  load the shop-operations client at first paint. Any other failure is not retried. */
+export const busyRetry = (failureCount: number, error: Error): boolean =>
+  (error as { status?: number }).status === 503 && failureCount < 3;
+export const busyRetryDelay = (attempt: number): number =>
+  (import.meta.env.MODE === 'test' ? 1 : Math.min(4000, 700 * 2 ** attempt) + Math.floor(Math.random() * 250));
+
 /** Quantity of every item (without variants) already in one of the caller's open baskets, from GET /me/baskets. */
 export function quantitiesOf(baskets: readonly BasketOut[] | undefined): Map<string, number> {
   const out = new Map<string, number>();
@@ -37,7 +45,8 @@ export function useTradeBasket(session: CommerceSession | null, enabled: boolean
     queryFn: async () => (await loadOps()).listMyBaskets(need(session)),
     enabled: !!session && enabled,
     staleTime: 15_000,
-    retry: false,
+    retry: busyRetry,
+    retryDelay: busyRetryDelay,
   });
   const mutation = useMutation<BasketOut, Error, { shopId: string; listingId: string; quantity: number | 'add' }>({
     mutationFn: async ({ shopId, listingId, quantity }) => {

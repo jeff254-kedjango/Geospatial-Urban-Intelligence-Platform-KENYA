@@ -60,6 +60,16 @@ os.environ.setdefault("DEBUG", "true")
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _fresh_outbound_breakers():
+    """The per-dependency breakers (services/outbound.py) are process state: a test that makes a stand-in Commerce /
+    Twin / Daraja fail must not leave the dependency "open" for the next test."""
+    from PE.weespas.services import outbound
+    outbound.reset()
+    yield
+    outbound.reset()
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _cleanup_test_db():
     yield

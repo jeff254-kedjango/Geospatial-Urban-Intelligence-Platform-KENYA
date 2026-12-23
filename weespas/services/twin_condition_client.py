@@ -28,6 +28,7 @@ import requests
 
 from PE.weespas.core.config import settings
 from PE.weespas.services import auth_service
+from PE.weespas.services import outbound
 from PE.weespas.services import twin_identity_client as tic
 
 ATTESTATION_SCOPE = "twin:property_owner"
@@ -87,8 +88,10 @@ def _request(method: str, path: str, *, headers: dict, timeout: float = READ_TIM
     if not base or not settings.insar_jwt_rs256_enabled:
         raise TwinConditionError(503, "twin-not-configured", "Building condition records are not available on this deployment yet")
     try:
-        return tic._http.request(method, f"{base}{path}", headers=headers, timeout=(min(timeout, 3.0), timeout),
+        return outbound.send(outbound.TWIN, tic._http.request, method, f"{base}{path}", headers=headers, timeout=(min(timeout, 3.0), timeout),
                                  allow_redirects=False, **kw)
+    except outbound.DependencyUnavailable:        # not called: the Twin's breaker is open / its bulkhead is full
+        raise TwinConditionError(503, "twin-unreachable", "The building registry is temporarily unavailable; try again shortly") from None
     except requests.Timeout:
         raise TwinConditionError(504, "twin-timeout", "The building registry did not answer in time; try again") from None
     except requests.RequestException:

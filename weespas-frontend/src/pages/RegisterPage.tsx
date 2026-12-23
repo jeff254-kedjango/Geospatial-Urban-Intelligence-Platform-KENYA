@@ -20,6 +20,19 @@ interface VerifyStep {
   resendAfter: number;
 }
 
+/** "a valid phone number, an email address and a password of at least 8 characters" — what is still needed. */
+function missingList(found: Record<string, string>): string {
+  const parts = [
+    found.name && 'your full name',
+    found.phone && 'a valid Kenyan phone number',
+    found.email && 'a valid email address',
+    found.password && 'a password of at least 8 characters',
+    found.terms && 'your agreement to the terms',
+  ].filter(Boolean) as string[];
+  if (parts.length <= 1) return parts[0] ?? 'the details above';
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+}
+
 const RegisterPage: React.FC = () => {
   const { search } = useLocation();
   const {
@@ -50,35 +63,34 @@ const RegisterPage: React.FC = () => {
 
   const phoneLocal = kenyanLocalDigits(phone);
 
+  /** What is wrong with each field right now (nothing for a field that is fine). */
+  const problems = (): Record<string, string> => {
+    const found: Record<string, string> = {};
+    if (!name.trim()) found.name = 'Full name is required';
+    if (!isKenyanMobileLocal(phoneLocal)) found.phone = 'Enter a valid Kenyan phone number, for example 712 345 678';
+    if (!email.trim()) found.email = 'Email is required';
+    else if (!EMAIL_RE.test(email)) found.email = 'Enter a valid email address';
+    if (!password) found.password = 'Password is required';
+    else if (password.length < 8) found.password = 'Password must be at least 8 characters';
+    if (!agreedToTerms) found.terms = 'You must agree to the terms';
+    return found;
+  };
+
   const validate = (): boolean => {
-    const newErrors: Record<string, string> = {};
-
-    if (!name.trim()) {
-      newErrors.name = 'Full name is required';
-    }
-
-    if (!isKenyanMobileLocal(phoneLocal)) {
-      newErrors.phone = 'Enter a valid Kenyan phone number, for example 712 345 678';
-    }
-
-    if (!email.trim()) {
-      newErrors.email = 'Email is required';
-    } else if (!EMAIL_RE.test(email)) {
-      newErrors.email = 'Enter a valid email address';
-    }
-
-    if (!password) {
-      newErrors.password = 'Password is required';
-    } else if (password.length < 8) {
-      newErrors.password = 'Password must be at least 8 characters';
-    }
-
-    if (!agreedToTerms) {
-      newErrors.terms = 'You must agree to the terms';
-    }
-
+    const newErrors = problems();
     setErrors(newErrors);
+    // the first field with a problem takes the focus, so the message is read and the fix starts there
+    const first = (['name', 'phone', 'email', 'password', 'terms'] as const).find((field) => newErrors[field]);
+    if (first) document.getElementById(`${ids}-${first}`)?.focus();
     return Object.keys(newErrors).length === 0;
+  };
+
+  /** Leaving a field says at once what is wrong with it (UX sweep F-08: the button stayed disabled and nothing on
+   *  the form said why). A field the person has not touched yet says nothing. */
+  const checkField = (field: 'name' | 'phone' | 'email' | 'password') => {
+    const value = { name, phone, email, password }[field];
+    if (!value) return;
+    setErrors((prev) => ({ ...prev, [field]: problems()[field] ?? '' }));
   };
 
   const isFormValid =
@@ -255,6 +267,7 @@ const RegisterPage: React.FC = () => {
                 aria-describedby={errors.name ? `${ids}-name-error` : undefined}
                 value={name}
                 onChange={(e) => { setName(e.target.value); setErrors((prev) => ({ ...prev, name: '' })); }}
+                onBlur={() => checkField('name')}
                 autoFocus
               />
             </div>
@@ -272,6 +285,7 @@ const RegisterPage: React.FC = () => {
                 placeholder="712 345 678"
                 value={phone}
                 onChange={(e) => { setPhone(kenyanLocalDigits(e.target.value)); setErrors((prev) => ({ ...prev, phone: '' })); }}
+                onBlur={() => checkField('phone')}
                 maxLength={PHONE_INPUT_MAX_LENGTH}
                 inputMode="numeric"
                 id={`${ids}-phone`}
@@ -298,6 +312,7 @@ const RegisterPage: React.FC = () => {
               aria-describedby={errors.email ? `${ids}-email-error` : undefined}
               value={email}
               onChange={(e) => { setEmail(e.target.value); setErrors((prev) => ({ ...prev, email: '' })); }}
+              onBlur={() => checkField('email')}
             />
             {errors.email && <span className="register-field__error" id={`${ids}-email-error`} role="alert">{errors.email}</span>}
           </div>
@@ -314,9 +329,10 @@ const RegisterPage: React.FC = () => {
                 name="password"
                 autoComplete="new-password"
                 aria-invalid={errors.password ? true : undefined}
-                aria-describedby={errors.password ? `${ids}-password-error` : undefined}
+                aria-describedby={errors.password ? `${ids}-password-error` : `${ids}-password-rule`}
                 value={password}
                 onChange={(e) => { setPassword(e.target.value); setErrors((prev) => ({ ...prev, password: '' })); }}
+                onBlur={() => checkField('password')}
               />
               <button
                 type="button"
@@ -328,15 +344,17 @@ const RegisterPage: React.FC = () => {
               </button>
             </div>
             {errors.password && <span className="register-field__error" id={`${ids}-password-error`} role="alert">{errors.password}</span>}
-            {password && password.length >= 8 && (
-              <span className="register-field__hint register-field__hint--valid">Strong enough</span>
-            )}
+            {/* the rule is on the page, not only in the placeholder (which goes when typing starts) */}
+            {password.length >= 8
+              ? <span className="register-field__hint register-field__hint--valid" id={`${ids}-password-rule`}>Strong enough</span>
+              : !errors.password && <span className="register-field__hint" id={`${ids}-password-rule`}>Use at least 8 characters.</span>}
           </div>
 
           {/* Terms & Conditions */}
           <label className={`register-terms ${errors.terms ? 'register-terms--error' : ''}`}>
             <input
               type="checkbox"
+              id={`${ids}-terms`}
               className="register-terms__checkbox"
               checked={agreedToTerms}
               aria-invalid={errors.terms ? true : undefined}
@@ -350,7 +368,8 @@ const RegisterPage: React.FC = () => {
           {errors.terms && <span className="register-field__error" id={`${ids}-terms-error`} role="alert">{errors.terms}</span>}
 
           {/* Submit */}
-          <button type="submit" className="register-submit" disabled={!isFormValid || isLoading}>
+          <button type="submit" className="register-submit" disabled={!isFormValid || isLoading}
+                  aria-describedby={!isFormValid ? `${ids}-missing` : undefined}>
             {isLoading ? (
               <span className="register-submit__loading">
                 <RadarLoader size="xs" tone="current" decorative inline className="radar-loader--flush" />
@@ -360,6 +379,12 @@ const RegisterPage: React.FC = () => {
               'Create Account'
             )}
           </button>
+          {/* Why the button is not available yet — in words, for everyone (the button names it for a screen reader). */}
+          {!isFormValid && !isLoading && (name || phone || email || password) && (
+            <p className="register-field__hint register-submit__missing" id={`${ids}-missing`} data-testid="register-missing">
+              To create the account: {missingList(problems())}.
+            </p>
+          )}
         </form>
 
         {/* Divider */}

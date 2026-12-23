@@ -1,0 +1,126 @@
+# ──────────────────────────────────────────────────────────────────────────────────────────────
+# Reference systemd unit for the twin API (uvicorn PE.twin.api.app:app) — hardening for a host that
+# runs the BIM pipeline (H16, BIM-H04 / H12). REFERENCE MATERIAL, like the nginx files beside it:
+# nothing in this repository installs it and it has NOT been run on a production host (there is
+# none). Paths, the account name and the sizes are placeholders — adapt them, then VERIFY (bottom).
+#
+# Two layers, on purpose:
+#   1. what the BIM WORKER does for itself (PE/twin/bim/sandbox.py; measured in twin/bim/SECURITY.md):
+#      user + PID + network + mount namespaces, a read-only view of the Python runtime only, a
+#      capped tmpfs as its only writable place, no capability, no-new-privs, RLIMIT_NPROC 0, seccomp.
+#      With TWIN_BIM_SANDBOX=required (the production default) the API refuses to start without it.
+#   2. what THIS UNIT does for the API process and everything under it — below. The unit must not
+#      take away what layer 1 needs: an unprivileged user namespace and the mount / pivot_root /
+#      unshare system calls INSIDE it (marked "BIM worker").
+# ──────────────────────────────────────────────────────────────────────────────────────────────
+[Unit]
+Description=Weespas twin API (PE.twin.api)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=pe-twin
+Group=pe-twin
+# The directory that CONTAINS the PE checkout (services import each other as PE.<service>).
+WorkingDirectory=/opt/pe
+EnvironmentFile=/etc/pe/twin-api.env
+# One process per CPU pair is plenty for a read API; EVERY worker process opens its own database pools
+# (twin/bim/SECURITY.md "Database connections": 14 base / 28 peak connections per process) and shares ONE BIM
+# admission control (flock under TWIN_BIM_ROOT/.pe-bim) with the others.
+ExecStart=/opt/pe/venvs/twin/bin/uvicorn PE.twin.api.app:app --host 127.0.0.1 --port 8005 --workers 2 --no-server-header
+Restart=on-failure
+RestartSec=2
+
+# ── identity and privileges ────────────────────────────────────────────────────────────────────
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+# BIM worker: it creates user, pid, net, mnt, ipc and uts namespaces. Do NOT set RestrictNamespaces=yes
+# (it would take the worker's sandbox away and, with TWIN_BIM_SANDBOX=required, the API would not start).
+RestrictNamespaces=user pid net mnt ipc uts
+RestrictSUIDSGID=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RemoveIPC=yes
+UMask=0077
+
+# ── what the API may see and write ─────────────────────────────────────────────────────────────
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# Other users' processes are invisible; /proc/self (uid_map / gid_map of the BIM worker) stays.
+ProtectProc=invisible
+ProcSubset=pid
+# The ONLY writable paths: the BIM product store and the inspection evidence store (TWIN_BIM_ROOT,
+# TWIN_EVIDENCE_ROOT). Local filesystems, mode 0700, owned by pe-twin; back them up with the twin database.
+ReadWritePaths=/var/lib/pe/twin/bim /var/lib/pe/twin/evidence
+# Secrets the API reads (public key, CA, PGPASSFILE). The BIM worker never sees any of them: its filesystem view
+# holds the Python runtime and PE/twin only.
+ReadOnlyPaths=/etc/pe /etc/secrets
+InaccessiblePaths=-/var/run/docker.sock -/run/docker.sock -/run/containerd
+
+# ── network: the database, the Weespas session authority, the gateway — nothing else ───────────
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+# REQUIRED before use when the database or the authority is off-host — name their network, nothing wider:
+# IPAddressAllow=10.0.0.0/8          # ← the internal network of twin-db.internal / weespas-authority.internal
+# (The BIM worker is in its own network namespace with no interface: none of this reaches it.)
+
+# ── system calls ───────────────────────────────────────────────────────────────────────────────
+SystemCallArchitectures=native
+# @system-service covers a Python web service. The BIM worker additionally needs unshare(2) and, inside its own
+# user namespace, mount(2) / umount2(2) / pivot_root(2) — the @mount group. They are useless to the API itself:
+# it has no capability (CapabilityBoundingSet= above), so outside a user namespace every one of them fails EPERM.
+SystemCallFilter=@system-service @mount
+# (not ~@privileged: that group holds pivot_root and capset, which the BIM worker uses to DROP its privileges)
+SystemCallFilter=~@clock @cpu-emulation @debug @module @obsolete @raw-io @reboot @swap
+SystemCallErrorNumber=EPERM
+
+# ── resources: the whole service (API workers + BIM workers) ───────────────────────────────────
+# Sizes for a 16 GiB / 8-CPU host with the default limits (twin/bim/FIXTURES.md "Admission and budgets"):
+#   BIM: 3 slots x (3392 MiB cap + 68 MiB scratch) = 10 380 MiB worst case (address space; the measured peak RSS of the
+#   largest accepted model is 834 MiB per worker);  API: 2 processes x ~250 MiB.
+MemoryHigh=11G
+MemoryMax=12G
+MemorySwapMax=0
+# 2 API processes x (40 threadpool threads + a few) + 3 BIM slots x 2 processes (launcher + worker).
+TasksMax=256
+LimitNOFILE=4096
+LimitCORE=0
+# BIM workers run at nice +10 and one thread each: at most `slots` CPUs. The API keeps the rest.
+CPUWeight=100
+OOMPolicy=continue
+
+[Install]
+WantedBy=multi-user.target
+
+# ── VERIFY ON THE HOST (none of this can be established from the repository) ───────────────────
+#   systemd-analyze verify /etc/systemd/system/twin-api.service
+#   systemd-analyze security twin-api.service                     # exposure score; expect "OK" / low
+#   # the worker's sandbox UNDER THIS UNIT'S restrictions (prints what it can reach; exit 1 when incomplete):
+#   systemd-run --wait --pipe -p User=pe-twin -p NoNewPrivileges=yes -p CapabilityBoundingSet= \
+#       -p "RestrictNamespaces=user pid net mnt ipc uts" -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes \
+#       -p "SystemCallFilter=@system-service @mount" -p WorkingDirectory=/opt/pe \
+#       --setenv=TWIN_ENV=production /opt/pe/venvs/twin/bin/python -m PE.twin.bim sandbox-probe --mode required
+#   # user namespaces for unprivileged processes (Debian / Ubuntu):
+#   sysctl kernel.unprivileged_userns_clone user.max_user_namespaces kernel.apparmor_restrict_unprivileged_userns
+#   # the limits and the budget this environment resolves to (exit 2 on a setting the API would refuse):
+#   sudo -u pe-twin env $(grep -v '^#' /etc/pe/twin-api.env | xargs) /opt/pe/venvs/twin/bin/python -m PE.twin.bim limits
+#   curl -fsS http://127.0.0.1:8005/readyz/bim                    # 200 {"status":"ready",…} on every API host
+#
+# CONTAINER INSTEAD OF A UNIT (the same intent): run as a non-root user; --cap-drop=ALL; --security-opt
+# no-new-privileges; a read-only root filesystem with the two store volumes mounted read-write; --pids-limit 256;
+# --memory 12g; NEVER mount the Docker socket. The default Docker seccomp profile blocks unshare(CLONE_NEWUSER) and
+# mount: either allow `unshare`, `mount`, `umount2`, `pivot_root` in a custom profile (the worker then sandboxes
+# itself as measured), or — an Owner-visible downgrade — set TWIN_BIM_SANDBOX=preferred and rely on the container's
+# own isolation (the worker still gets no-new-privs, no capability, RLIMIT_NPROC 0, the rlimits and its seccomp filter;
+# it does NOT get its own PID / network / mount namespace or the read-only runtime view — twin/bim/SECURITY.md).

@@ -28,7 +28,8 @@ describe('buildInsarUrl', () => {
     };
     const url = new URL(buildInsarUrl(s));
     expect(url.origin).toBe('http://localhost:5173');
-    expect(url.searchParams.get('wt')).toBe('tok-123');
+    expect(url.searchParams.has('wt')).toBe(false);          // (UX sweep F-20) the token is in the fragment: never sent to a server
+    expect(url.hash).toBe('#wt=tok-123');
     expect(url.searchParams.get('aoi')).toBe('huruma');
     expect(url.searchParams.get('building')).toBe('100123');
   });
@@ -36,7 +37,8 @@ describe('buildInsarUrl', () => {
   it('omits aoi/building when the listing did not resolve (nav-level link)', () => {
     const s: InsarSession = { token: 'tok', insar_url: 'http://localhost:5173', aoi_code: null, building_id: null };
     const url = new URL(buildInsarUrl(s));
-    expect(url.searchParams.get('wt')).toBe('tok');
+    expect(url.searchParams.has('wt')).toBe(false);          // (UX sweep F-20) the token is in the fragment: never sent to a server
+    expect(url.hash).toBe('#wt=tok');
     expect(url.searchParams.has('aoi')).toBe(false);
     expect(url.searchParams.has('building')).toBe(false);
   });
@@ -45,7 +47,8 @@ describe('buildInsarUrl', () => {
     const s: InsarSession = { token: 't', insar_url: 'http://localhost:5173/', aoi_code: null, building_id: null };
     const url = new URL(buildInsarUrl(s, ''));
     expect(url.origin + url.pathname).toBe('http://localhost:5173/');
-    expect(url.searchParams.get('wt')).toBe('t');
+    expect(url.searchParams.has('wt')).toBe(false);          // (UX sweep F-20) the token is in the fragment: never sent to a server
+    expect(url.hash).toBe('#wt=t');
   });
 
   it('carries an explicit return path so InSAR can show a back-chip', () => {
@@ -160,7 +163,8 @@ describe('resumeInsarAfterLogin', () => {
 
     expect(handled).toBe(true);
     const openedUrl = new URL(assign.mock.calls[0][0] as string);
-    expect(openedUrl.searchParams.get('wt')).toBe('fresh');
+    expect(openedUrl.searchParams.has('wt')).toBe(false);        // (UX sweep F-20) the token is in the fragment
+    expect(openedUrl.hash).toBe('#wt=fresh');
     expect(openedUrl.searchParams.get('building')).toBe('9');
     // We're on /login at this point, so the back-chip targets the listing, not /login.
     expect(openedUrl.searchParams.get('return')).toBe('/properties/L7');

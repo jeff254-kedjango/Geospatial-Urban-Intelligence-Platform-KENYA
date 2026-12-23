@@ -76,6 +76,15 @@ class Order(Base):
     reference_price_cents = Column(Integer, nullable=False)
     locked_price_cents = Column(Integer, nullable=True)
     commission_cents = Column(Integer, nullable=True)
+    # H17-B1 (2026-12-23): the currency the reference / locked price is IN — the listing's when the order was opened.
+    # The receipt is issued in it (services/receipts.py): the listing's currency at SETTLE time may be another one.
+    # NULL only on a row written before the column existed whose backfill found nothing (core/database.py).
+    currency = Column(String(3), nullable=True)
+    # H17-B3: a locked price is an offer that stands for a bounded time (config ``locked_ttl_seconds``, counted from
+    # the lock). Written with the lock (open of a fixed-price order / accept); a settlement after it is refused and
+    # the sweeper moves the order to EXPIRED. NULL = not locked (or locked before the column existed and not yet
+    # backfilled: no deadline).
+    lock_expires_at = Column(DateTime(timezone=True), nullable=True)
 
     # Bargain bookkeeping. current_offer_* = the number on the table + who put it there; the
     # OTHER party accepts it. round_count = counters used (capped — §7 "≤ 3 rounds").
@@ -98,6 +107,7 @@ class Order(Base):
     __table_args__ = (
         Index("ix_orders_buyer_status", "buyer_uuid", "status"),
         Index("ix_orders_seller_status", "seller_id", "status"),
+        Index("ix_orders_lock_expires_at", "lock_expires_at"),
         # One OPEN negotiation per (buyer, listing): a Postgres PARTIAL unique index (only over
         # open statuses). Created via raw DDL in the additive migration because SQLAlchemy's
         # portable Index can't express the WHERE on SQLite; the service also guards it so the
@@ -161,9 +171,16 @@ class IdempotencyKey(Base):
     # NULL elsewhere and on rows written before it existed (which can therefore never be replayed as financial).
     request_fingerprint = Column(String(64), nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    # H17-F2 (2026-12-23): after this instant the row MAY BE DELETED by the sweeper (services/operations.py
+    # ``purge_expired_keys``) — it replays for as long as it exists, so the bound is a minimum, never a cut-off in the
+    # middle of a retry. Set on every NON-financial key (config ``idempotency_key_ttl_seconds``); NULL on a financial
+    # key ("fin-*": kept with the financial records it stands for — CHECK below) — never deleted by this rule.
+    expires_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         UniqueConstraint("scope", "idem_key", name="uq_idempotency_scope_key"),
+        Index("ix_idempotency_keys_expires_at", "expires_at"),
+        CheckConstraint("scope NOT LIKE 'fin-%' OR expires_at IS NULL", name="ck_idempotency_financial_no_expiry"),
         CheckConstraint("scope NOT LIKE 'fin-%' OR (request_fingerprint IS NOT NULL "
                         "AND length(request_fingerprint) = 64)", name="ck_idempotency_financial_fingerprint"),
     )

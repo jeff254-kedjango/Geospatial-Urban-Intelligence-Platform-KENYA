@@ -205,6 +205,8 @@ export const OPS_PERMISSION = {
   orderRead: 'sales.order.read',
   fulfilmentUpdate: 'sales.fulfilment.update',
   orderCancel: 'sales.order.cancel',
+  /** 2026-12-22: the shop's subscribers who share their phone number, with the number. */
+  phoneRead: 'customers.phone.read',
 } as const;
 
 export interface PageQuery {
@@ -1106,6 +1108,9 @@ export interface ShopOrder {
   /** Member view only. */
   buyer_uuid?: string | null;
   buyer_name?: string | null;
+  /** Member view only (2026-12-22): the buyer's name as the account holds it and the PARTLY HIDDEN phone number,
+   *  masked by the server — the full number is never sent for an order. `phone_masked` null: not available. */
+  buyer_contact?: { name: string | null; phone_masked: string | null } | null;
 }
 
 export interface ShopOrdersPage {

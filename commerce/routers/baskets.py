@@ -53,6 +53,15 @@ def _run(db: Session, fn):
         raise http_error(exc)
 
 
+def _buyers(shop_id: str, payload):
+    """PRESENTATION of a shop's order(s) to its members (Owner direction of 2026-12-22): the buyer's name and PARTIAL
+    phone number (``buyer_contact``), asked of Weespas AFTER the service call returned — its transaction is not held
+    open for it, and a Weespas that does not answer leaves the order exactly as it was (no number).
+    services/contact_visibility.py."""
+    from PE.commerce.services import contact_visibility
+    return contact_visibility.with_buyer_contacts(shop_id, payload)
+
+
 # ----------------------------- the customer's basket -----------------------------
 
 @router.get("/shops/{shop_id}/basket", response_model=schemas.BasketOut)
@@ -188,14 +197,14 @@ def list_shop_orders(shop_id: str, status: Optional[str] = None, limit: Optional
                                                     limit=operations.page_size(limit), cursor=cursor,
                                                     awaiting=awaiting)
         return {"items": rows, "next_cursor": next_cursor}
-    return _run(db, run)
+    return _buyers(shop_id, _run(db, run))
 
 
 @router.get("/shops/{shop_id}/shop-orders/{shop_order_id}", response_model=schemas.ShopOrderOut)
 @declare("sales.order.read", binding=MEMBERSHIP, scope=SCOPE_SHOP)
 def get_shop_order(shop_id: str, shop_order_id: str, db: Session = Depends(scoped_db),
                    ctx: Authorised = Depends(authorised)):
-    return _run(db, lambda: shop_orders.shop_order(db, ctx.authority, shop_order_id))
+    return _buyers(shop_id, _run(db, lambda: shop_orders.shop_order(db, ctx.authority, shop_order_id)))
 
 
 @router.post("/shops/{shop_id}/shop-orders/{shop_order_id}/fulfilment", response_model=schemas.ShopOrderOut)
@@ -208,7 +217,8 @@ def move_fulfilment(shop_id: str, shop_order_id: str, body: schemas.FulfilmentMo
     while the shop was closed (``placed → accepted``) holds only before its acceptance deadline: afterwards 409
     ``acceptance-window-closed`` (the system has cancelled it)."""
     ctx.attribute(shop_id=shop_id, shop_order_id=shop_order_id, to=body.to)
-    return _run(db, lambda: shop_orders.advance(db, ctx.authority, shop_order_id, body.to, body.note))
+    return _buyers(shop_id, _run(db, lambda: shop_orders.advance(db, ctx.authority, shop_order_id, body.to,
+                                                                 body.note)))
 
 
 @router.post("/shops/{shop_id}/shop-orders/{shop_order_id}/cancel", response_model=schemas.ShopOrderOut)
@@ -219,7 +229,8 @@ def cancel_shop_order(shop_id: str, shop_order_id: str, body: schemas.CancelBody
     """Cancel with a mandatory reason; the responsible person is the verified caller. Every line's stock is
     returned with a compensating ledger row."""
     ctx.attribute(shop_id=shop_id, shop_order_id=shop_order_id, action="cancel")
-    return _run(db, lambda: shop_orders.cancel_by_shop(db, ctx.authority, shop_order_id, body.reason))
+    return _buyers(shop_id, _run(db, lambda: shop_orders.cancel_by_shop(db, ctx.authority, shop_order_id,
+                                                                        body.reason)))
 
 
 @router.post("/shops/{shop_id}/shop-orders/{shop_order_id}/notes", response_model=schemas.ShopOrderOut)
@@ -227,4 +238,4 @@ def cancel_shop_order(shop_id: str, shop_order_id: str, body: schemas.CancelBody
 def note_shop_order(shop_id: str, shop_order_id: str, body: schemas.NoteBody, db: Session = Depends(scoped_db),
                     ctx: Authorised = Depends(authorised), _principal: CommercePrincipal = Depends(_require_write)):
     ctx.attribute(shop_id=shop_id, shop_order_id=shop_order_id, action="note")
-    return _run(db, lambda: shop_orders.note_by_shop(db, ctx.authority, shop_order_id, body.note))
+    return _buyers(shop_id, _run(db, lambda: shop_orders.note_by_shop(db, ctx.authority, shop_order_id, body.note)))

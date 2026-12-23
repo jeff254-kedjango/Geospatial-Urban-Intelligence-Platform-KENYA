@@ -57,13 +57,16 @@ describe('useShopFloorPresence', () => {
     expect(api.calls.length).toBe(before);
   });
 
-  it('an open shop page makes the customer sync poll every second; without one, every 15 s', async () => {
+  // (UX sweep F-04, 2026-12-22) an idle storefront asked once a second — measured 15–19 requests in 20 s per visitor.
+  // A shop page with nothing else going on now asks every 2.5 s (a quick prompt lives 10 s and must be on screen
+  // within 4 s — store.ts SHOP_POLL_MS); once a second is for an open chat window or a live call.
+  it('an open shop page makes the customer sync poll every 2.5 s; without one, every 15 s', async () => {
     const api = mockShopFloorApi(handlers());
     const view = render(<ShopFloorProvider><Page shopId="shop-1" /></ShopFloorProvider>);
     await flush(0);
     const start = api.of('GET', '/me/sync').length;
-    await flush(3000);
-    expect(api.of('GET', '/me/sync').length - start).toBe(3);
+    await flush(5000);
+    expect(api.of('GET', '/me/sync').length - start).toBe(2);
 
     view.rerender(<ShopFloorProvider><Page shopId={null} /></ShopFloorProvider>);
     await flush(0);

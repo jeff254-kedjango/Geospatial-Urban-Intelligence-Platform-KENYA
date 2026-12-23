@@ -56,8 +56,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable, Iterable, Optional
 
 import httpx
-from sqlalchemy import func, select, text, update
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy import text, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from PE.commerce.core import tenancy
@@ -68,6 +68,8 @@ from PE.commerce.models.operations import (
     REASON_ORDER_CANCELLED, REF_SHOP_ORDER, ROLE_SYSTEM, SYSTEM_ACTOR, ShopOrder, ShopOrderEvent, ShopOrderLine,
     ShopOrderNotice, ShopOrderNoticeAttempt,
 )
+
+from PE.commerce.services.operations import OperationError
 
 logger = logging.getLogger(__name__)
 
@@ -123,10 +125,22 @@ def deadline_at_checkout(db: Session, shop_id: str, at: datetime) -> Optional[da
 
 # ----------------------------- the derived view of an order -----------------------------
 
-def acceptance_of(db: Session, order: ShopOrder, at: Optional[datetime] = None) -> Optional[dict]:
+_READ = object()                                          # "read the history row here" (one order, not a page)
+
+
+def reads_cancellation_origin(order: ShopOrder) -> bool:
+    """Does ``acceptance_of`` need the state this order was cancelled FROM (its history row)? Only an order that
+    required acceptance and was cancelled by a person."""
+    return (order.acceptance_deadline is not None and order.fulfilment_status == ORDER_CANCELLED
+            and order.cancelled_role != ROLE_SYSTEM)
+
+
+def acceptance_of(db: Session, order: ShopOrder, at: Optional[datetime] = None, *, cancelled_from=_READ
+                  ) -> Optional[dict]:
     """The acceptance block of an order's answer — None when the order needed no acceptance. The state is derived
     from the order, its history and the server's clock: an order past its deadline is ``expired`` even before the
-    system's cancellation is written."""
+    system's cancellation is written. ``cancelled_from``: the state a cancelled order was cancelled from, when the
+    caller already read it for a whole page (services/shop_orders.py ``page_context``)."""
     if order.acceptance_deadline is None:
         return None
     at = _aware(at or now())
@@ -138,7 +152,8 @@ def acceptance_of(db: Session, order: ShopOrder, at: Optional[datetime] = None) 
         if order.cancelled_role == ROLE_SYSTEM:
             state = STATE_EXPIRED
         else:
-            came_from = db.query(ShopOrderEvent.from_status).filter(
+            came_from = cancelled_from if cancelled_from is not _READ else db.query(
+                ShopOrderEvent.from_status).filter(
                 ShopOrderEvent.order_id == order.id, ShopOrderEvent.event == ORDER_CANCELLED).limit(1).scalar()
             if came_from == ORDER_PLACED:
                 state = STATE_WITHDRAWN if order.cancelled_role == "customer" else STATE_DECLINED
@@ -221,7 +236,8 @@ def expire_order(db: Session, order_id: str, at: Optional[datetime] = None) -> b
     lines = db.query(ShopOrderLine).filter(ShopOrderLine.order_id == order_id).all()
     inventory.change_units(db, [inventory.Movement(
         str(order.business_id), str(order.shop_id), str(ln.listing_id), ln.variant_id, int(ln.quantity),
-        REASON_ORDER_CANCELLED, SYSTEM_ACTOR, ACTOR_SYSTEM, REF_SHOP_ORDER, str(order_id)) for ln in lines])
+        REASON_ORDER_CANCELLED, SYSTEM_ACTOR, ACTOR_SYSTEM, REF_SHOP_ORDER, str(order_id)) for ln in lines],
+        returning=True, rows_wanted=False)
     last = db.query(ShopOrderEvent.seq).filter(ShopOrderEvent.order_id == order_id).order_by(
         ShopOrderEvent.seq.desc()).first()
     db.add(ShopOrderEvent(order_id=str(order_id), shop_id=str(order.shop_id), seq=(last[0] + 1) if last else 0,
@@ -254,7 +270,7 @@ def expire_due(db: Session, at: Optional[datetime] = None, *, limit: int = 200,
     for order_id in targets:
         try:
             done += 1 if expire_order(db, order_id, at) else 0
-        except SQLAlchemyError:
+        except (SQLAlchemyError, OperationError):         # (a refused stock return is one order's failure, not the pass's)
             db.rollback()
             logger.exception("order_acceptance.expire_failed order=%s", order_id)
     return done
@@ -323,11 +339,6 @@ def set_transport(transport):
     return previous
 
 
-def _backoff(made: int) -> timedelta:
-    seconds = settings.receipt_outbox_backoff_seconds * (2 ** max(0, made - 1))
-    return timedelta(seconds=min(seconds, settings.receipt_outbox_backoff_max_seconds))
-
-
 def notice_state(db: Session, notice_id: str) -> str:
     """delivered | pending | failed — derived from the attempts, as for the receipt outbox."""
     from PE.commerce.services.receipt_outbox import DONE
@@ -337,46 +348,25 @@ def notice_state(db: Session, notice_id: str) -> str:
     return "failed" if len({a.attempt for a in rows}) >= settings.order_notice_max_attempts else "pending"
 
 
+def _queue():
+    """The notices' delivery queue — the receipt outbox's mechanism (services/receipt_outbox.py ``run_pass``: claim
+    with ``FOR UPDATE SKIP LOCKED`` under a lease, send outside any transaction, settle each notice on its own) over
+    the notices' own tables."""
+    from PE.commerce.models.operations import ShopOrderNoticeDue
+    from PE.commerce.services.receipt_outbox import Queue
+    return Queue(name="order_notice", event=ShopOrderNotice, work=ShopOrderNoticeDue, attempt=ShopOrderNoticeAttempt,
+                 fk="notice_id", max_attempts=lambda: int(settings.order_notice_max_attempts))
+
+
 def dispatch_once(db: Session, *, transport=None, at: Optional[datetime] = None, limit: Optional[int] = None) -> dict:
-    """One pass over the undelivered notices whose backoff is over (oldest first). Never raises for a delivery
-    failure: it is a recorded attempt."""
-    from PE.commerce.services.receipt_outbox import DONE, DeliveryResult
-    transport = transport or _TRANSPORT or WeespasNoticeTransport()
-    at = _aware(at or utcnow())
-    A = ShopOrderNoticeAttempt
-    delivered = select(A.id).where(A.notice_id == ShopOrderNotice.id, A.channel == "in_app",
-                                   A.status.in_(DONE)).exists()
-    made = select(func.count(func.distinct(A.attempt))).where(A.notice_id == ShopOrderNotice.id).scalar_subquery()
-    last = select(func.max(A.attempted_at)).where(A.notice_id == ShopOrderNotice.id).scalar_subquery()
-    limit = limit or settings.order_notice_batch
-    rows = db.execute(select(ShopOrderNotice, made, last).where(~delivered, made < settings.order_notice_max_attempts)
-                      .order_by(ShopOrderNotice.created_at, ShopOrderNotice.id).limit(limit * 4)).all()
-    counts = {"due": 0, "delivered": 0, "failed_attempts": 0}
-    for notice, n, last_at in rows:
-        if n and last_at is not None and _aware(last_at) + _backoff(int(n)) > at:
-            continue
-        if counts["due"] >= limit:
-            break
-        counts["due"] += 1
-        try:
-            result = transport.deliver(json.loads(notice.payload))
-        except Exception as exc:                          # noqa: BLE001 - a transport must not kill the pass
-            logger.error("order_notice.transport_error type=%s", type(exc).__name__)
-            result = DeliveryResult(False, failure_code="transport-error")
-        channels = result.channels if result.ok else [("transport", "failed", result.failure_code or "failed")]
-        for channel, status, code in channels:
-            db.add(ShopOrderNoticeAttempt(notice_id=notice.id, attempt=int(n or 0) + 1, channel=channel,
-                                          status=status, failure_code=code, attempted_at=at))
-        try:
-            db.commit()
-        except IntegrityError:                            # another worker recorded this attempt first
-            db.rollback()
-            continue
-        if result.ok and any(c == "in_app" and s in DONE for c, s, _f in channels):
-            counts["delivered"] += 1
-        else:
-            counts["failed_attempts"] += 1
-    return counts
+    """One pass over the notices that are due (H17-01, 2026-12-23: the work table ``shop_order_notice_due`` — a pass
+    costs the same however many notices were ever delivered, notices in backoff no longer starve newer ones, a
+    database error on one notice does not end the pass, and several workers deliver in parallel). Never raises for a
+    delivery failure: it is a recorded attempt."""
+    from PE.commerce.services.receipt_outbox import run_pass
+    counts = run_pass(db, _queue(), transport or _TRANSPORT or WeespasNoticeTransport(), _aware(at or utcnow()),
+                      limit or settings.order_notice_batch)
+    return {"due": counts["due"], "delivered": counts["delivered"], "failed_attempts": counts["failed_attempts"]}
 
 
 # ----------------------------- the worker -----------------------------
@@ -388,21 +378,27 @@ def _try_lock(db: Session) -> bool:
 
 
 def _unlock(db: Session) -> None:
-    if db.bind is not None and db.bind.dialect.name == "postgresql":
+    if db.bind is None or db.bind.dialect.name != "postgresql":
+        return
+    try:
+        db.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _ADVISORY_LOCK_KEY})
+    except Exception:                                     # noqa: BLE001 - an aborted transaction: end it, then unlock
+        db.rollback()
         db.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": _ADVISORY_LOCK_KEY})
 
 
 def run_once(db: Session, *, at: Optional[datetime] = None, transport=None) -> dict:
     """One tick on ``db``: cancel the due orders, then deliver the pending notices. The advisory lock only saves a
-    second worker redundant work — correctness never depends on it (the conditional move is exactly-once)."""
-    if not _try_lock(db):
-        return {"skipped": True}
-    try:
-        expired = expire_due(db, at)
-        sent = dispatch_once(db, transport=transport)
-    finally:
-        _unlock(db)
-    return {"expired": expired, **sent}
+    second worker the redundant cancellation scan — correctness never depends on it (the conditional move is
+    exactly-once). The DELIVERY is outside it (H17-01): every worker delivers, each its own claimed notices."""
+    expired = None
+    if _try_lock(db):
+        try:
+            expired = expire_due(db, at)
+        finally:
+            _unlock(db)
+    sent = dispatch_once(db, transport=transport)
+    return {"expired": expired, **sent} if expired is not None else {"skipped": True, **sent}
 
 
 def _tick() -> dict:

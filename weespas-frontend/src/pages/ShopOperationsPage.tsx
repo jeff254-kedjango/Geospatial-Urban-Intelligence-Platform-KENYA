@@ -1,6 +1,6 @@
 // ShopOperationsPage (/trade/sell/shops/:shopId[/:section]) — one branch's business workspace for its Owner and
 // members (M9 / WP-C9): orders (the default section), catalogue, offers, stock and its ledger, transfers, money,
-// branch profile and storefront showcase, opening hours — in the WorkspaceShell (section rail + Weespas memos).
+// branch profile and storefront showcase, opening hours, subscribers (2026-12-22: the customers who share their number) — in the WorkspaceShell (section rail + Weespas memos).
 //
 // AUTHORISATION IS THE BACKEND'S. The page first asks GET /shops/{id}/permissions/mine for THIS request:
 //   * refused (the uniform 404 for a person with no role in the shop, or any other refusal) → the refusal is
@@ -28,6 +28,7 @@ import InventoryPanel from '../components/trade/seller/ops/InventoryPanel';
 import TransfersPanel from '../components/trade/seller/ops/TransfersPanel';
 import ShopOrdersPanel from '../components/trade/seller/ops/ShopOrdersPanel';
 import ShopMoneyPanel from '../components/trade/seller/finance/ShopMoneyPanel';
+import SubscribersPanel from '../components/trade/seller/ops/SubscribersPanel';
 import { SHOP_OPS_TABS, type ShopOpsTab } from '../components/trade/ops/opsPaths';
 import { permits } from '../components/trade/ops/opsText';
 
@@ -60,6 +61,7 @@ const SECTION_HEAD: Record<ShopOpsTab, [string, string]> = {
   money: ['Money', 'Payments, refunds and receipts recorded against orders.'],
   branch: ['Branch & storefront', 'The shop’s profile, location details, ordering settings and storefront showcase.'],
   hours: ['Opening hours', 'The week, exceptions and what “open now” means for customers.'],
+  subscribers: ['Subscribers', 'Customers who subscribed to this shop and share their phone number with it.'],
 };
 
 const ShopOperationsPage: React.FC = () => {
@@ -80,6 +82,7 @@ const ShopOperationsPage: React.FC = () => {
             {active === 'transfers' && <TransfersPanel {...props} shops={shops} />}
             {active === 'orders' && <ShopOrdersPanel {...props} />}
             {active === 'money' && <ShopMoneyPanel {...props} />}
+            {active === 'subscribers' && <SubscribersPanel session={session} shopId={shopId} mine={mine} />}
           </div>
         );
       }}

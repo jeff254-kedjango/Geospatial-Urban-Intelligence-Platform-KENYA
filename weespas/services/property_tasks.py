@@ -398,3 +398,23 @@ def delete_media_file(filepath: str) -> None:
             p.unlink()
     except Exception as exc:
         logger.debug("delete_media_file(%s) failed: %s", filepath, exc)
+
+
+@celery_app.task(name="feeds.reconcile_engineer_certification", acks_late=True)
+def reconcile_engineer_certification() -> dict:
+    """Set every listing's `is_engineer_certified` to its DERIVED value (services/engineer_certification.py): the
+    latest structural judgement of the authoritatively linked building is CLEARED. Covers what the write-time
+    recompute cannot see (a link made or changed after the judgement) and clears values declared before the rule.
+    Set-based, idempotent; a repeated or overlapping run changes nothing more."""
+    from PE.weespas.services import engineer_certification
+    db = SessionLocal()
+    try:
+        out = engineer_certification.reconcile(db)
+        if out["granted"] or out["cleared"]:
+            try:
+                redis_client.delete("featured:global")
+            except Exception:
+                pass
+        return out
+    finally:
+        db.close()

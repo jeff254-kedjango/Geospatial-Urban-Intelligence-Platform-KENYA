@@ -59,8 +59,21 @@ def _script():
     return ScriptDirectory.from_config(Config(str(_ALEMBIC_INI)))
 
 
+def release_heads() -> list[str]:
+    """Every head of this release's migration tree. Exactly one is the only healthy answer."""
+    return sorted(_script().get_heads())
+
+
 def expected_head() -> str:
-    return _script().get_current_head()
+    """THE revision this release requires. A tree with several heads (two revisions written side by side and not
+    merged) has no such revision: DatabaseNotReady — a start-up refusal, for the API and for the workers alike.
+    (Alembic's own `get_current_head` raises its CommandError here; the worker's start-up handler would have let
+    that pass as "not a database problem" and the worker would have started unverified.)"""
+    heads = release_heads()
+    if len(heads) != 1:
+        raise DatabaseNotReady([f"this release's migration tree has {len(heads)} heads ({', '.join(heads) or 'none'}): "
+                                "it cannot say which revision the database must be at (merge the revisions)"])
+    return heads[0]
 
 
 def _metadata():
@@ -83,7 +96,10 @@ def schema_findings(conn, *, stats: dict | None = None) -> list[str]:
     if not conn.execute(text("SELECT to_regclass('alembic_version')")).scalar():
         return out + ["the schema is not stamped by Alembic (no alembic_version table)"]
     revs = [r[0] for r in conn.execute(text("SELECT version_num FROM alembic_version"))]
-    head = expected_head()
+    try:
+        head = expected_head()
+    except DatabaseNotReady as exc:
+        return out + list(exc.findings)
     if revs == [head]:
         return out
     if len(revs) != 1:
@@ -181,4 +197,4 @@ def verify_database(engine, *, schema: bool = True) -> None:
         for f in findings:
             logger.error("schema_check.finding %s", f)
         raise DatabaseNotReady(findings)
-    logger.info("schema_check.ok head=%s", expected_head() if schema else "-")
+    logger.info("schema_check.ok head=%s", ",".join(release_heads()) if schema else "-")

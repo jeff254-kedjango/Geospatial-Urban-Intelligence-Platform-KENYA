@@ -62,10 +62,22 @@ function readStoredToken(): string | null {
   }
 }
 
+/** localStorage keys that hold ONE person's data on this device (hooks/useFavorites.ts, hooks/useDismissals.ts):
+ *  `weespas_favorites_<user id>`, `weespas_dismissals_<user id>`. The `_guest` keys are the signed-out visitor's. */
+const PER_USER_KEY = /^weespas_(favorites|dismissals)_(?!guest$).+$/;
+
 function clearStoredSession() {
   try {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
+    // The signed-out person's saved-property and hidden-listing ids must not stay on a shared device (UX sweep
+    // F-24). They are a cache of what the server holds for the account: the next sign-in loads them again.
+    const stale: string[] = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key && PER_USER_KEY.test(key)) stale.push(key);
+    }
+    stale.forEach((key) => localStorage.removeItem(key));
   } catch {
     /* storage unavailable — nothing to clear */
   }

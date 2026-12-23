@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, DateTime, Text, ForeignKey
+from sqlalchemy import Column, String, DateTime, Text, ForeignKey, Index, text
 from sqlalchemy.sql import func
 import uuid
 from PE.weespas.core.database import Base
@@ -18,3 +18,11 @@ class DeletionRequest(Base):
     review_note = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     reviewed_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        # The database's own word (hardening round 2026-12-22; revision c7d8e9f0a1b2 adds it to an existing
+        # database, after closing duplicates): one PENDING deletion request per target account. (A request whose
+        # target was erased — target_user_id NULL — is outside it: NULLs never collide.)
+        Index("uq_deletion_requests_one_pending", "target_user_id", unique=True,
+              postgresql_where=text("status = 'pending'"), sqlite_where=text("status = 'pending'")),
+    )

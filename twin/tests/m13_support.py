@@ -50,15 +50,36 @@ def credential(eng, subject: str = INSPECTOR, *, expires_on: dt.date | None = No
     doc = {"credential_uid": str(uuid.uuid4()), "profession": "structural_engineer", "body": body,
            "registration_number": number or f"TEST/{uuid.uuid4().hex[:8]}",
            "expires_on": str(expires_on or TODAY + dt.timedelta(days=730)), "file": file or file_rec("credential_document")}
-    return call(eng, "SELECT twin_professional_credential_submit(CAST(:d AS jsonb), :a, 'req-cred')",
-                {"d": _j(doc), "a": allow_development}, subject, PRO_ROLE)
+    out = call(eng, "SELECT twin_professional_credential_submit(CAST(:d AS jsonb), :a, 'req-cred')",
+               {"d": _j(doc), "a": allow_development}, subject, PRO_ROLE)
+    DOCUMENT_OF[out["credential_uid"]] = doc["file"]["file_uid"]
+    return out
+
+
+DOCUMENT_OF: dict = {}            # credential_uid → the file_uid of its document (credentials made by credential())
+
+
+def open_document(eng, credential_uid: str, reviewer: str = REVIEWER, *, role: str = "staff") -> bool:
+    """What a reviewer does before a verification by document review (twin 0031, M13-H14): read the credential's
+    document through the audited function. False when the read is refused (a caller the test expects to be refused
+    at the decision gets ITS refusal there, not this one)."""
+    from sqlalchemy.exc import DBAPIError
+    try:
+        call(eng, "SELECT twin_evidence_file_access(CAST(:f AS uuid), 'TEST FIXTURE: document opened for review', false, 'req-review-read')",
+             {"f": DOCUMENT_OF[credential_uid]}, reviewer, role)
+        return True
+    except (DBAPIError, KeyError):
+        return False
 
 
 def review(eng, credential_uid: str, decision: str = "verified", *, reviewer: str = REVIEWER, role: str = "staff",
-           method: str = "document_review", reverify_by: dt.date | None = None, reason: str = "TEST FIXTURE review"):
+           method: str = "document_review", reverify_by: dt.date | None = None, reason: str = "TEST FIXTURE review",
+           open_first: bool = True):
     doc = {"decision": decision, "method": method, "reason": reason}
     if decision == "verified":
         doc["reverify_by"] = str(reverify_by or TODAY + dt.timedelta(days=365))
+        if method == "document_review" and open_first:
+            open_document(eng, credential_uid, reviewer, role=role)       # the legitimate flow: the document is read first
     return call(eng, "SELECT twin_professional_credential_review(CAST(:c AS uuid), CAST(:d AS jsonb), 'req-review')",
                 {"c": credential_uid, "d": _j(doc)}, reviewer, role)
 

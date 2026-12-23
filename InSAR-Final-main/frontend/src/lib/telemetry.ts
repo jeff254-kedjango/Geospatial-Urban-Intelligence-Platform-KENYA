@@ -76,7 +76,12 @@ export function initTelemetryFromUrl(): { aoi: string | null; building: number |
   if (typeof window === "undefined") return { aoi: null, building: null };
   if (_parsed) return _parsed; // already read + stripped once — return the memoized target
   const params = new URLSearchParams(window.location.search);
-  const wt = params.get("wt");
+  // The token arrives in the FRAGMENT (`#wt=…`, UX sweep F-20, 2026-12-22): a fragment is never sent to a server, so
+  // it is in no access log, no Referer of the first asset requests and no navigation-timing entry — all of which
+  // held the token while it travelled as `?wt=`. The query form is still read (links minted before the change, the
+  // browser journeys that open the client with `?wt=`); both are stripped below.
+  const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const wt = fragment.get("wt") || params.get("wt");
   const aoi = params.get("aoi");
   const building = params.get("building");
   const ret = params.get("return");
@@ -97,7 +102,14 @@ export function initTelemetryFromUrl(): { aoi: string | null; building: number |
     params.delete("building");
     params.delete("return");
     const qs = params.toString();
-    const url = window.location.pathname + (qs ? `?${qs}` : "") + window.location.hash;
+    // the fragment keeps whatever else it carried, without the token
+    let hash = window.location.hash;
+    if (fragment.has("wt")) {
+      fragment.delete("wt");
+      const rest = fragment.toString();
+      hash = rest ? `#${rest}` : "";
+    }
+    const url = window.location.pathname + (qs ? `?${qs}` : "") + hash;
     window.history.replaceState({}, "", url);
   }
 

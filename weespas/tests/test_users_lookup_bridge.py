@@ -2,9 +2,10 @@
 
 Load-bearing properties:
   1. The S2S secret is REQUIRED — missing / mismatched → 401; unset config → 503 (fail-closed).
-  2. A valid call returns display_name + avatar for each existing user — and the phone number ONLY for a
-     person who switched on "share my phone number with shops" (PRIV-SHOP-07, 2026-12-17); missing users
-     are simply absent (the caller de-dups against its input).
+  2. A valid call returns display_name + avatar for each existing user — and NEVER a phone number (Owner
+     direction of 2026-12-22: this bridge names people on a shop's Viewing Card, and presence carries no
+     number; the retired setting "share my phone number with shops" releases nothing). Missing users are
+     simply absent (the caller de-dups against its input).
   3. Duplicate uuids in the request collapse to ONE row in the response.
   4. The uuid list is capped (413/422 above the cap) — a rogue caller can't turn this into
      a bulk exfiltration primitive.
@@ -94,6 +95,30 @@ class TestAuth:
             r = c.post(URL, json={"uuids": [u.id]}, headers=_headers("anything"))
         assert r.status_code == 503
 
+    @pytest.mark.parametrize("header", [
+        "s\u00e9cret-with-a-non-ascii-letter".encode("latin-1"),      # é as one Latin-1 byte
+        "\u2603 snowman".encode("utf-8"),                             # UTF-8 bytes (read by the server as Latin-1)
+        GOOD_SECRET.encode() + b"\xff",                               # the right secret plus one high byte
+    ], ids=["latin-1", "utf-8", "good-plus-high-byte"])
+    def test_a_non_ascii_secret_header_is_a_plain_401_not_a_500(self, env, header):
+        """hmac.compare_digest refuses two str values when one holds a non-ASCII character (TypeError): until
+        2026-12-22 such a header answered 500. It is a wrong secret like any other."""
+        u = _user(env)
+        with TestClient(app, raise_server_exceptions=False) as c:
+            r = c.post(URL, json={"uuids": [u.id]}, headers={"X-Service-Secret": header})
+        assert r.status_code == 401, r.text
+        assert r.json() == {"detail": "Invalid service credentials"}
+
+    def test_a_non_ascii_configured_secret_still_compares(self, env, monkeypatch):
+        monkeypatch.setattr(settings, "commerce_users_lookup_secret", "cl\u00e9-de-service-0123456789")
+        u = _user(env)
+        with TestClient(app, raise_server_exceptions=False) as c:
+            assert c.post(URL, json={"uuids": [u.id]}, headers=_headers("wrong")).status_code == 401
+            ok = c.post(URL, json={"uuids": [u.id]},
+                        headers={"X-Service-Secret": "cl\u00e9-de-service-0123456789".encode("utf-8")})
+        # (a UTF-8 header is read by the server as Latin-1 text, so it is not the configured value: refused, not 500)
+        assert ok.status_code == 401
+
     def test_no_user_token_path(self, env):
         """The endpoint does NOT accept a user bearer as an alternative auth path — it's S2S
         only. A user token in Authorization is ignored; without the shared secret we still 401."""
@@ -121,27 +146,23 @@ class TestLookup:
         assert items[0]["uuid"] == u.id
         assert items[0]["display_name"] == "Alice"
         assert items[0]["avatar_url"] == "/uploads/a.png"
-        # PRIV-SHOP-07 (M12 / WP-C12, 2026-12-17): without the person's explicit setting the phone number does not
-        # leave Weespas — it is withheld at the source, not left to Commerce's followers-only rule.
-        assert items[0]["phone"] is None
+        # Owner direction of 2026-12-22: the bridge has no phone field at all.
+        assert "phone" not in items[0] and "+254700000010" not in r.text
 
-    def test_phone_leaves_weespas_only_with_the_explicit_setting(self, env):
+    def test_no_phone_leaves_this_bridge_whatever_the_retired_setting_says(self, env):
+        """Until 2026-12-22: "phone leaves Weespas only with the explicit setting" (the sharing account's number
+        was returned). Now: nobody's number is returned here — with the old flag ON or OFF."""
         silent = _user(env, name="Silent", phone_suffix="00000011")
         sharing = _user(env, name="Sharing", phone_suffix="00000012")
-        sharing.share_phone_with_shops = True
+        sharing.share_phone_with_shops = True                    # a row that still carries the retired setting
         env.commit()
         with TestClient(app) as c:
             r = c.post(URL, json={"uuids": [silent.id, sharing.id]}, headers=_headers())
             assert r.status_code == 200, r.text
             by_id = {i["uuid"]: i for i in r.json()["items"]}
-            assert by_id[silent.id]["phone"] is None
-            assert "+254700000011" not in r.text                 # nowhere in the answer
-            assert by_id[sharing.id]["phone"] == "+254700000012"
-            # switched off again: withheld again, at once
-            sharing.share_phone_with_shops = False
-            env.commit()
-            r = c.post(URL, json={"uuids": [sharing.id]}, headers=_headers())
-            assert r.json()["items"][0]["phone"] is None and "+254700000012" not in r.text
+            assert set(by_id) == {silent.id, sharing.id}
+            assert all(set(i) == {"uuid", "display_name", "avatar_url"} for i in by_id.values())
+            assert "+2547000000" not in r.text and "0000001" not in r.text       # nowhere in the answer
 
     def test_missing_user_is_absent(self, env):
         u = _user(env)
@@ -199,3 +220,35 @@ class TestBounds:
         with TestClient(app) as c:
             r = c.post(URL, json={"uuids": oversized}, headers=_headers())
         assert r.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# The bridge's secret in the settings validation (hardening round 2026-12-22)
+# ---------------------------------------------------------------------------
+
+class TestSecretSettings:
+    """COMMERCE_USERS_LOOKUP_SECRET opens a route that is reachable from the internet. Until 2026-12-22 the settings
+    validation did not look at it: production accepted a short one, and one equal to an introspection secret (the
+    key of the internal doors)."""
+    _BASE = dict(_env_file=None, database_url="sqlite://", secret_key="k" * 48)
+    _LONG = "a-long-random-service-secret-0123456789-abcdef"
+
+    def test_production_refuses_a_short_lookup_secret(self):
+        from PE.weespas.core.config import Settings
+        with pytest.raises(ValueError, match="COMMERCE_USERS_LOOKUP_SECRET must be at least 32"):
+            Settings(**self._BASE, app_env="production", commerce_users_lookup_secret="short")
+        Settings(**self._BASE, app_env="test", commerce_users_lookup_secret="short")       # a local stack may
+
+    @pytest.mark.parametrize("other", ["commerce_introspection_secret", "insar_introspection_secret",
+                                       "twin_introspection_secret", "metrics_token"])
+    def test_the_lookup_secret_must_differ_from_the_secrets_of_the_internal_doors(self, other):
+        from PE.weespas.core.config import Settings
+        with pytest.raises(ValueError, match="COMMERCE_USERS_LOOKUP_SECRET must differ"):
+            Settings(**self._BASE, app_env="test", commerce_users_lookup_secret=self._LONG, **{other: self._LONG})
+
+    def test_distinct_long_secrets_are_accepted_and_an_unset_one_disables_the_bridge(self):
+        from PE.weespas.core.config import Settings
+        s = Settings(**self._BASE, app_env="test", commerce_users_lookup_secret=self._LONG,
+                     commerce_introspection_secret=self._LONG + "-other")
+        assert s.commerce_users_lookup_secret == self._LONG
+        assert Settings(**self._BASE, app_env="test").commerce_users_lookup_secret == ""

@@ -53,7 +53,9 @@
 
 .ws-rail__nav { display: grid; gap: var(--space-4); }
 .ws-rail__group { display: grid; gap: 2px; }
-.ws-rail__group-title { margin: 0 0 4px; padding: 0 var(--space-3); font-size: var(--text-2xs); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; opacity: 0.5; }
+/* The rail's own foreground at 72 % — it inherited the page's secondary grey at 50 % on the dark rail: 1.73 : 1 in
+   Light, 2.95 : 1 in Sunset (axe, 108 nodes each; UX sweep F-15). */
+.ws-rail__group-title { margin: 0 0 4px; padding: 0 var(--space-3); font-size: var(--text-2xs); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--fill-strong-fg); opacity: 0.72; }
 .ws-rail__item {
   display: flex;
   align-items: center;

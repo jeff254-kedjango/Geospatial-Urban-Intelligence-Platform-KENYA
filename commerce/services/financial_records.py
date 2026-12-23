@@ -48,7 +48,7 @@ import hashlib
 import uuid
 from typing import Optional
 
-from sqlalchemy.exc import DBAPIError, IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError, InterfaceError, OperationalError
 from sqlalchemy.orm import Session
 
 from PE.commerce.core import financial_authority as fa
@@ -59,6 +59,7 @@ from PE.commerce.models.finance import (
     STATE_PARTIALLY_REFUNDED, STATE_REFUNDED, STATE_REVERSED, STATE_SETTLED, FinancialRecord,
 )
 from PE.commerce.models.operations import ORDER_CANCELLED, ORDER_PLACED, ShopOrder
+from PE.commerce.models.order import IdempotencyKey
 from PE.commerce.services import authorisation, operations, payment_rail
 from PE.commerce.services.operations import OperationError
 
@@ -119,6 +120,39 @@ PERMISSION_OF = {
     RECORD_CORRECTION: "payments.correction.record", RECORD_ADJUSTMENT: "payments.adjustment.record",
     RECORD_CHARGEBACK: "payments.chargeback.record",
 }
+# the idempotency scope's action of each of those permissions ("fin-payment" for both payment methods, "fin-<type>"
+# for a correction) — ONE table, read by the writers below and by the replay probe of the route's engine
+SCOPE_ACTION_OF = {permission: "fin-" + (kind[0] if isinstance(kind, tuple) else kind)
+                   for kind, permission in PERMISSION_OF.items()}
+
+
+def stored_request(db: Session, authority, permission: str, idempotency_key: Optional[str]) -> bool:
+    """Has THIS person, in THIS shop, already COMMITTED a financial write of this permission's kind under this
+    ``Idempotency-Key``? (H17-C1, 2026-12-23.) The route's engine asks before it demands a single-use approval
+    (core/financial_context.py): a request whose key is stored can only be ANSWERED — the identical request with the
+    first result, anything else with 409 — it can never write. The scope is the writers' own (actor and shop are in
+    it), so a key never answers another person, shop or kind of record. A missing / malformed key, or a permission
+    that writes no record, is "no": the request takes the full authorisation, exactly as before."""
+    action = SCOPE_ACTION_OF.get(permission)
+    if action is None or authority.shop_id is None:
+        return False
+    try:
+        key = operations.idempotency_key(idempotency_key)
+    except OperationError:
+        return False
+    return db.query(IdempotencyKey.id).filter(
+        IdempotencyKey.scope == operations.scope(action, authority.user_uuid, authority.shop_id),
+        IdempotencyKey.idem_key == key).first() is not None
+
+
+def _nothing_stored(db: Session, ctx) -> None:
+    """The key stands for no committed request, so the write goes on — unless the engine admitted this request ONLY
+    to be answered from its stored key (``ctx.replay_only``: the approval was not examined). Such a request never
+    writes: it is told to re-read and repeat, and the repeat takes the full authorisation. (Unreachable while
+    idempotency rows are never deleted at runtime; kept so that the admission can never become a write.)"""
+    if getattr(ctx, "replay_only", False):
+        db.rollback()
+        raise OperationError(409, "order-changed")
 
 
 # ----------------------------- the chain -----------------------------
@@ -272,6 +306,10 @@ def _commit(db: Session, scope: str, key: str, fingerprint: Optional[str] = None
     except IntegrityError:
         db.rollback()
         raise OperationError(409, "order-changed")        # a concurrent financial write on this order won
+    except (OperationalError, InterfaceError):
+        raise                                             # the database is unavailable (or chose this transaction as
+        #                                                   a deadlock victim): NOT a refusal — 503, the client retries
+        #                                                   under the same key (H16-10; it was answered "refused")
     except DBAPIError:
         db.rollback()
         raise OperationError(403, "financial-write-refused")      # the database's own judgement
@@ -296,7 +334,8 @@ def record_payment(db: Session, ctx, shop_order_id: str, *, method: str, amount_
         raise OperationError(422, "method-unknown")
     _check_writer(ctx, PERMISSION_OF[(RECORD_PAYMENT, method)])
     key = operations.idempotency_key(idempotency_key)
-    scope = operations.scope("fin-payment", ctx.authority.user_uuid, ctx.authority.shop_id)
+    scope = operations.scope(SCOPE_ACTION_OF[PERMISSION_OF[(RECORD_PAYMENT, method)]], ctx.authority.user_uuid,
+                             ctx.authority.shop_id)
     amount_text = _exact_cents(amount_cents)
     correlation_id = correlation(correlation_id)
     # the order is locked FIRST and the key checked UNDER the lock: a concurrent identical retry waits here and then
@@ -308,6 +347,7 @@ def record_payment(db: Session, ctx, shop_order_id: str, *, method: str, amount_
     first = operations.replayed(db, scope, key, fingerprint)
     if first is not None:
         return _replay(db, ctx, first)
+    _nothing_stored(db, ctx)
     if requested_currency != order.currency:
         db.rollback()
         raise OperationError(422, "currency-mismatch", order_currency=order.currency)
@@ -374,7 +414,8 @@ def record_correction(db: Session, ctx, shop_order_id: str, *, record_type: str,
         raise OperationError(422, "record-type-unknown")
     _check_writer(ctx, PERMISSION_OF[record_type])
     key = operations.idempotency_key(idempotency_key)
-    scope = operations.scope(f"fin-{record_type}", ctx.authority.user_uuid, ctx.authority.shop_id)
+    scope = operations.scope(SCOPE_ACTION_OF[PERMISSION_OF[record_type]], ctx.authority.user_uuid,
+                             ctx.authority.shop_id)
     amount_text = _exact_cents(amount_cents)
     reason = " ".join((reason or "").split())[:REASON_MAX]
     if direction not in (INCREASE, DECREASE):
@@ -397,6 +438,7 @@ def record_correction(db: Session, ctx, shop_order_id: str, *, record_type: str,
     first = operations.replayed(db, scope, key, fingerprint)
     if first is not None:
         return _replay(db, ctx, first)
+    _nothing_stored(db, ctx)
     if len(reason) < 3:
         db.rollback()
         raise OperationError(422, "reason-required")

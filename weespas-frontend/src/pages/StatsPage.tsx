@@ -540,6 +540,16 @@ const StatsDashboard: React.FC<{ user: DashboardUser; token: string }> = ({ user
                                   Building condition &amp; BIM
                                 </Link>
                               )}
+                              {listingScope === 'mine' && (
+                                <Link
+                                  to={`/properties/${encodeURIComponent(property.id)}/inspections`}
+                                  state={{ title: property.title }}
+                                  className="stats-table__readonly"
+                                  data-testid={`inspections-link-${property.id}`}
+                                >
+                                  Inspections &amp; professionals
+                                </Link>
+                              )}
                               <button
                                 className="stats-table__edit"
                                 title="Edit property"
@@ -634,6 +644,16 @@ const StatsDashboard: React.FC<{ user: DashboardUser; token: string }> = ({ user
                             data-testid={`condition-link-card-${property.id}`}
                           >
                             Building condition &amp; BIM
+                          </Link>
+                        )}
+                        {listingScope === 'mine' && (
+                          <Link
+                            to={`/properties/${encodeURIComponent(property.id)}/inspections`}
+                            state={{ title: property.title }}
+                            className="stats-card-item__stat"
+                            data-testid={`inspections-link-card-${property.id}`}
+                          >
+                            Inspections &amp; professionals
                           </Link>
                         )}
                       </div>

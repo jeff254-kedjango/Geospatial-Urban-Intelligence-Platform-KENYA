@@ -208,12 +208,12 @@ def test_a_stage_over_its_time_limit_is_quarantined_through_the_api_and_nothing_
         assert [x["code"] for x in d["reasons"]] == ["bim.time_limit"] and d["reasons"][0]["stage"] == "geometry"
         assert outcomes(d["stages"])["geometry"] == "quarantined" and outcomes(d["stages"])["product"] == "not_run"
         assert d["imported"] is False and d["uploaded"] is True
-        assert list(root.iterdir()) == [] and worker_processes() == []
+        assert products_on_disk(root) == [] and worker_processes() == []
         assert ops.scalar("SELECT count(*) FROM bim_product WHERE status = 'accepted'") == 0
         assert ops.scalar("SELECT count(*) FROM bim_product WHERE status = 'quarantined'") == 1
         monkeypatch.setattr(worker, "TEST_HOOK", {"stage": "product", "action": "conversion_failed"})
         r = upload(a, w, F.ifc_at_lonlat(float(lon), float(lat)))
-        assert [x["code"] for x in details(r)["reasons"]] == ["bim.conversion_failed"] and list(root.iterdir()) == []
+        assert [x["code"] for x in details(r)["reasons"]] == ["bim.conversion_failed"] and products_on_disk(root) == []
     finally:
         a.close()
 

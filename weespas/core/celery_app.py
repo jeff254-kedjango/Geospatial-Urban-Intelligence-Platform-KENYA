@@ -47,6 +47,8 @@ celery_app = Celery(
         "PE.weespas.services.monitoring_tasks",
         # Property documents — the daily floor-plan retention sweep (reminders + the six-month rule)
         "PE.weespas.services.property_document_tasks",
+        # Shop floor — the periodic rescan of attachments quarantined while the scanner was unavailable
+        "PE.weespas.shopfloor.tasks",
     ],
 )
 
@@ -128,6 +130,15 @@ celery_app.conf.update(
         # Housekeeping: demote featured promotions whose expiry has passed (the read
         # path already hides them; this just keeps the stored flag honest). Off-:00.
         "featured-expire":            {"task": "feeds.expire_featured",          "schedule": crontab(minute="9,39")},
+        # "Engineer certified" is derived from the recorded structural judgement of the linked building
+        # (services/engineer_certification.py); the write-time recompute is repeated here for links that changed.
+        "engineer-certification-reconcile": {"task": "feeds.reconcile_engineer_certification", "schedule": timedelta(minutes=10)},
+        # ---- InSAR: listings whose upload-time verification never ran (Redis / broker outage) or found the InSAR
+        # database offline. Bounded (50 per run), idempotent, one notification per listing and result.
+        "insar-verify-unverified":    {"task": "insar.verify_unverified_listings", "schedule": timedelta(minutes=10)},
+        # ---- Shop floor: attachments that could not be scanned when they were uploaded are scanned again
+        # (bounded: 20 per run; idempotent; fail closed — shopfloor/attachments.py rescan_pending).
+        "shopfloor-rescan-attachments": {"task": "shopfloor.rescan_attachments", "schedule": timedelta(minutes=10)},
         # ---- Billing: reconcile STK payments whose callback was lost ----
         # No-op when billing isn't configured; cheap (bounded batch, only pending
         # intents in a 90s–1h age window). 2-min cadence keeps a paid-but-uncallback'd

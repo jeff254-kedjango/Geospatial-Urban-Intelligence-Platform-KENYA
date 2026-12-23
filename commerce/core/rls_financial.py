@@ -732,6 +732,144 @@ END $fn$
 FINANCIAL_GUARD_DDL = FINANCIAL_GUARD_DDL + ORDER_STATE_DDL
 
 
+# ----------------------------- the delivery work tables (H17-01, 2026-12-23) -----------------------------
+# ``receipt_outbox_due`` (models/finance.py) and ``shop_order_notice_due`` (models/operations.py; registered by
+# core/rls_acceptance.py with the helpers below) — ONE mechanism. The event and attempt tables stay append-only; the
+# work table is the only mutable thing, and it is bounded like this:
+#
+#   written   only by the database, with the event: an AFTER INSERT row trigger on the event table inserts the work
+#             row (due at once). It runs with the CALLER's rights (no SECURITY DEFINER function is added), so the
+#             roles that write events hold an INSERT policy on the work table — and the work table's own guard refuses
+#             every INSERT that does not come from inside a trigger (``pg_trigger_depth() < 2``) unless the table's
+#             owner makes it (the upgrade's backfill, an operator's re-queue). A runtime role cannot define a trigger
+#             (no CREATE on the schema, no TRIGGER privilege), and the foreign key requires the event to exist.
+#   read      by the dispatcher's role only (purpose ``sweeper``). The parties read the event and its attempts, as
+#             before; the work table tells them nothing more.
+#   updated   by the dispatcher only: the claim (lease) and the settlement of a failed attempt. The guard keeps the
+#             row on its event and never lets ``attempts`` go down.
+#   deleted   by the dispatcher only, and only when the event has an attempt that reached the inbox (``in_app``
+#             ``delivered`` / ``duplicate``) — the guard refuses the deletion of an undelivered event's row to every
+#             role, the owner included: an event cannot be lost by deleting its work.
+#   TRUNCATE  refused to every role.
+DELIVERY_DUE_INSERT_CHECK = "attempts = 0 AND claim_token IS NULL AND next_attempt_at IS NOT NULL"
+DELIVERY_DUE_FUNCTIONS: tuple[str, ...] = ("commerce_delivery_due_enqueue", "commerce_delivery_due_guard")
+# FOR EACH ROW, AFTER INSERT (the enqueue trigger on an event table) / BEFORE INSERT OR UPDATE OR DELETE (the guard)
+DELIVERY_DUE_ENQUEUE_TGTYPE, DELIVERY_DUE_GUARD_TGTYPE = 1 | 4, 1 | 2 | 4 | 8 | 16
+
+
+def delivery_due_policies(due_table: str, *, event_writers: tuple[str, ...]) -> tuple[tuple, ...]:
+    """(table, policy name, command, USING, WITH CHECK, to) of one work table. ``event_writers``: the purposes whose
+    roles write the events (and therefore, through the enqueue trigger, the work rows)."""
+    return tuple((due_table, "pe_event_insert" if to == "app" else "pe_worker_insert", "INSERT", None,
+                  DELIVERY_DUE_INSERT_CHECK, to) for to in event_writers) + (
+        (due_table, "pe_dispatcher_select", "SELECT", "true", None, "sweeper"),
+        (due_table, "pe_dispatcher_update", "UPDATE", "true", "true", "sweeper"),
+        (due_table, "pe_dispatcher_delete", "DELETE", "true", None, "sweeper"),
+    )
+
+
+def delivery_due_guards(event_table: str, due_table: str) -> tuple[tuple[str, str, str, int], ...]:
+    """(table, trigger, function, pg_trigger.tgtype) — registered in ops/db/privileges.py COMMERCE.guards."""
+    return (
+        (event_table, f"trg_{event_table}_due_enqueue", "commerce_delivery_due_enqueue", DELIVERY_DUE_ENQUEUE_TGTYPE),
+        (due_table, f"trg_{due_table}_guard", "commerce_delivery_due_guard", DELIVERY_DUE_GUARD_TGTYPE),
+        (due_table, f"trg_{due_table}_no_truncate", "commerce_append_only", 2 | 32),
+    )
+
+
+def delivery_due_ddl(event_table: str, due_table: str, attempts_table: str, fk: str) -> str:
+    """The triggers of one work table and — in the SAME statement that creates the enqueue trigger, once, with the
+    event table locked against writers — the BACKFILL of an upgraded database: every event that has no attempt that
+    reached the inbox gets its work row, due now (the backoff it was in is forgiven once), with the attempts it
+    already made (so the attempt bound holds: the dispatcher parks an exhausted one without sending). Idempotent: a
+    database that has the trigger is left alone. Literal names of this module's callers only."""
+    for name in (event_table, due_table, attempts_table, fk):
+        assert re.fullmatch(r"[a-z][a-z_]*", name), name
+    return f"""
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_{due_table}_guard'
+                      AND tgrelid = '{due_table}'::regclass AND NOT tgisinternal) THEN
+        CREATE TRIGGER trg_{due_table}_guard BEFORE INSERT OR UPDATE OR DELETE ON {due_table}
+            FOR EACH ROW EXECUTE FUNCTION commerce_delivery_due_guard('{attempts_table}', '{fk}');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_{due_table}_no_truncate'
+                      AND tgrelid = '{due_table}'::regclass AND NOT tgisinternal) THEN
+        CREATE TRIGGER trg_{due_table}_no_truncate BEFORE TRUNCATE ON {due_table}
+            FOR EACH STATEMENT EXECUTE FUNCTION commerce_append_only();
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_{event_table}_due_enqueue'
+                      AND tgrelid = '{event_table}'::regclass AND NOT tgisinternal) THEN
+        LOCK TABLE {event_table} IN SHARE ROW EXCLUSIVE MODE;
+        CREATE TRIGGER trg_{event_table}_due_enqueue AFTER INSERT ON {event_table}
+            FOR EACH ROW EXECUTE FUNCTION commerce_delivery_due_enqueue('{due_table}');
+        INSERT INTO {due_table} (event_id, next_attempt_at, attempts)
+        SELECT o.id,
+               COALESCE((SELECT max(a.attempted_at) FROM {attempts_table} a WHERE a.{fk} = o.id), o.created_at),
+               COALESCE((SELECT max(a.attempt) FROM {attempts_table} a WHERE a.{fk} = o.id), 0)
+          FROM {event_table} o
+         WHERE NOT EXISTS (SELECT 1 FROM {attempts_table} a WHERE a.{fk} = o.id AND a.channel = 'in_app'
+                              AND a.status IN ('delivered', 'duplicate'))
+        ON CONFLICT (event_id) DO NOTHING;
+    END IF;
+END $$
+"""  # nosec B608  # literal table / column names of this module and core/rls_acceptance.py only (asserted above)
+
+
+# Plain plpgsql running with the CALLER's rights (never SECURITY DEFINER), as every guard of this schema.
+DELIVERY_DUE_FUNCTION_DDL: tuple[str, ...] = (
+    r"""
+CREATE OR REPLACE FUNCTION commerce_delivery_due_enqueue() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, public AS $fn$
+BEGIN
+    -- due at once: the earlier of the event's own time (the application's clock) and the database's
+    EXECUTE format('INSERT INTO %I (event_id, next_attempt_at, attempts) VALUES ($1, LEAST($2, now()), 0)',
+                   TG_ARGV[0]) USING NEW.id, NEW.created_at;
+    RETURN NULL;
+END $fn$
+""",
+    r"""
+CREATE OR REPLACE FUNCTION commerce_delivery_due_guard() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, public AS $fn$
+DECLARE
+    reached boolean;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF pg_trigger_depth() < 2 AND current_user <> (
+               SELECT pg_get_userbyid(c.relowner) FROM pg_class c WHERE c.oid = TG_RELID) THEN
+            RAISE EXCEPTION '%: a work row is written with its event, by the database', TG_TABLE_NAME
+                USING ERRCODE = '42501';
+        END IF;
+        RETURN NEW;
+    END IF;
+    IF TG_OP = 'UPDATE' THEN
+        IF NEW.event_id IS DISTINCT FROM OLD.event_id THEN
+            RAISE EXCEPTION '%: a work row stays on its event', TG_TABLE_NAME USING ERRCODE = '42501';
+        END IF;
+        IF NEW.attempts < OLD.attempts THEN
+            RAISE EXCEPTION '%: the attempts made never go down', TG_TABLE_NAME USING ERRCODE = '42501';
+        END IF;
+        RETURN NEW;
+    END IF;
+    EXECUTE format('SELECT EXISTS (SELECT 1 FROM %I a WHERE a.%I = $1 AND a.channel = ''in_app'' '
+                   'AND a.status IN (''delivered'', ''duplicate''))', TG_ARGV[0], TG_ARGV[1])
+       INTO reached USING OLD.event_id;
+    IF reached IS NOT TRUE THEN
+        RAISE EXCEPTION '%: the work row of an undelivered event is never deleted', TG_TABLE_NAME
+            USING ERRCODE = '42501';
+    END IF;
+    RETURN OLD;
+END $fn$
+""",
+)
+
+RECEIPT_DUE_TABLE = "receipt_outbox_due"
+RECEIPT_DUE_GUARDS = delivery_due_guards("receipt_outbox", RECEIPT_DUE_TABLE)
+# the receipt events are written by persons (the issuer of a shop-order receipt, the buyer settling a legacy order)
+FINANCIAL_POLICIES = FINANCIAL_POLICIES + delivery_due_policies(RECEIPT_DUE_TABLE, event_writers=("app",))
+FINANCIAL_GUARD_DDL = FINANCIAL_GUARD_DDL + DELIVERY_DUE_FUNCTION_DDL + (
+    delivery_due_ddl("receipt_outbox", RECEIPT_DUE_TABLE, "receipt_delivery_attempts", "outbox_id"),)
+
+
 
 def findings(conn) -> list[str]:
     """What makes this database unfit for the financial routes: the delegation view or a guard function missing.

@@ -81,7 +81,6 @@ def _stub_bridge(monkeypatch, mapping: dict[str, dict]):
                 uuid=u,
                 display_name=mapping[u].get("display_name", ""),
                 avatar_url=mapping[u].get("avatar_url"),
-                phone=mapping[u].get("phone"),
             )
             for u in uuids if u in mapping
         }
@@ -125,8 +124,8 @@ class TestGetHydratedLiveViewers:
         assert r.display_name == "Alice"
         assert r.avatar_url == "https://cdn/a.png"
         assert r.area_label == "Kilimani"
-        # Non-follower → phone withheld even if bridge had one.
-        assert r.phone is None
+        # Presence carries no phone number at all (Owner direction of 2026-12-22): the row has no such field.
+        assert not hasattr(r, "phone")
 
     def test_anonymous_viewer_shown_as_guest(self, client, db_session, monkeypatch):
         shop = _open_shop(client, "seller-a")
@@ -142,7 +141,7 @@ class TestGetHydratedLiveViewers:
         assert rows[0].display_name == "Guest"
         assert rows[0].viewer_uuid is None
         assert rows[0].avatar_url is None
-        assert rows[0].phone is None
+        assert not hasattr(rows[0], "phone")
         assert rows[0].area_label in ("CBD", "Central Business District", "Nairobi CBD")
 
     def test_bridge_miss_falls_back_to_guest(self, client, db_session, monkeypatch):
@@ -161,12 +160,12 @@ class TestGetHydratedLiveViewers:
         assert len(rows) == 1
         assert rows[0].display_name == "Guest"
 
-    def test_follower_gets_phone_exposed(self, client, db_session, monkeypatch):
+    def test_follower_gets_no_phone_on_the_viewing_card(self, client, db_session, monkeypatch):
+        """Owner direction of 2026-12-22 (was: "follower gets phone exposed" — implicit consent via follow). A
+        follower's number is never on the Viewing Card: presence carries no phone. A subscriber's number is in the
+        shop's subscribers list only, with the accepted notice (tests/test_contact_visibility.py)."""
         shop = _open_shop(client, "seller-a")
-        _stub_bridge(monkeypatch, {
-            "viewer-1": {"display_name": "Alice", "phone": "+254700000000"},
-        })
-        # Insert follow row directly (a full toggle-follow round trip isn't part of this test).
+        _stub_bridge(monkeypatch, {"viewer-1": {"display_name": "Alice"}})
         db_session.add(ShopSubscription(user_uuid="viewer-1", shop_id=shop["id"]))
         db_session.commit()
         client.post(
@@ -177,14 +176,12 @@ class TestGetHydratedLiveViewers:
         rows = live_svc.get_hydrated_live_viewers(
             db_session, shop_id=shop["id"], now=datetime.now(timezone.utc),
         )
-        assert rows[0].phone == "+254700000000"
+        assert rows[0].display_name == "Alice" and not hasattr(rows[0], "phone")
 
-    def test_non_follower_phone_withheld_even_when_bridge_returned_one(self, client, db_session, monkeypatch):
+    def test_non_follower_has_no_phone_either(self, client, db_session, monkeypatch):
         shop = _open_shop(client, "seller-a")
-        _stub_bridge(monkeypatch, {
-            "viewer-1": {"display_name": "Alice", "phone": "+254700000000"},
-        })
-        # No ShopSubscription row → not following → phone withheld.
+        _stub_bridge(monkeypatch, {"viewer-1": {"display_name": "Alice"}})
+        # No ShopSubscription row → not following.
         client.post(
             f"/api/v1/shops/{shop['id']}/heartbeat",
             json={"session_id": "s-1"},
@@ -193,7 +190,7 @@ class TestGetHydratedLiveViewers:
         rows = live_svc.get_hydrated_live_viewers(
             db_session, shop_id=shop["id"], now=datetime.now(timezone.utc),
         )
-        assert rows[0].phone is None
+        assert not hasattr(rows[0], "phone")
 
     def test_viewing_listing_title_hydrated(self, client, db_session, monkeypatch):
         shop = _open_shop(client, "seller-a")
@@ -341,11 +338,11 @@ class TestLiveViewersEndpoint:
         assert body["count"] == 1
         assert body["items"][0]["display_name"] == "Guest"
 
-    def test_phone_exposed_only_to_followed_shop(self, client, db_session, monkeypatch):
+    def test_the_endpoint_never_carries_a_phone_even_for_a_follower(self, client, db_session, monkeypatch):
+        """Owner direction of 2026-12-22 (was: "phone exposed only to followed shop"): the live-viewers answer has no
+        phone field for anybody."""
         shop = _open_shop(client, "seller-a")
-        _stub_bridge(monkeypatch, {
-            "viewer-1": {"display_name": "Alice", "phone": "+254711111111"},
-        })
+        _stub_bridge(monkeypatch, {"viewer-1": {"display_name": "Alice"}})
         db_session.add(ShopSubscription(user_uuid="viewer-1", shop_id=shop["id"]))
         db_session.commit()
         client.post(
@@ -355,4 +352,5 @@ class TestLiveViewersEndpoint:
         )
         r = client.get(f"/api/v1/shops/{shop['id']}/live-viewers", headers=_auth("seller-a"))
         body = r.json()
-        assert body["items"][0]["phone"] == "+254711111111"
+        assert body["items"][0]["display_name"] == "Alice" and "phone" not in body["items"][0]
+        assert "+254" not in r.text

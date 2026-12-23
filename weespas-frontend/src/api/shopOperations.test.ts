@@ -245,7 +245,11 @@ describe('the routes of §3', () => {
   it('every permission key the screens look up is one the contract names', () => {
     expect(Object.values(ops.OPS_PERMISSION).sort()).toEqual([
       'catalogue.discount.manage', 'catalogue.listing.create', 'catalogue.listing.update', 'catalogue.publish',
-      'catalogue.variant.manage', 'inventory.stock.adjust', 'inventory.stock.read', 'inventory.supplier.manage',
+      'catalogue.variant.manage',
+      // 2026-12-22 (Owner direction on contact visibility): the Subscribers section of the shop workspace looks up
+      // this key — Commerce's catalogue names it (commerce/core/permissions.py; docs/commerce/permission-catalogue.md)
+      'customers.phone.read',
+      'inventory.stock.adjust', 'inventory.stock.read', 'inventory.supplier.manage',
       'inventory.transfer.manage', 'sales.basket.manage', 'sales.fulfilment.update', 'sales.order.cancel',
       'sales.order.read', 'shop_profile.hours.manage', 'shop_profile.location.update', 'shop_profile.profile.update',
       'shop_profile.settings.manage', 'shop_profile.storefront.read',

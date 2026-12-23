@@ -128,7 +128,10 @@ class TestProcessAvatarImage:
 
         class _User:
             id = "u1"
-            avatar = None
+            # what POST /me/avatar leaves on the row before it queues this task: the uploaded source's URL. The task
+            # applies its WebP only while the row still names THAT upload (hardening 2026-12-22: a transcode that
+            # finishes after a newer upload must not bring the older picture back).
+            avatar = "/uploads/avatars/u1-abcd1234.jpg"
             agent_id = None
 
         user = _User()

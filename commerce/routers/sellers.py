@@ -25,10 +25,11 @@ from PE.commerce.schemas import boost as boost_schemas
 from PE.commerce.schemas import catalog as schemas
 from PE.commerce.schemas import weesstock as weesstock_schemas
 from PE.commerce.services import (
-    boost, boost_cap, building_identity, catalog, credit_score, discovery, flash_sales, reviews, shops,
+    boost, boost_cap, building_identity, catalog, contact_visibility, credit_score, discovery, flash_sales, reviews,
+    shops,
 )
 from PE.commerce.services.operations import OperationError, http_error
-from PE.commerce.core.permissions import DISCOVERY, OWNER_ACCOUNT, PLATFORM, SELF, declare
+from PE.commerce.core.permissions import DISCOVERY, OWNER_ACCOUNT, PLATFORM, declare
 
 router = APIRouter(tags=["sellers"])
 
@@ -118,7 +119,10 @@ def update_listing(
     """Edit the caller's listing (title/description/price/media/pricing/threshold/video flag). 404
     if not owned (no cross-owner existence leak); 422 on an empty patch (schema). A partial update —
     only supplied fields change. Stock is edited via the dedicated POS endpoint, not here."""
-    listing = catalog.update_listing(db, principal.sub, listing_id, body)
+    try:
+        listing = catalog.update_listing(db, principal.sub, listing_id, body)
+    except catalog.ListingRuleRefused as exc:      # H17: the catalogue routes' own rules, on the legacy edit too
+        raise HTTPException(status_code=409, detail=exc.code)
     if listing is None:
         raise HTTPException(status_code=404, detail=_NOT_FOUND)
     return schemas.to_listing_out(listing)
@@ -371,9 +375,12 @@ def decide_sponsored_cap(
     reject a pending per-shop cap application. 404 if the id doesn't exist. Only an approval with a
     positive cap ever reaches the feed hot path."""
     with tenancy.purpose_session("staff", fallback=db, operation="sponsored_cap.decide") as sdb:      # OD-28: the staff purpose credential
-        row = boost_cap.decide_override(
-            sdb, staff.sub, override_id, approve=body.approve, approved_cap=body.approved_cap,
-        )
+        try:
+            row = boost_cap.decide_override(
+                sdb, staff.sub, override_id, approve=body.approve, approved_cap=body.approved_cap,
+            )
+        except boost_cap.OverrideNotPending:       # H17: an approval is made of a PENDING request only
+            raise HTTPException(status_code=409, detail="override-not-pending")
         if row is None:
             raise HTTPException(status_code=404, detail=_NOT_FOUND)
         return boost_schemas.to_cap_override_out(row)
@@ -532,10 +539,12 @@ def shop_profile(
     if shop is None:
         raise HTTPException(status_code=404, detail="Shop not found")
     avg, count = reviews.seller_rating(db, shop.seller_id)
+    mine = contact_visibility.state_of(db, principal.sub, shop_id)
     return schemas.to_shop_profile_out(
         shop,
-        follower_count=shops.follower_count(db, shop_id),
-        following=shops.is_following(db, principal.sub, shop_id),
+        follower_count=mine.follower_count,
+        following=mine.following,
+        phone_visibility=mine.phone_visibility,
         rating=avg,
         review_count=count,
     )
@@ -790,20 +799,6 @@ def claim_handle(
     return schemas.to_shop_out(shop)
 
 
-@router.post("/shops/{shop_id}/follow", response_model=schemas.FollowToggleOut)
-@declare(SELF)
-def toggle_follow(
-    shop_id: str,
-    db: Session = Depends(scoped_db),
-    # Following is a BUYER action (the §8 "Notify" button), open to any authenticated user — no
-    # seller scope. Idempotent; a double-follow stays following.
-    principal: CommercePrincipal = Depends(get_current_principal),
-) -> schemas.FollowToggleOut:
-    """Toggle the caller's follow ("Notify") on a shop — subscribe to its updates. 404 if the shop
-    doesn't exist. Persists the subscription only; delivery of a followed shop's stock changes is a
-    downstream seam (no notification store yet)."""
-    result = shops.toggle_follow(db, principal.sub, shop_id)
-    if result is None:
-        raise HTTPException(status_code=404, detail="Shop not found")
-    following, count = result
-    return schemas.FollowToggleOut(shop_id=shop_id, following=following, follower_count=count)
+# POST / DELETE /shops/{shop_id}/follow (the §8 "Notify" subscription) live in routers/contact_visibility.py since the
+# Owner direction of 2026-12-22: subscribing lets the shop see the subscriber's phone number, so a subscription is
+# made only with the accepted notice (and is no longer a toggle).

@@ -18,6 +18,7 @@ THE CUSTOMER
   GET    /shopfloor/me/sync                             prompts on screen now (with ms left), conversations, calls
   GET    /shopfloor/me/conversations
   GET    /shopfloor/me/blocks                           shops I blocked / muted
+  PUT    /shopfloor/me/blocks/{shop_id}                 block a shop (no conversation needed)
   DELETE /shopfloor/me/blocks/{shop_id}
   POST   /shopfloor/shops/{shop_id}/presence/heartbeat  "I am in this shop now" (the open shop page; lapses by itself)
   DELETE /shopfloor/shops/{shop_id}/presence/me         "I left"
@@ -138,7 +139,8 @@ def status(_user: User = Depends(get_current_user)) -> dict:
                        for name, (_default, what, _why) in cfg.LIMIT_DEFAULTS.items()},
             "interim": {"OD-35": "no offline prompt queue; the prompt record keeps no content",
                         "OD-36": "customers are pseudonymous to shops unless they choose otherwise; no phone number "
-                                 "without the explicit setting",
+                                 "in presence or conversations (a subscriber's number: the per-subscription notice, "
+                                 "Owner direction 2026-12-22)",
                         "OD-37": "only the customer starts a call; no recording"},
             "call_recording": False, "transport": "polling"}
 
@@ -152,8 +154,9 @@ def ice_config(user: User = Depends(get_current_user)) -> dict:
 # ----------------------------- the customer -----------------------------
 
 class SettingsIn(_Body):
+    # ``share_phone_with_shops`` (WP-C12) is retired — Owner direction of 2026-12-22: a request that still carries it
+    # is refused (422, extra field), never silently accepted.
     presence_visibility: Optional[str] = Field(default=None, max_length=16)
-    share_phone_with_shops: Optional[bool] = None
 
 
 @router.get("/me/settings")
@@ -166,8 +169,7 @@ def my_settings(user: User = Depends(get_current_user)) -> dict:
 @handled
 def put_my_settings(body: SettingsIn, db: Session = Depends(bound_db),
                     user: User = Depends(get_current_user)) -> dict:
-    return service.update_settings(db, user, presence_visibility=body.presence_visibility,
-                                   share_phone_with_shops=body.share_phone_with_shops)
+    return service.update_settings(db, user, presence_visibility=body.presence_visibility)
 
 
 @router.get("/me/sync")
@@ -187,6 +189,13 @@ def my_conversations(db: Session = Depends(bound_db), user: User = Depends(get_c
 @handled
 def my_blocks(db: Session = Depends(bound_db), user: User = Depends(get_current_user)) -> dict:
     return {"blocks": service.blocked_shops(db, user)}
+
+
+@router.put("/me/blocks/{shop_id}")
+@handled
+def my_block(shop_id: str, db: Session = Depends(bound_db), user: User = Depends(get_current_user)) -> dict:
+    """Block a shop without a conversation. It also ends the shop's view of the caller's phone number, at once."""
+    return service.block_shop(db, user, shop_id)
 
 
 @router.delete("/me/blocks/{shop_id}", status_code=204)

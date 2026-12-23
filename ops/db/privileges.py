@@ -570,6 +570,22 @@ COMMERCE = RoleModel(
         Guard("review_disputes", "trg_review_disputes_guard", "review_dispute_guard", ROW_BEFORE_UPDATE_DELETE_TGTYPE),
         Guard("review_disputes", "trg_review_disputes_no_truncate", "commerce_append_only",
               STATEMENT_BEFORE_TRUNCATE_TGTYPE),
+        # H17-01 (2026-12-23; commerce/core/rls_financial.py "the delivery work tables", core/rls_acceptance.py): the
+        # work row of a receipt event / an order notice is written by the database WITH the event (the AFTER INSERT
+        # trigger on the event table — without it a committed event would never be delivered), and the work table's
+        # guard refuses a forged row, a row moved to another event, attempts going down and the deletion of an
+        # undelivered event's row; TRUNCATE is refused. The two work tables are NOT append-only (the dispatcher
+        # leases, advances and deletes its work): they are deliberately absent from ``append_only`` above.
+        Guard("receipt_outbox", "trg_receipt_outbox_due_enqueue", "commerce_delivery_due_enqueue", 1 | 4),
+        Guard("receipt_outbox_due", "trg_receipt_outbox_due_guard", "commerce_delivery_due_guard",
+              1 | 2 | 4 | 8 | 16),
+        Guard("receipt_outbox_due", "trg_receipt_outbox_due_no_truncate", "commerce_append_only",
+              STATEMENT_BEFORE_TRUNCATE_TGTYPE),
+        Guard("shop_order_notices", "trg_shop_order_notices_due_enqueue", "commerce_delivery_due_enqueue", 1 | 4),
+        Guard("shop_order_notice_due", "trg_shop_order_notice_due_guard", "commerce_delivery_due_guard",
+              1 | 2 | 4 | 8 | 16),
+        Guard("shop_order_notice_due", "trg_shop_order_notice_due_no_truncate", "commerce_append_only",
+              STATEMENT_BEFORE_TRUNCATE_TGTYPE),
     ),
     # PostGIS is not a trusted extension (superuser only); pg_trgm backs the search indexes.
     extensions=("postgis", "pg_trgm"),
@@ -600,6 +616,8 @@ COMMERCE_ROW_SECURITY = (
     "shop_order_notices", "shop_order_notice_attempts",
     # M13 / WP-C13 (AC-C13-2): review moderation and disputes (commerce/core/rls_moderation.py)
     "review_reports", "review_moderation_cases", "review_disputes",
+    # H17-01 (2026-12-23): the delivery work tables (commerce/core/rls_financial.py, core/rls_acceptance.py)
+    "receipt_outbox_due", "shop_order_notice_due",
 )
 
 # The digital-twin spatial core (docs/insar-city-digital-twin/08-m2-spatial-foundation.md): its own

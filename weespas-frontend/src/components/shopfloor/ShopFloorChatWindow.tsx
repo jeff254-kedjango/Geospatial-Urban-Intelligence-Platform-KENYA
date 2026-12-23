@@ -48,7 +48,7 @@ const PrivacyIndicator: React.FC<{ settings: SfSettings | null; onChange: () => 
         <>
           <span data-testid="sf-privacy-visibility">Shown to shops as: {VISIBILITY_TEXT[settings.presence_visibility] ?? VISIBILITY_TEXT.pseudonymous}</span>
           <span data-testid="sf-privacy-phone">
-            Phone number: {settings.share_phone_with_shops ? 'shared with shops you talk to' : 'not shared'}
+            Phone number: not shown in chats. Shops you subscribe to can see it.
           </span>
         </>
       ) : (
@@ -131,14 +131,15 @@ const PrivacySettings: React.FC<{ floor: ShopFloorValue; onClose: () => void }> 
           </label>
         ))}
       </fieldset>
-      <label className="sf-check">
-        <input type="checkbox" data-testid="sf-privacy-phone-toggle" disabled={busy || !settings}
-          checked={!!settings?.share_phone_with_shops} onChange={(e) => void save({ share_phone_with_shops: e.target.checked })} />
-        <span>Share my phone number with shops I talk to</span>
-      </label>
+      <p className="sf-dialog__text" data-testid="sf-privacy-phone-rule">
+        Your phone number is never shown in a chat. A shop you <strong>subscribe to</strong> can see it — you are told
+        before you subscribe, and unsubscribing or blocking the shop withdraws it at once. A shop you only buy from
+        sees your name and a partly hidden number on the order.{' '}
+        <a href="/account/phone-visibility" data-testid="sf-privacy-phone-manage">Who can see my number</a>
+      </p>
       <p className="sf-dialog__text" data-testid="sf-privacy-interim">
-        These defaults are interim: a visitor without a name, and no phone number, until the owner of Weespas decides
-        otherwise. Your choice here applies from now on.
+        The default — a visitor without a name — is interim, until the owner of Weespas decides otherwise. Your choice
+        here applies from now on.
       </p>
       {error && <p role="alert" className="sf-dialog__error">{error}</p>}
       <div className="sf-dialog__actions">

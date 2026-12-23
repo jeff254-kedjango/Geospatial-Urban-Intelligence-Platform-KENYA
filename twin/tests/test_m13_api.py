@@ -81,6 +81,11 @@ def credential(api, sub=INSPECTOR, verify=True) -> str:
     assert r.status_code == 201, r.text
     uid = r.json()["credential"]["credential_uid"]
     if verify:
+        # the reviewer opens the credential's document first (twin 0031, M13-H14: a verification by document review
+        # rests on the reviewer's audited read of the document)
+        queue = api.client.get("/v1/professional/review-queue", headers=api.h(REVIEWER)).json()["credentials"]
+        for d in next(c for c in queue if c["credential_uid"] == uid)["documents"]:
+            assert api.client.get(f"/v1/evidence/{d['file_uid']}", headers=api.h(REVIEWER)).status_code == 200
         r = api.client.post(f"/v1/professional/credentials/{uid}/reviews", headers=api.h(REVIEWER),
                             json={"decision": "verified", "method": "document_review", "reason": "document checked (TEST)",
                                   "reverify_by": str(S.TODAY + dt.timedelta(days=365))})

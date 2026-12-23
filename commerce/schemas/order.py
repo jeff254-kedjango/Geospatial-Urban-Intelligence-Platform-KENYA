@@ -17,11 +17,12 @@ class OrderOpen(BaseModel):
     listing_id: str = Field(min_length=1)
     # Required for a bargain listing (the opening offer); ignored for a fixed listing (which
     # locks at the sticker price). Bounds are enforced server-side against the reference price.
-    offer_cents: int | None = Field(default=None, ge=1)
+    # ≤ 2,000,000,000 (H16-12): every amount of an order is a 32-bit column — the bound of the catalogue's prices.
+    offer_cents: int | None = Field(default=None, ge=1, le=2_000_000_000)
 
 
 class CounterBody(BaseModel):
-    amount_cents: int = Field(ge=1)
+    amount_cents: int = Field(ge=1, le=2_000_000_000)
 
 
 # ----------------------------- responses -----------------------------
@@ -34,6 +35,13 @@ class OrderEventOut(BaseModel):
     prev_hash: str | None = None
     row_hash: str
     created_at: datetime
+
+
+class BuyerContactOut(BaseModel):
+    """The buyer as the order's SELLER may see them (Owner direction of 2026-12-22): the account's name and the
+    PARTIAL phone number, masked by Weespas — never the full number. services/contact_visibility.py."""
+    name: str | None = None
+    phone_masked: str | None = None
 
 
 class OrderOut(BaseModel):
@@ -51,6 +59,11 @@ class OrderOut(BaseModel):
     round_count: int
     rail_ref: str | None = None
     created_at: datetime
+    # H17-B1 / H17-B3 (2026-12-23), additive: the currency the order's prices are in, and until when a LOCKED price
+    # stands (None: not locked) — after it a settlement is refused (409 price-lock-expired) and the order expires.
+    currency: str | None = None
+    lock_expires_at: datetime | None = None
+    buyer_contact: BuyerContactOut | None = None    # the seller's view only
 
 
 class OrderDetail(BaseModel):
@@ -66,8 +79,9 @@ class OrderPage(BaseModel):
 
 # ----------------------------- mappers -----------------------------
 
-def to_order_out(order) -> OrderOut:
+def to_order_out(order, buyer_contact: dict | None = None) -> OrderOut:
     return OrderOut(
+        buyer_contact=BuyerContactOut(**buyer_contact) if buyer_contact else None,
         id=str(order.id),
         listing_id=str(order.listing_id),
         seller_id=str(order.seller_id),
@@ -82,6 +96,8 @@ def to_order_out(order) -> OrderOut:
         round_count=order.round_count,
         rail_ref=order.rail_ref,
         created_at=order.created_at,
+        currency=getattr(order, "currency", None),
+        lock_expires_at=getattr(order, "lock_expires_at", None),
     )
 
 

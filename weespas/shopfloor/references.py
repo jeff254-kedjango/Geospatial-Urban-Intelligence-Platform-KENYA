@@ -24,6 +24,7 @@ from urllib.parse import quote
 import requests
 
 from PE.weespas.core.config import settings
+from PE.weespas.services import outbound
 from PE.weespas.services.auth_service import create_commerce_token, current_sid
 from PE.weespas.shopfloor import models as m
 from PE.weespas.shopfloor.authority import _http
@@ -47,6 +48,9 @@ def resolve(user, side: str, shop_id: str, kind: str, ref_id: str) -> Optional[d
     permitted / Commerce unavailable). Never raises; never stores."""
     if kind not in m.REFERENCE_KINDS:
         return None
+    from PE.weespas.services.commerce_read_client import one_path_segment
+    if not one_path_segment(str(ref_id)) or not one_path_segment(str(shop_id)):
+        return None                                         # "." / "..": no record — and another Commerce route
     sid = current_sid(user)
     if not sid:
         return None
@@ -54,7 +58,7 @@ def resolve(user, side: str, shop_id: str, kind: str, ref_id: str) -> Optional[d
                                   sid=sid, ttl_seconds=30)
     timeout = float(settings.commerce_read_timeout_s)
     try:
-        resp = _http.get(f"{settings.commerce_public_url}{_path(side, shop_id, kind, ref_id)}",
+        resp = outbound.send(outbound.COMMERCE, _http.get, f"{settings.commerce_public_url}{_path(side, shop_id, kind, ref_id)}",
                          headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
                          timeout=(min(timeout, 2.0), timeout), allow_redirects=False)
     except requests.RequestException:

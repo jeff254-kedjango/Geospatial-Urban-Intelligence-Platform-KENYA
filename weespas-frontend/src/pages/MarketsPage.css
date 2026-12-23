@@ -9,7 +9,9 @@
 .markets-page {
   max-width: 960px;
   margin: 0 auto;
-  padding: var(--space-6, 24px) var(--space-4, 16px) var(--space-8, 32px);
+  /* Top padding clears the FIXED navbar (--navbar-total), as ShopPage.css does: without it the first line of the
+     page (the breadcrumb / back link) lay under the bar and could not be clicked (UX sweep F-12). */
+  padding: calc(var(--navbar-total, 88px) + var(--space-2, 8px)) var(--space-4, 16px) var(--space-8, 32px);
   display: flex;
   flex-direction: column;
   gap: var(--space-4, 16px);
@@ -18,7 +20,7 @@
 .markets-page--gate {
   align-items: center;
   text-align: center;
-  padding-top: var(--space-10, 48px);
+  padding-top: calc(var(--navbar-total, 88px) + var(--space-6, 24px));
 }
 
 .markets-page--gate h1 {
@@ -61,7 +63,11 @@
   letter-spacing: 0.03em;
   text-transform: uppercase;
   color: var(--color-text-muted, #6b7280);
-  white-space: nowrap;
+  /* a legal notice is never cut off: on a phone it wraps (it was one clipped line at 360 / 393 px, F-12) */
+  white-space: normal;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: var(--radius-lg, 14px);
 }
 
 .markets-page__state {

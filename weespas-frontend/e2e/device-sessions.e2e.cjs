@@ -83,9 +83,13 @@ async function commerceTokenOf(d) {
 async function insarTokenOf(d) {
   await d.page.goto('/');
   const nav = d.page.waitForRequest((r) => r.isNavigationRequest() && r.url().startsWith(INSAR_WEB));
+  // (UX sweep F-20, 2026-12-22) the hand-over token travels in the URL FRAGMENT now — never sent to the InSAR host, so not in
+  // the navigation request's URL: it is read from the Weespas answer that minted it (the page's own call).
+  const minted = d.page.waitForResponse((r) => /\/insar\/session-token(\?|$)/.test(r.url()) && r.status() === 200);
   await d.page.locator('button.navbar__help-trigger').hover();
   await d.page.getByRole('menuitem', { name: /InSAR/ }).click();
-  const wt = new URL((await nav).url()).searchParams.get('wt');
+  const wt = (await (await minted).json()).token;
+  expect(new URL((await nav).url()).searchParams.has('wt'), 'the token is not in the request the InSAR host receives').toBe(false);
   await expect(d.page.getByRole('button', { name: /Download CSV/ })).toBeVisible({ timeout: 30_000 });
   return wt;
 }

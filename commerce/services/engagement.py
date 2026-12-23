@@ -6,7 +6,7 @@ denormalized recipient (seller_id), so the seller inbox needs no join.
 
 Pagination uses an opaque keyset cursor over a per-scope monotonic ``seq`` — index-backed
 (O(log n + k)), unlike the feed's in-memory window (its candidate set is already radius-
-bounded). A malformed cursor restarts from the top (best-effort, never an error).
+bounded). A malformed cursor is 422 ``cursor-invalid`` (H17) — never a silent restart from the top.
 
 Ordering is by ``seq`` (assigned at write time), NOT ``created_at``: a microsecond-precise
 timestamp still TIES under rapid programmatic writes, and the old tie-break was the row's random
@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import base64
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -36,12 +36,14 @@ def _encode_cursor(seq: int) -> str:
     return base64.urlsafe_b64encode(str(seq).encode()).decode()
 
 
-def _decode_cursor(cursor: str) -> int | None:
-    """Parse cursor → seq, or None on malformed input (restart from top)."""
+def _decode_cursor(cursor: str) -> int:
+    """Parse cursor → seq. A cursor that cannot be read is 422 ``cursor-invalid`` (H17, 2026-12-23) — it used to
+    restart from the top: a client whose cursor was damaged got page 1 again, with a next cursor, for ever."""
+    from PE.commerce.services.operations import OperationError
     try:
         return int(base64.urlsafe_b64decode(cursor.encode()).decode())
     except (ValueError, TypeError):
-        return None
+        raise OperationError(422, "cursor-invalid")
 
 
 # ----------------------------- per-scope monotonic seq -----------------------------
@@ -80,6 +82,7 @@ def _commit_appended(db: Session, obj, model, scope_field, scope_value) -> None:
     have no other UNIQUE, so any IntegrityError here IS a seq collision → recompute + retry. Raises
     if retries are exhausted (a hot scope far beyond any real thread — surfaced, never silent)."""
     for _ in range(_SEQ_MAX_RETRIES):
+        _serialise_scope(db, model, scope_value)
         obj.seq = _next_seq(db, model, scope_field, scope_value)
         db.add(obj)
         try:
@@ -88,6 +91,20 @@ def _commit_appended(db: Session, obj, model, scope_field, scope_value) -> None:
         except IntegrityError:
             db.rollback()  # rollback makes obj transient again; the next loop re-adds it
     raise RuntimeError(f"{model.__name__}: could not assign a unique seq after retries")
+
+
+def _serialise_scope(db: Session, model, scope_value) -> None:
+    """One writer at a time per scope while the next seq is read and written (H16-17, 2026-12-22).
+
+    ``max(seq) + 1`` with a retry on the unique index converges one writer per round: of N simultaneous writers of
+    one scope the k-th to win needed k attempts, so from the 9th on the retries were exhausted and the request
+    answered 500 — ten customers commenting on one item, or asking one seller about its items, at the same moment.
+    A row lock cannot express it (a customer may lock neither the item nor the seller's inbox), so it is a
+    transaction-level advisory lock on (table, scope): taken first in the transaction, released at its end; the
+    retry loop stays as the fallback for a database without it (SQLite serialises writers by itself)."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+                   {"k": f"seq:{model.__tablename__}:{scope_value}"})
 
 
 # ----------------------------- saves -----------------------------

@@ -15,7 +15,11 @@ fast into the recompute path rather than stalling the request.
 **Invalidation.** A cached slate must not outlive the public visibility of a listing it shows: a withdrawn, removed
 or deactivated item stayed in the public rail until the entry expired (up to ``poll_seconds``, 20 s). Every key
 carries a GENERATION number; ``invalidate()`` increments it, so every bucket's entry is abandoned at once (atomic,
-no key scan) and the next viewer recomputes from the database. ``invalidate()`` runs after the COMMIT of any ORM
+no key scan) and the next viewer recomputes from the database. A request that builds a slate stores it only under
+the generation it READ BEFORE BUILDING (``generation()`` → ``get`` / ``set(generation=…)``, a compare-and-set in Redis): a slate built
+before an invalidation is never stored after it. What stays by design: a card may be up to ``poll_seconds`` old for a
+change that does not invalidate (an item selling out) — every buy path decides on the database, never on a card
+(tests/test_h17_catalogue_caches.py). ``invalidate()`` runs after the COMMIT of any ORM
 session that changed a listing's ``is_active`` or ``catalogue_status`` — whatever service or route did it — through
 the session hooks at the end of this module. A generation that cannot be read is a cache miss (fail open: recompute).
 """
@@ -52,11 +56,29 @@ def _key(bucket: str, kind: str | None, generation: str | int | None) -> str:
     return f"{_KEY_PREFIX}g{generation or 0}:{kind or 'all'}:{bucket}"
 
 
-def get(bucket: str, kind: str | None = None) -> str | None:
-    """The cached slate JSON for a bucket, or None on miss / Redis unavailable (fail open)."""
+_NOT_GIVEN = object()
+
+
+def generation() -> str | None:
+    """The cache generation NOW — read once by a request, before its lookup, and handed to ``get`` and to ``set``
+    (H17, 2026-12-23). None when Redis cannot be read: such a request reads and stores nothing (fail open)."""
+    try:
+        return str(_get_client().get(_GENERATION_KEY) or 0)
+    except redis.RedisError as exc:
+        logger.warning("trending cache generation unreadable (fail open, recomputing): %s", exc)
+        return None
+
+
+def get(bucket: str, kind: str | None = None, *, generation=_NOT_GIVEN) -> str | None:
+    """The cached slate JSON for a bucket, or None on miss / Redis unavailable (fail open). ``generation``: the one
+    the request read (``generation()``); not given, it is read here."""
     try:
         client = _get_client()
-        return client.get(_key(bucket, kind, client.get(_GENERATION_KEY)))
+        if generation is _NOT_GIVEN:
+            generation = str(client.get(_GENERATION_KEY) or 0)
+        if generation is None:
+            return None
+        return client.get(_key(bucket, kind, generation))
     except redis.RedisError as exc:
         logger.warning("trending cache get failed (fail open, recomputing): %s", exc)
         return None
@@ -71,16 +93,39 @@ def invalidate() -> None:
         logger.warning("trending cache invalidation failed (entries expire within their TTL): %s", exc)
 
 
-def set(bucket: str, payload: str, ttl_seconds: int, kind: str | None = None) -> None:
+# Store the slate ONLY IF the generation is still the one the request read before it built the slate — in ONE step
+# in Redis (compare-and-set). KEYS: the generation key, the entry key. ARGV: that generation, the ttl, the payload.
+_SET_IF_GENERATION = """
+if (redis.call('GET', KEYS[1]) or '0') == ARGV[1] then
+    redis.call('SETEX', KEYS[2], ARGV[2], ARGV[3])
+    return 1
+end
+return 0
+"""
+
+
+def set(bucket: str, payload: str, ttl_seconds: int, kind: str | None = None, *, generation=_NOT_GIVEN) -> bool:
     """Cache the slate JSON for ``ttl_seconds`` (= the slate's dwell, so the entry expires exactly
-    as the window flips). Silently no-ops if Redis is unavailable (fail open)."""
+    as the window flips). Silently no-ops if Redis is unavailable (fail open). True when it was stored.
+
+    ``generation``: the one the request read (``generation()``) BEFORE the slate was built. The entry is stored
+    only if that is still the generation (H17, 2026-12-23). ``set`` used to read it again: a slate built before a
+    withdrawal — whose commit moved the generation while the slate was being built — was stored under the NEW
+    generation and served to every viewer of the bucket for a whole window, although the withdrawal had
+    invalidated. A slate that may be stale is now simply not stored (the next request builds a fresh one)."""
     try:
         # ttl must be ≥ 1 for SETEX; the dwell floor (min_dwell ≥ 1) already guarantees this, but
         # guard anyway so a misconfigured 0 can't raise.
         client = _get_client()
-        client.setex(_key(bucket, kind, client.get(_GENERATION_KEY)), max(1, ttl_seconds), payload)
+        if generation is _NOT_GIVEN:
+            generation = str(client.get(_GENERATION_KEY) or 0)
+        if generation is None:
+            return False
+        return bool(client.eval(_SET_IF_GENERATION, 2, _GENERATION_KEY, _key(bucket, kind, generation),
+                                str(generation), max(1, int(ttl_seconds)), payload))
     except redis.RedisError as exc:
         logger.warning("trending cache set failed (fail open): %s", exc)
+        return False
 
 
 # ---- invalidation on any committed change of a listing's public visibility ----------------------------------------

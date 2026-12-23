@@ -19,3 +19,18 @@ export function isKenyanMobileLocal(local: string): boolean {
 
 /** Room for "+254 712 345 678" with separators; the value itself is validated, not the length. */
 export const PHONE_INPUT_MAX_LENGTH = 20;
+
+/**
+ * A stored phone number as it is SHOWN: "+254 712 345 678" for a Kenyan mobile in any stored shape ("+254712345678",
+ * "254712345678", "0712345678", "712345678"); any other number as stored (never with a second "+254" in front — the
+ * profile page printed "+254 +254748172659", UX sweep F-22).
+ */
+export function displayPhone(stored: string | null | undefined): string {
+  const raw = (stored ?? '').trim();
+  if (!raw) return '';
+  const local = kenyanLocalDigits(raw);
+  if (isKenyanMobileLocal(local) && (!raw.startsWith('+') || raw.replace(/\D/g, '').startsWith('254'))) {
+    return `+254 ${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6)}`;
+  }
+  return raw;
+}

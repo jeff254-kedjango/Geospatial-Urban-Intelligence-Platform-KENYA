@@ -8,6 +8,7 @@ import React from 'react';
 import type { ShopOrder } from '../../../api/shopOperations';
 import PersonId from '../seller/team/PersonId';
 import { formatWhen } from '../seller/team/teamText';
+import BuyerContact from './BuyerContact';
 import { actorLabel, formatMoney, fulfilmentLabel, historyEventLabel, methodLabel, paymentNote } from './opsText';
 import AcceptanceStatus from './AcceptanceStatus';
 
@@ -24,7 +25,9 @@ const OrderView: React.FC<OrderViewProps> = ({ order, me, acceptanceViewer = 'cu
   <div className="ops__order" data-testid="order-view" data-order-id={order.id}>
     <p className="team__note">
       <strong>{order.shop_name}</strong>{' · '}{methodLabel(order.fulfilment_method)}
-      {order.buyer_name !== undefined && <span data-testid="order-buyer">{' · '}for {order.buyer_name || 'a customer'}</span>}
+      {/* Member view only (the server names the buyer to the shop's members, never to the customer's own view —
+          where these fields are null): the buyer's name and the PARTLY HIDDEN phone number (2026-12-22). */}
+      {order.buyer_uuid != null && <span data-testid="order-buyer">{' · '}Buyer: <BuyerContact order={order} fallback="a customer" /></span>}
       <span className="team__sub">Placed {formatWhen(order.created_at)} · order {order.id}</span>
     </p>
     <p className="ops__state" data-testid="order-status" data-status={order.fulfilment_status}>

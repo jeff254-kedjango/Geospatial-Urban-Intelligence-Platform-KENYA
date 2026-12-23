@@ -8,6 +8,7 @@ session, and are listed separately. Everything else must be on PUBLIC — a new 
 authorization fails this test instead of shipping."""
 from PE.weespas.main import app
 from PE.weespas.routers.commerce import _require_service_secret
+from PE.weespas.routers.internal_commerce import require_commerce_service
 from PE.weespas.services.auth_service import (
     get_current_user, get_current_user_optional, require_insar_telemetry_principal,
 )
@@ -37,6 +38,14 @@ SERVICE = {("POST", f"{API}/commerce/users/lookup"),
            # Commerce M10 / WP-C10: the receipt-notice consumer, by Commerce's own service secret
            # (routers/internal_commerce.py; tests/test_commerce_receipt_consumer.py proves the dependency)
            ("POST", "/internal/commerce/receipt-issued"),
+           # closed-shop acceptance (2026-12-20): the order-notice consumer, same door, same secret
+           ("POST", "/internal/commerce/order-notice"),
+           # contact visibility (Owner direction of 2026-12-22): Commerce reports a subscription's notice / asks the
+           # state of one person's grants / asks what ONE shop may know of its buyers and subscribers — Commerce's
+           # own secret, on the internal prefix the gateway does not route (tests/test_contact_visibility.py CVW-02)
+           ("POST", "/internal/commerce/phone-visibility/events"),
+           ("POST", "/internal/commerce/phone-visibility/state"),
+           ("POST", "/internal/commerce/contacts"),
            ("GET", "/metrics")}       # the metrics scraper, by METRICS_TOKEN (core/metrics.py); off when unset
 DOCS = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
 
@@ -64,6 +73,9 @@ def test_every_route_is_authorized_by_the_session_authority_or_explicitly_public
             elif (m, path) in SERVICE:
                 if path.startswith(API):
                     assert _require_service_secret in calls, path
+                if path.startswith("/internal/commerce/"):
+                    # listed is not enough: the route really depends on Commerce's own service secret
+                    assert require_commerce_service in calls, path
             elif (m, path) not in PUBLIC:
                 unprotected.append(f"{m} {path}")
     assert unprotected == []

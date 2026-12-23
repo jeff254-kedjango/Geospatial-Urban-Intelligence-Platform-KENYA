@@ -187,6 +187,10 @@ class Listing(Base):
         Index("ix_listings_feed", "is_active", "stock_qty", "created_at"),
         # M9: the seller console lists a shop's items by catalogue status.
         Index("ix_listings_shop_status", "shop_id", "catalogue_status"),
+        # H17 (2026-12-23): the seller's inventory page reads a shop's items in title order (services/inventory.py
+        # ``balances``: ORDER BY lower(title), id LIMIT n, and its cursor a range of the same key) — an ordered range
+        # read that stops after the page instead of a scan and sort of every item of the shop.
+        Index("ix_listings_shop_title", "shop_id", func.lower(title), "id"),
         # M9 (F-22): stock is never negative, whoever writes it.
         CheckConstraint("stock_qty >= 0", name="ck_listings_stock_nonnegative"),
     )

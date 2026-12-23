@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from PE.commerce.core.database import utcnow
 from PE.commerce.models.operations import OFFER_AMOUNT, OFFER_KINDS, OFFER_LIMIT, OFFER_PERCENT, ListingVariant, Offer
+from PE.commerce.models.seller import Shop
 from PE.commerce.services import inventory, pricing
 from PE.commerce.services.operations import OperationError
 
@@ -48,6 +49,24 @@ def _window(starts_at: datetime, ends_at: datetime) -> None:
         raise OperationError(422, "offer-window-invalid")
 
 
+def _serialise_shop_offers(db: Session, shop_id: str) -> None:
+    """One writer at a time per shop while its not-yet-over offers are counted and one is added or revived (H17,
+    2026-12-23): the shop's ROW LOCK, taken before the count and held to the commit. ``FOR NO KEY UPDATE``: it
+    queues the offer writers of this shop behind one another and does not stop anything that only REFERENCES the
+    shop (a checkout inserting an order takes a key-share lock on it). The count was read and the offer inserted
+    with nothing between them: 20 simultaneous requests at 49 offers each counted 49 and all inserted."""
+    if db.query(Shop.id).filter(Shop.id == shop_id).with_for_update(of=Shop, key_share=True).first() is None:
+        db.rollback()
+        raise OperationError(404, "not-found")
+
+
+def _not_over(db: Session, shop_id: str, now: datetime, *, excluding: Optional[str] = None) -> int:
+    q = db.query(Offer.id).filter(Offer.shop_id == shop_id, Offer.ended_at.is_(None), Offer.ends_at > now)
+    if excluding is not None:
+        q = q.filter(Offer.id != excluding)
+    return q.count()
+
+
 def create(db: Session, authority, values: dict) -> dict:
     kind = values.get("kind")
     if kind not in OFFER_KINDS:
@@ -69,9 +88,9 @@ def create(db: Session, authority, values: dict) -> dict:
         if variant_id is not None and db.query(ListingVariant.id).filter(
                 ListingVariant.id == variant_id, ListingVariant.listing_id == listing.id).first() is None:
             raise OperationError(404, "variant-not-found")
-    open_offers = db.query(Offer.id).filter(Offer.shop_id == authority.shop_id, Offer.ended_at.is_(None),
-                                            Offer.ends_at > now).count()
-    if open_offers >= OFFER_LIMIT:
+    _serialise_shop_offers(db, authority.shop_id)
+    if _not_over(db, authority.shop_id, now) >= OFFER_LIMIT:
+        db.rollback()
         raise OperationError(409, "offer-limit")
     offer = Offer(business_id=authority.business_id, shop_id=authority.shop_id, listing_id=listing_id,
                   variant_id=variant_id, name=" ".join(values["name"].split()), kind=kind, percent_off=percent,
@@ -96,15 +115,22 @@ def _offer(db: Session, authority, offer_id: str) -> Offer:
 
 
 def update(db: Session, authority, offer_id: str, values: dict) -> dict:
+    _serialise_shop_offers(db, authority.shop_id)       # the shop, then the offer: the order of every offer writer
     offer = _offer(db, authority, offer_id)
     if "name" in values and values["name"]:
         offer.name = " ".join(values["name"].split())
     starts_at = _utc(values.get("starts_at")) or _utc(offer.starts_at)
     ends_at = _utc(values.get("ends_at")) or _utc(offer.ends_at)
+    now = utcnow()
     try:
         _window(starts_at, ends_at)
-        if values.get("ends_at") is not None and ends_at <= utcnow():
+        if values.get("ends_at") is not None and ends_at <= now:
             raise OperationError(422, "offer-window-invalid")      # to stop an offer now: POST …/end (who, when)
+        # H17: an offer that was OVER (expired, so not counted) and ends in the future again counts again — the
+        # limit is checked as for a new one (it was not: an expired offer could be revived past the limit)
+        if _utc(offer.ends_at) <= now < ends_at and _not_over(db, authority.shop_id, now,
+                                                              excluding=str(offer.id)) >= OFFER_LIMIT:
+            raise OperationError(409, "offer-limit")
     except OperationError:
         db.rollback()
         raise

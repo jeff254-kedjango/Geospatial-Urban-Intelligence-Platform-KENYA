@@ -37,17 +37,36 @@ TAX_NOTICE = "NOT A TAX INVOICE"
 DOCUMENT_TYPE = "customer_receipt"
 
 
-def tax_fields(db: Optional[Session], receipt_kind: str, receipt_id: str) -> dict:
-    """The fields every receipt payload carries (shop receipts and legacy receipts alike)."""
+_UNREAD = object()
+
+
+def tax_fields(db: Optional[Session], receipt_kind: str, receipt_id: str, *, statutory=_UNREAD) -> dict:
+    """The fields every receipt payload carries (shop receipts and legacy receipts alike). ``statutory``: the
+    receipt's reference when the caller already read it for a whole page (``statutory_references``)."""
+    if statutory is _UNREAD:
+        statutory = statutory_reference(db, receipt_kind, receipt_id) if db is not None else None
     return {"document_type": DOCUMENT_TYPE, "tax_invoice": False, "tax_notice": TAX_NOTICE,
-            "statutory_invoice": statutory_reference(db, receipt_kind, receipt_id) if db is not None else None}
+            "statutory_invoice": statutory}
+
+
+def statutory_references(db: Session, receipt_kind: str, receipt_ids: list[str]) -> dict[str, dict]:
+    """The statutory invoice reference of each of these receipts that has one (the first recorded), in ONE read —
+    a list costs the same whatever its page holds (H17-C2)."""
+    ids = list(dict.fromkeys(str(i) for i in receipt_ids))
+    if not ids:
+        return {}
+    out: dict[str, dict] = {}
+    for row in db.query(ReceiptStatutoryReference).filter(
+            ReceiptStatutoryReference.receipt_kind == receipt_kind,
+            ReceiptStatutoryReference.receipt_id.in_(ids)).order_by(
+                ReceiptStatutoryReference.recorded_at, ReceiptStatutoryReference.id).all():
+        out.setdefault(str(row.receipt_id), {"scheme": row.scheme, "reference": row.reference,
+                                             "recorded_at": row.recorded_at})
+    return out
 
 
 def statutory_reference(db: Session, receipt_kind: str, receipt_id: str) -> Optional[dict]:
-    row = db.query(ReceiptStatutoryReference).filter(
-        ReceiptStatutoryReference.receipt_kind == receipt_kind,
-        ReceiptStatutoryReference.receipt_id == receipt_id).order_by(ReceiptStatutoryReference.recorded_at).first()
-    return None if row is None else {"scheme": row.scheme, "reference": row.reference, "recorded_at": row.recorded_at}
+    return statutory_references(db, receipt_kind, [receipt_id]).get(str(receipt_id))
 
 
 def _hash(r: ShopReceipt) -> str:
@@ -100,31 +119,83 @@ def verify(receipt: ShopReceipt) -> bool:
 
 # ----------------------------- shapes -----------------------------
 
+def _deliveries(db: Session, receipt_kind: str, receipt_ids: list[str]) -> dict[str, dict]:
+    """The delivery record of each of these receipts that has an outbox event — what
+    ``receipt_outbox.status_of_receipt`` answers for one receipt, read for a whole page in TWO statements (the
+    events, their attempts) instead of two per receipt. The derived state is ``receipt_outbox.state`` itself."""
+    from PE.commerce.models.finance import ReceiptDeliveryAttempt, ReceiptOutbox
+    from PE.commerce.services import receipt_outbox
+    event_of = {receipt_outbox.event_id(receipt_kind, str(i)): str(i) for i in receipt_ids}
+    if not event_of:
+        return {}
+    existing = [eid for (eid,) in db.query(ReceiptOutbox.id).filter(ReceiptOutbox.id.in_(list(event_of))).all()]
+    if not existing:
+        return {}
+    attempts: dict[str, list] = {eid: [] for eid in existing}
+    for a in db.query(ReceiptDeliveryAttempt).filter(ReceiptDeliveryAttempt.outbox_id.in_(existing)).order_by(
+            ReceiptDeliveryAttempt.outbox_id, ReceiptDeliveryAttempt.attempt, ReceiptDeliveryAttempt.channel).all():
+        attempts[a.outbox_id].append(a)
+    out = {}
+    for eid, rows in attempts.items():
+        latest: dict[str, ReceiptDeliveryAttempt] = {}
+        for a in rows:
+            latest[a.channel] = a
+        out[event_of[eid]] = {
+            "event_id": eid, "state": receipt_outbox.state(rows), "attempts": len({a.attempt for a in rows}),
+            "channels": [{"channel": a.channel, "status": a.status, "failure_code": a.failure_code,
+                          "attempt": int(a.attempt), "at": a.attempted_at} for a in latest.values()]}
+    return out
+
+
+def receipts_out(db: Session, receipts: list[ShopReceipt], *, viewer: str) -> list[dict]:
+    """The payloads of a PAGE of receipts, in the order given. ``viewer``: 'customer' (the buyer) or 'member' (the
+    shop's side, admitted by the permission engine).
+
+    H17-C2 (2026-12-23): what a receipt shows beside its frozen content — the order's current financial state, a
+    statutory reference, the delivery record — is read for the whole page at once: one statement for the chains, one
+    for the references and, for a member, two for the deliveries. It was a chain query, a reference query and two
+    outbox queries PER RECEIPT."""
+    from PE.commerce.services import financial_records
+    if not receipts:
+        return []
+    order_ids = list(dict.fromkeys(str(r.shop_order_id) for r in receipts))
+    chains: dict[str, list[FinancialRecord]] = {o: [] for o in order_ids}
+    for record in db.query(FinancialRecord).filter(FinancialRecord.shop_order_id.in_(order_ids)).order_by(
+            FinancialRecord.shop_order_id, FinancialRecord.seq).all():
+        chains[str(record.shop_order_id)].append(record)
+    ids = [str(r.id) for r in receipts]
+    statutory = statutory_references(db, RECEIPT_KIND_SHOP_ORDER, ids)
+    deliveries = _deliveries(db, RECEIPT_KIND_SHOP_ORDER, ids) if viewer == "member" else {}
+    out = []
+    for r in receipts:
+        rows = chains[str(r.shop_order_id)]
+        t = financial_records.totals(rows)
+        body = {"id": str(r.id), "shop_order_id": str(r.shop_order_id), "shop_id": str(r.shop_id),
+                "shop_name": r.shop_name, "currency": r.currency, "lines": json.loads(r.lines),
+                "line_count": int(r.line_count), "subtotal_cents": int(r.subtotal_cents),
+                "discount_cents": int(r.discount_cents), "total_paid_cents": int(r.gross_cents),
+                "payment_method": r.payment_method, "issued_at": r.issued_at, "chain_tip_hash": r.chain_tip_hash,
+                "receipt_hash": r.receipt_hash, "financial_state": financial_records.state_of(rows),
+                "returned_cents": t["paid_cents"] - t["net_cents"],
+                **tax_fields(None, RECEIPT_KIND_SHOP_ORDER, str(r.id), statutory=statutory.get(str(r.id))),
+                "commission_status": None,
+                "buyer_uuid": None, "commission_cents": None, "net_to_shop_cents": None, "rail_ref": None,
+                "issued_by": None, "payment_record_id": None, "settlement_record_id": None, "delivery": None}
+        if viewer == "member":
+            # whether a commission was assessed (never a policy claim: 'not_assessed' while the Owner has approved
+            # none for shop-order sales — services/financial_records.py COMMISSION_STATUS); the shop's side only
+            body.update(buyer_uuid=r.buyer_uuid, commission_cents=int(r.commission_cents),
+                        commission_status=r.commission_status,
+                        net_to_shop_cents=int(r.net_to_shop_cents), rail_ref=r.rail_ref, issued_by=r.issued_by,
+                        payment_record_id=str(r.payment_record_id), settlement_record_id=str(r.settlement_record_id),
+                        delivery=deliveries.get(str(r.id)))
+        out.append(body)
+    return out
+
+
 def receipt_out(db: Session, r: ShopReceipt, *, viewer: str) -> dict:
-    """``viewer``: 'customer' (the buyer) or 'member' (the shop's side, admitted by the permission engine)."""
-    from PE.commerce.services import financial_records, receipt_outbox
-    rows = financial_records.chain(db, str(r.shop_order_id))
-    t = financial_records.totals(rows)
-    body = {"id": str(r.id), "shop_order_id": str(r.shop_order_id), "shop_id": str(r.shop_id),
-            "shop_name": r.shop_name, "currency": r.currency, "lines": json.loads(r.lines),
-            "line_count": int(r.line_count), "subtotal_cents": int(r.subtotal_cents),
-            "discount_cents": int(r.discount_cents), "total_paid_cents": int(r.gross_cents),
-            "payment_method": r.payment_method, "issued_at": r.issued_at, "chain_tip_hash": r.chain_tip_hash,
-            "receipt_hash": r.receipt_hash, "financial_state": financial_records.state_of(rows),
-            "returned_cents": t["paid_cents"] - t["net_cents"],
-            **tax_fields(db, RECEIPT_KIND_SHOP_ORDER, str(r.id)),
-            "commission_status": None,
-            "buyer_uuid": None, "commission_cents": None, "net_to_shop_cents": None, "rail_ref": None,
-            "issued_by": None, "payment_record_id": None, "settlement_record_id": None, "delivery": None}
-    if viewer == "member":
-        # whether a commission was assessed (never a policy claim: 'not_assessed' while the Owner has approved none
-        # for shop-order sales — services/financial_records.py COMMISSION_STATUS); the shop's side only
-        body.update(buyer_uuid=r.buyer_uuid, commission_cents=int(r.commission_cents),
-                    commission_status=r.commission_status,
-                    net_to_shop_cents=int(r.net_to_shop_cents), rail_ref=r.rail_ref, issued_by=r.issued_by,
-                    payment_record_id=str(r.payment_record_id), settlement_record_id=str(r.settlement_record_id),
-                    delivery=receipt_outbox.status_of_receipt(db, RECEIPT_KIND_SHOP_ORDER, str(r.id)))
-    return body
+    """One receipt's payload: the page of one (``receipts_out`` is the only implementation)."""
+    return receipts_out(db, [r], viewer=viewer)[0]
 
 
 def render_text(body: dict) -> str:
@@ -168,7 +239,7 @@ def _page(q, limit: int, cursor: Optional[str]):
 
 def mine(db: Session, user_uuid: str, *, limit: int = 20, cursor: Optional[str] = None):
     rows, next_cursor = _page(db.query(ShopReceipt).filter(ShopReceipt.buyer_uuid == user_uuid), limit, cursor)
-    return [receipt_out(db, r, viewer="customer") for r in rows], next_cursor
+    return receipts_out(db, rows, viewer="customer"), next_cursor
 
 
 def my_receipt(db: Session, user_uuid: str, receipt_id: str) -> dict:
@@ -188,7 +259,7 @@ def my_order_receipt(db: Session, user_uuid: str, shop_order_id: str) -> dict:
 
 def shop_page(db: Session, authority, *, limit: int = 20, cursor: Optional[str] = None):
     rows, next_cursor = _page(db.query(ShopReceipt).filter(ShopReceipt.shop_id == authority.shop_id), limit, cursor)
-    return [receipt_out(db, r, viewer="member") for r in rows], next_cursor
+    return receipts_out(db, rows, viewer="member"), next_cursor
 
 
 def shop_receipt(db: Session, authority, receipt_id: str) -> dict:
@@ -200,5 +271,5 @@ def shop_receipt(db: Session, authority, receipt_id: str) -> dict:
 
 
 __all__ = ["TAX_NOTICE", "DOCUMENT_TYPE", "RECEIPT_KIND_ORDER", "RECEIPT_KIND_SHOP_ORDER", "tax_fields", "issue",
-           "of_order", "verify", "receipt_out", "render_text", "mine", "my_receipt", "my_order_receipt", "shop_page",
-           "shop_receipt", "statutory_reference"]
+           "of_order", "verify", "receipt_out", "receipts_out", "render_text", "mine", "my_receipt",
+           "my_order_receipt", "shop_page", "shop_receipt", "statutory_reference", "statutory_references"]

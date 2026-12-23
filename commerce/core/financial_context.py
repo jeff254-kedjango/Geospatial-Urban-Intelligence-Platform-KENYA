@@ -24,6 +24,8 @@ one: its outcome for a financial write is ``denied`` for every role. For every r
      the action commits with it, a refusal is recorded, and ``approval_required`` (a Manager outcome of an approved
      authority, or a grant's own "needs approval" limit when the OD-31 mechanism is on) uses the existing in-app
      approval, bound to the operation digest. No second engine, no second approval flow.
+     Before an approval is demanded, the request's ``Idempotency-Key`` is looked up (``_answers_a_stored_request``):
+     the retry of a write this person already COMMITTED is answered from the key, and can write nothing.
 
 The database repeats 2 and 3 for whoever holds the runtime credential (core/rls_financial.py).
 """
@@ -64,6 +66,10 @@ class FinancialContext:
     operation_ref: str
     delegation: Optional[object] = None      # models.finance.FinancialDelegation — a Staff member's use
     decision: Optional[object] = None        # the pending attribution row
+    # H17-C1: admitted ONLY to be answered from the request's stored Idempotency-Key — the single-use approval of an
+    # ``approval_required`` outcome was NOT examined, and nothing may be written (services/financial_records.py
+    # ``_nothing_stored`` refuses a write under such a context)
+    replay_only: bool = False
 
     @property
     def actor_role(self) -> str:
@@ -96,6 +102,37 @@ def decide(db: Session, authority: Authority, permission: str) -> tuple[str, Opt
     return perms.ALLOWED, grant, ""
 
 
+def _answers_a_stored_request(db: Session, authority: Authority, permission: str, idempotency_key: Optional[str],
+                              presented_approval: Optional[str]) -> bool:
+    """H17-C1 (2026-12-23). An ``approval_required`` financial write could not be retried: the single-use approval
+    was demanded (step 4) BEFORE the request's ``Idempotency-Key`` was looked at, so the retry of a request that had
+    COMMITTED — the answer was lost on the way, the client repeats it unchanged — was refused ``approval-invalid``
+    (its approval is used), and a double submission answered one 201 and N−1 refusals. The key is now looked at
+    FIRST: when this person already committed a write of this kind in this shop under this key, the request is
+    admitted to be ANSWERED only (``replay_only``) — the service compares the request's fingerprint with the stored
+    one and returns the first result, or 409 ``idempotency-key-reused`` / ``idempotency-key-unverifiable``; it
+    cannot write.
+
+    What a replay still needs — everything the replay of an ``allowed`` write needs today, nothing less: a verified
+    principal; steps 1 – 3 above, evaluated NOW (a person whose membership ended since gets the uniform 404, a Staff
+    member whose delegation was revoked or expired since gets its 403, an authority withdrawn since gets 403); the
+    same actor and shop (they are in the key's scope) and the identical request (the fingerprint). What it does not
+    need is a second, unused approval: an approval admits an action ONCE, and a replay performs nothing — no record,
+    no attribution row, no approval request (the refused retry used to file a new request to approve an operation
+    that was already done).
+
+    The approval named by the request is locked first: a request racing the one that is using that approval waits
+    here until it commits, and then finds the key (the order of locks is the writer's own: approval, then order).
+    No stored key: False — the full authorisation, exactly as before."""
+    from PE.commerce.models.governance import PermissionApproval
+    from PE.commerce.services import financial_records
+    if presented_approval:
+        db.query(PermissionApproval.id).filter(
+            PermissionApproval.id == presented_approval,
+            PermissionApproval.requested_by == authority.user_uuid).with_for_update().first()
+    return financial_records.stored_request(db, authority, permission, idempotency_key)
+
+
 def financially_authorised(
     request: Request,
     principal: CommercePrincipal = Depends(get_current_principal),
@@ -126,6 +163,10 @@ def financially_authorised(
         except DBAPIError:
             db.rollback()
         raise error(403, why, permission=permission)
+    if outcome == perms.APPROVAL_REQUIRED and _answers_a_stored_request(
+            db, authority, permission, request.headers.get("Idempotency-Key"), presented_approval):
+        return FinancialContext(authority=authority, permission=permission, operation_ref=operation_ref,
+                                delegation=grant, replay_only=True)
     decided = _Decided(**{f.name: getattr(authority, f.name) for f in dataclasses.fields(Authority)},
                        decided=outcome, decided_for=permission)
     try:

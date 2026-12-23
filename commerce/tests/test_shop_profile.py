@@ -114,31 +114,46 @@ def test_profile_requires_auth(client):
     assert client.get(f"/api/v1/shops/{shop['id']}/profile").status_code in (401, 403)
 
 
-# --------------------------- follow ("Notify") toggle ---------------------------
+# --------------------------- follow ("Notify") — with the phone-number notice ---------------------------
+# Owner direction of 2026-12-22: subscribing lets the shop see the subscriber's phone number, so the follow is no
+# longer a body-less toggle — it is made with the version of the notice the person confirmed
+# (routers/contact_visibility.py; the rule itself: tests/test_contact_visibility.py).
+
+def _follow(client, sid, headers, **body):
+    from PE.commerce.services.contact_visibility import NOTICE_VERSION
+    return client.post(f"/api/v1/shops/{sid}/follow", headers=headers,
+                       json={"follow": True, "phone_notice_version": NOTICE_VERSION, **body})
+
 
 def test_follow_toggle_and_idempotency(client):
     shop = _make_shop(client).json()
     sid = shop["id"]
     buyer = _auth("buyer-1")
 
-    # Follow on.
-    r = client.post(f"/api/v1/shops/{sid}/follow", headers=buyer).json()
+    # Follow on (with the accepted notice); a second follow is the same subscription.
+    r = _follow(client, sid, buyer).json()
+    assert r["following"] is True and r["follower_count"] == 1
+    r = _follow(client, sid, buyer).json()
     assert r["following"] is True and r["follower_count"] == 1
 
     # The profile now reflects it for this viewer.
     prof = client.get(f"/api/v1/shops/{sid}/profile", headers=buyer).json()
     assert prof["following"] is True and prof["follower_count"] == 1
 
-    # Toggle off.
+    # Off. The released client's body-less request still ends a subscription …
     r = client.post(f"/api/v1/shops/{sid}/follow", headers=buyer).json()
     assert r["following"] is False and r["follower_count"] == 0
+    # … but never starts one: without the confirmed notice nothing is created.
+    r = client.post(f"/api/v1/shops/{sid}/follow", headers=buyer)
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "phone-notice-required"
+    assert client.get(f"/api/v1/shops/{sid}/profile", headers=buyer).json()["following"] is False
 
 
 def test_follower_count_distinct_users(client):
     shop = _make_shop(client).json()
     sid = shop["id"]
-    client.post(f"/api/v1/shops/{sid}/follow", headers=_auth("buyer-1"))
-    r = client.post(f"/api/v1/shops/{sid}/follow", headers=_auth("buyer-2")).json()
+    _follow(client, sid, _auth("buyer-1"))
+    r = _follow(client, sid, _auth("buyer-2")).json()
     assert r["follower_count"] == 2
     # Each viewer sees only their OWN follow state.
     p1 = client.get(f"/api/v1/shops/{sid}/profile", headers=_auth("buyer-1")).json()
@@ -148,14 +163,15 @@ def test_follower_count_distinct_users(client):
 
 
 def test_follow_404_for_unknown_shop(client):
-    r = client.post("/api/v1/shops/does-not-exist/follow", headers=_auth("buyer-1"))
+    r = _follow(client, "does-not-exist", _auth("buyer-1"))
     assert r.status_code == 404
+    assert client.post("/api/v1/shops/does-not-exist/follow", headers=_auth("buyer-1")).status_code == 404
 
 
 def test_follow_does_not_need_seller_scope(client):
     # A pure buyer token (no create:trades) can follow — it's an audience action.
     shop = _make_shop(client).json()
-    r = client.post(f"/api/v1/shops/{shop['id']}/follow", headers=_auth("buyer-1", _BUYER_SCOPES))
+    r = _follow(client, shop["id"], _auth("buyer-1", _BUYER_SCOPES))
     assert r.status_code == 200, r.text
 
 

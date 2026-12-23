@@ -1,11 +1,19 @@
-"""Per-process request limits of the twin API, and who the client is.
+"""Request limits of the twin API, and who the client is.
 
-WHAT THIS IS NOT. The counters live in the memory of one API process. Two workers, or two hosts, each allow the
-full limit: this is a backstop against one runaway client, not the service's rate limit. The shared limit belongs
-where every request passes exactly once — the gateway (`limit_req` in deploy/insar-gateway.conf, per client address)
-— or in a store all workers share. No distributed limit is implemented or claimed here.
+WHAT IS SHARED AND WHAT IS NOT.
+  * WindowLimit keeps its counters in the memory of ONE API process. Two workers each allow the full limit: it is a
+    backstop against one runaway client, not the service's rate limit.
+  * SharedWindowLimit keeps the same sliding window in a directory every API process of the HOST uses
+    (TWIN_API_LIMIT_DIR; one small file per key, one flock + one read-modify-write per decision): N processes x the
+    quota do not multiply. It is what the M13 write routes use when the directory is configured (subject_limit()).
+    It fails CLOSED: when its directory cannot be used the request is refused (LimiterUnavailable -> 503), never
+    waved through (06 section 4: fail-closed for C3+ endpoints). It costs no database connection: the limit is decided
+    before the review pool (2 + 2 connections) is touched, so a flood of refused requests cannot exhaust it.
+  * Across HOSTS, and per client ADDRESS, the shared limit is the gateway's (`limit_req` in
+    deploy/insar-gateway.conf), where every request passes exactly once. No cross-host application limit is
+    implemented or claimed here (owner-decision register OD-14: (a) the gateway at exposure).
 
-Two limits:
+The per-process limits:
 
   * failed authentications per client address (TWIN_API_AUTH_FAILURES_PER_MINUTE): once a client has caused that
     many 401s in a minute, its next requests are answered 429 before a signature is verified or the session
@@ -27,7 +35,13 @@ client cannot choose its own address.
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
+import hashlib
 import ipaddress
+import os
+import stat
+import struct
 import threading
 import time
 from collections import deque
@@ -271,3 +285,169 @@ class WindowLimit:
                     "pending": sum(len(b.pending) for b in self._events.values()),
                     "overflow_events": len(self._overflow.events), "overflow_pending": len(self._overflow.pending),
                     "overflow_admissions": self._overflow_admissions}
+
+
+class LimiterUnavailable(Exception):
+    """The shared limiter's directory cannot be used: the request it guards is refused (fail closed)."""
+
+
+class SharedWindowLimit:
+    """At most `limit` events per key in any `window_s` seconds, for EVERY process that uses `directory` on this host.
+
+    One file per key (its name is a hash of the limit's name and the key: no key text reaches the file system), holding
+    the wall-clock times of the counted events as packed doubles — `limit` slots, so 8 x limit bytes, always. Put the
+    directory on a memory file system (/run/...): it holds nothing that must survive a restart, and a decision must
+    never wait for a disk.
+    allow(key) is ONE critical section under an exclusive flock on that file: read, drop what left the window, refuse if
+    full, otherwise append — the same atomic "check and count together" as WindowLimit.allow, across processes.
+
+    EXACT UNDER REMOVAL. Idle files are removed by an occasional sweep, which takes the same lock first and removes
+    only a file whose newest event left the window; a process that had the file open and gets the lock afterwards sees
+    that it was unlinked (st_nlink == 0) and starts again on the new file. No event is ever counted in a file nobody
+    will read.
+
+    BOUNDED, NEVER FAIL-OPEN. At most `max_keys` key files; when the directory is full of live keys a NEW key is
+    accounted in one shared overflow file with the same limit (stricter, never absent). Any I/O failure raises
+    LimiterUnavailable: the caller refuses the request.
+
+    The clock is the wall clock (processes share nothing else); a time in the future (the clock was set back) is kept
+    and counts until the window passes it — stricter, never looser. limit <= 0 switches the limit off."""
+
+    OVERFLOW = "(overflow)"
+    SWEEP_EVERY = 256
+
+    def __init__(self, directory, name: str, limit: int, window_s: float = 60.0, max_keys: int = 10000, clock=time.time):
+        self.directory, self.name = os.fspath(directory), name
+        self.limit, self.window_s, self.max_keys, self._clock = limit, window_s, max_keys, clock
+        self._calls, self._full, self._lock = 0, False, threading.Lock()
+        if limit > 0:
+            self._prepare()
+
+    def _prepare(self) -> None:
+        try:
+            os.makedirs(self.directory, mode=0o700, exist_ok=True)
+            st = os.lstat(self.directory)
+            if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.geteuid() or stat.S_IMODE(st.st_mode) & 0o022:
+                raise LimiterUnavailable("the limiter directory is not a directory of this account that only it can write")
+        except OSError as exc:
+            raise LimiterUnavailable(f"the limiter directory cannot be used ({type(exc).__name__})") from None
+
+    def _file(self, key: str) -> str:
+        return os.path.join(self.directory, "w-" + hashlib.sha256(f"{self.name}\x00{key}".encode("utf-8")).hexdigest()[:40])
+
+    @contextlib.contextmanager
+    def _locked(self, path: str, create: bool):
+        """The open, exclusively locked, still-linked file — or None when it does not exist and create is False."""
+        while True:
+            try:
+                fd = os.open(path, os.O_RDWR | (os.O_CREAT if create else 0) | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            except FileNotFoundError:
+                if create:                                  # the directory is gone: not "no such key"
+                    raise
+                yield None
+                return
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                if os.fstat(fd).st_nlink == 0:              # swept between our open and our lock: take the new file
+                    continue
+                yield fd
+                return
+            finally:
+                os.close(fd)
+
+    def _events(self, fd: int, now: float) -> list:
+        raw = os.pread(fd, 8 * max(self.limit, 1) + 8, 0)
+        times = struct.unpack(f"<{len(raw) // 8}d", raw[:len(raw) // 8 * 8])
+        return [t for t in times if t > 0.0 and now - t < self.window_s]
+
+    def _write(self, fd: int, events: list) -> None:
+        # ALWAYS the same length (unused slots are 0.0, a time long out of any window): the file never changes size, so
+        # a decision is one write into the page cache — no truncate, no allocation, nothing for a journal to commit.
+        slots = max(self.limit, len(events))
+        os.pwrite(fd, struct.pack(f"<{slots}d", *events, *([0.0] * (slots - len(events)))), 0)
+
+    def _sweep(self, now: float) -> None:
+        """Remove idle key files; learn whether the table is full. Never removes a file with an event in the window."""
+        live = 0
+        with os.scandir(self.directory) as it:
+            names = [e.name for e in it if e.name.startswith("w-")]
+        for name in names:
+            path = os.path.join(self.directory, name)
+            try:
+                fd = os.open(path, os.O_RDWR | getattr(os, "O_NOFOLLOW", 0))
+            except OSError:
+                continue
+            try:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    live += 1                               # in use right now
+                    continue
+                if os.fstat(fd).st_nlink == 0:
+                    continue
+                if self._events(fd, now):
+                    live += 1
+                else:
+                    os.unlink(path)
+            finally:
+                os.close(fd)
+        self._full = live >= self.max_keys
+
+    def allow(self, key: str) -> bool:
+        """Count one event for `key` unless that would exceed the limit — one atomic step for every process sharing the
+        directory. True: counted. LimiterUnavailable: the decision could not be made (refuse the request)."""
+        if self.limit <= 0:
+            return True
+        now = self._clock()
+        try:
+            with self._lock:
+                self._calls += 1
+                sweep = (self._calls - 1) % self.SWEEP_EVERY == 0
+            if sweep:
+                self._sweep(now)
+            path = self._file(key)
+            if self._full and not os.path.exists(path):
+                path = self._file(self.OVERFLOW)
+            with self._locked(path, create=True) as fd:
+                events = self._events(fd, now)
+                if len(events) >= self.limit:
+                    self._write(fd, events)
+                    return False
+                events.append(now)
+                self._write(fd, events)
+                return True
+        except OSError as exc:
+            raise LimiterUnavailable(f"the shared limiter cannot be used ({type(exc).__name__})") from None
+
+    def exceeded(self, key: str) -> bool:
+        """Whether an attempt for `key` would be refused now (nothing is recorded). For display and tests."""
+        if self.limit <= 0:
+            return False
+        now = self._clock()
+        try:
+            with self._locked(self._file(key), create=False) as fd:
+                return fd is not None and len(self._events(fd, now)) >= self.limit
+        except OSError as exc:
+            raise LimiterUnavailable(f"the shared limiter cannot be used ({type(exc).__name__})") from None
+
+    def stats(self) -> dict:
+        try:
+            with os.scandir(self.directory) as it:
+                keys = sum(1 for e in it if e.name.startswith("w-"))
+        except OSError:
+            keys = None
+        return {"shared": True, "keys": keys, "max_keys": self.max_keys, "full": self._full}
+
+
+def subject_limit(env, name: str, limit: int, window_s: float = 60.0):
+    """The per-subject limit of a group of write routes: shared by the API processes of the host when
+    TWIN_API_LIMIT_DIR names a directory (SharedWindowLimit), otherwise this process's own (WindowLimit). Both answer
+    allow(key); only the shared one can raise LimiterUnavailable."""
+    directory = (env.get("TWIN_API_LIMIT_DIR") or "").strip()
+    if directory:
+        return SharedWindowLimit(directory, name, limit, window_s)
+    return WindowLimit(limit, window_s)
+
+
+def is_shared(limit) -> bool:
+    return isinstance(limit, SharedWindowLimit)

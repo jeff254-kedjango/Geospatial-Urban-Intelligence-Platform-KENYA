@@ -31,6 +31,7 @@ const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const StatsPage = lazy(() => import('./pages/StatsPage'));
 const PropertyConditionPage = lazy(() => import('./pages/PropertyConditionPage'));   // M12: building condition & BIM (owner)
+const PropertyInspectionPage = lazy(() => import('./pages/PropertyInspectionPage')); // M13: assign a professional, read inspections (owner)
 const AdminPage = lazy(() => import('./pages/AdminPage'));
 const StaffPage = lazy(() => import('./pages/StaffPage'));
 const CustomerCarePage = lazy(() => import('./pages/CustomerCarePage'));
@@ -51,6 +52,9 @@ const ShopByIdRedirect = lazy(() => import('./pages/ShopPage').then((m) => ({ de
 // M11 / WP-C11: discovery of PE's own shops and products (Commerce's public discovery contract)
 const DiscoverPage = lazy(() => import('./pages/DiscoverPage'));
 const MyShopOrdersPage = lazy(() => import('./pages/MyShopOrdersPage'));
+// Contact visibility (2026-12-22): "Who can see my number", and the one-time prompt for older subscriptions.
+const PhoneVisibilityPage = lazy(() => import('./pages/PhoneVisibilityPage'));
+const PhoneVisibilityPrompt = lazy(() => import('./components/trade/follow/PhoneVisibilityPrompt'));
 // M13 / WP-C13 (AC-C13-2): the parties' review-moderation cases and disputes
 const ReviewModerationPage = lazy(() => import('./pages/ReviewModerationPage'));
 const MarketsPage = lazy(() => import('./pages/MarketsPage'));
@@ -91,6 +95,8 @@ import { useFilterParams } from './hooks/useFilterParams';
 import { Property, PropertyFilterParams } from './types/propertyApi';
 import { openDirections } from './utils/safeUrl';
 import './App.css';
+import { userMessage } from './api/errors';
+import { RouteAnnouncer, SkipLink } from './components/layout/SkipLink';
 
 const RouteLoader = () => <RadarLoaderBlock minHeight="page" label="Loading page" />;
 
@@ -113,6 +119,7 @@ const AppContent: React.FC = () => {
   // (/shop/…), trade and markets included. Only the business workspace (/trade/sell…, a tool with its own
   // shell) keeps the slim footer, in the same shell colour.
   const workspaceSurface = /^\/trade\/sell(\/|$)/.test(pathname);
+  const tradeCustomerSurface = !workspaceSurface && /^\/(trade|shop|markets)(\/|$)/.test(pathname);
   // The home feed (listings + short videos) is asked for only where it is shown: `/` and the `/properties/:id`
   // deep link over it. Before 2026-12-20 every page — a storefront included — fetched both on load.
   const onHome = pathname === '/' || /^\/properties\/[^/]+$/.test(pathname);
@@ -364,7 +371,7 @@ const AppContent: React.FC = () => {
                             onSelect={handleSelect}
                             onDismiss={handleDismiss}
                             loading={listLoading}
-                            error={listError ? String(listError) : null}
+                            error={listError ? userMessage(listError) : null}
                           />
                         )}
                       </div>
@@ -374,7 +381,7 @@ const AppContent: React.FC = () => {
                         onSelect={handleSelect}
                         onDismiss={handleDismiss}
                         loading={listLoading}
-                        error={listError ? String(listError) : null}
+                        error={listError ? userMessage(listError) : null}
                       />
                     )}
                     {hasNextPage && (
@@ -406,6 +413,8 @@ const AppContent: React.FC = () => {
 
   return (
     <div className="app">
+      <SkipLink />
+      <RouteAnnouncer />
       <Navbar />
       <PageTransition>
       <Routes>
@@ -421,6 +430,7 @@ const AppContent: React.FC = () => {
         <Route path="/profile" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><ProfilePage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/stats" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><StatsPage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/properties/:propertyId/condition" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><PropertyConditionPage /></Suspense></SessionGate></RouteErrorBoundary>} />
+        <Route path="/properties/:propertyId/inspections" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><PropertyInspectionPage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/admin" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><AdminPage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/staff" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><StaffPage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/customer-care" element={<RouteErrorBoundary><Suspense fallback={<RouteLoader />}><CustomerCarePage /></Suspense></RouteErrorBoundary>} />
@@ -444,6 +454,7 @@ const AppContent: React.FC = () => {
         {/* The former basket page: resolves to the shop's ONE storefront (/shop/…?branch=<shop id>). */}
         <Route path="/trade/shops/:shopId" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><ShopByIdRedirect /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/trade/discover" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><DiscoverPage /></Suspense></SessionGate></RouteErrorBoundary>} />
+        <Route path="/account/phone-visibility" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><PhoneVisibilityPage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/trade/orders" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><MyShopOrdersPage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/trade/reviews/moderation" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><ReviewModerationPage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/trade/orders/:orderId" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><MyShopOrdersPage /></Suspense></SessionGate></RouteErrorBoundary>} />
@@ -499,6 +510,10 @@ const AppContent: React.FC = () => {
       {/* One site footer everywhere (Owner, 2026-12-20); the business workspace keeps its slim footer. */}
       {workspaceSurface ? <AppFooter /> : <Footer />}
       <MemoBar placement="everywhere" />
+      {/* Contact visibility (2026-12-22): on the customer's Trade surfaces, a signed-in person who followed shops
+          before the rule is asked once per session to decide (nothing is visible until they do). Not on the business
+          workspace, and not on the page that already lists the same choices. */}
+      {token && tradeCustomerSurface && <Suspense fallback={null}><PhoneVisibilityPrompt /></Suspense>}
       {token && <DeferredFloatingCart />}
       <MobileBottomNav
         favoriteCount={favoriteCount}

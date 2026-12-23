@@ -35,6 +35,7 @@ logger = logging.getLogger(__name__)
 ERR_INVALID_CODE = "invalid_code"
 ERR_RATE_LIMITED = "rate_limited"
 ERR_UNAVAILABLE = "verification_unavailable"
+ERR_SMS_UNAVAILABLE = "sms_unavailable"
 ERR_REGISTRATION_UNAVAILABLE = "registration_unavailable"
 ERR_REGISTRATION_EXPIRED = "registration_expired"
 ERR_PHONE_VERIFICATION_REQUIRED = "phone_verification_required"
@@ -411,15 +412,40 @@ def _invalid_code(remaining_attempts: int | None = None) -> HTTPException:
     )
 
 
-def _send(defer, destination: str, code: str) -> None:
+def _sms_unavailable(retry_after: int) -> HTTPException:
+    """The code could not be sent — said plainly, instead of "we've sent a code" for a message that is not coming.
+    About the SMS SERVICE, never about a number (so it tells nobody whether an account exists)."""
+    retry_after = max(int(retry_after), 1)
+    return _auth_error(
+        status.HTTP_503_SERVICE_UNAVAILABLE,
+        ERR_SMS_UNAVAILABLE,
+        "We can't send verification codes by SMS right now, so no code was sent. "
+        f"Please try again in {_humanize_wait(retry_after)}.",
+        headers={"Retry-After": str(retry_after)},
+        retry_after=retry_after,
+    )
+
+
+def _refuse_while_sms_is_down() -> None:
+    """Before a code is issued: when the last send failed (otp_service.note_delivery), say so now — to everyone who
+    asks, whatever the number — rather than issue a code that cannot arrive and spend the person's send budget."""
+    wait = otp_service.sms_outage_retry_after()
+    if wait > 0:
+        raise _sms_unavailable(wait)
+
+
+def _send(defer, destination: str, code: str) -> bool:
     """Deliver now, or hand the delivery to `defer` (FastAPI BackgroundTasks.add_task) so
     it runs AFTER the response has gone out. Deferring keeps the SMS provider's latency
     out of the response time — otherwise "a code was really texted" is measurably slower
-    than "nothing was sent", which tells a caller whether the number has an account."""
+    than "nothing was sent", which tells a caller whether the number has an account.
+
+    Returns False only when the code was delivered NOW and the provider did not take it. A deferred send records
+    its outcome (otp_service.note_delivery) and the person learns it on their next request for a code."""
     if defer is not None:
         defer(otp_service.deliver_code, destination, code)
-    else:
-        otp_service.deliver_code(destination, code)
+        return True
+    return bool(otp_service.deliver_code(destination, code))
 
 
 def _spend_ip_attempt(client_ip: Optional[str], *, fail_open: bool = False) -> None:
@@ -441,7 +467,11 @@ def issue_and_deliver_code(purpose: str, subject: str, destination: str, *,
     """Issue a one-time code under the shared limits and send it. Translates the
     otp_service exceptions into the API's 429 / 503. `deliver=False` runs the SAME
     limits and stores a code nobody will ever receive — used so that a request for
-    an unknown or deactivated phone is indistinguishable from a real one."""
+    an unknown or deactivated phone is indistinguishable from a real one.
+
+    A code that could not be SENT is not a silent success: 503 `sms_unavailable` — at once when the send is made
+    here (signed-in flows), on the next request when it was deferred — and the useless code is discarded."""
+    _refuse_while_sms_is_down()
     try:
         code = otp_service.issue_code(purpose, subject, destination,
                                       client_ip=client_ip, binding=binding)
@@ -450,8 +480,9 @@ def issue_and_deliver_code(purpose: str, subject: str, destination: str, *,
     except OtpUnavailable:
         logger.error("auth: one-time code storage unavailable — refusing (purpose=%s)", purpose)
         raise _unavailable()
-    if deliver:
-        _send(defer, destination, code)
+    if deliver and not _send(defer, destination, code):
+        otp_service.discard_code(purpose, subject)
+        raise _sms_unavailable(otp_service.sms_outage_retry_after() or int(settings.otp_send_cooldown_s))
 
 
 def check_code(purpose: str, subject: str, code: str, *, binding: str = "") -> None:
@@ -541,6 +572,7 @@ def start_registration(db: Session, data: RegisterRequest, *,
     # charged to the phone. (The per-IP budget above already bounds how often one
     # client can make the server hash.) The code is bound to this registration id, so
     # it completes exactly the sign-up that asked for it.
+    _refuse_while_sms_is_down()          # no code that cannot arrive, no send budget spent on it
     registration_id = secrets.token_urlsafe(32)
     password_hash = hash_password(data.password)
     try:

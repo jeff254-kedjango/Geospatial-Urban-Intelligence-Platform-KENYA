@@ -164,3 +164,35 @@ def reverse_geocode(db: Session, lat: float, lng: float) -> Optional[str]:
         .one_or_none()
     )
     return row.name if row is not None else None
+
+
+def reverse_geocode_many(db: Session, points: list[tuple[Optional[float], Optional[float]]]) -> list[Optional[str]]:
+    """``reverse_geocode`` for many points with ONE statement (H17, 2026-12-23: the live-viewer list asked one per
+    viewer): the neighbourhood rectangles are read once — a small, seeded table, bounded here — in the order
+    ``reverse_geocode`` breaks ties (priority, slug), and each point takes the first rectangle that contains it.
+    The answers are in the order of ``points``; the same guards (None / NaN / out of range → None)."""
+    def valid(lat, lng) -> bool:
+        return (lat is not None and lng is not None and lat == lat and lng == lng
+                and -90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0)
+
+    if not any(valid(lat, lng) for lat, lng in points):
+        return [None] * len(points)
+    areas = (
+        db.query(Neighbourhood.name, Neighbourhood.min_lat, Neighbourhood.max_lat, Neighbourhood.min_lng,
+                 Neighbourhood.max_lng)
+        .order_by(Neighbourhood.priority.asc(), Neighbourhood.slug.asc())
+        .limit(_MANY_AREAS_LIMIT)
+        .all()
+    )
+    out: list[Optional[str]] = []
+    for lat, lng in points:
+        name = None
+        if valid(lat, lng):
+            name = next((a.name for a in areas
+                         if a.min_lat <= lat <= a.max_lat and a.min_lng <= lng <= a.max_lng), None)
+        out.append(name)
+    return out
+
+
+# The seeded table holds a few dozen rectangles (_SEED_NEIGHBOURHOODS); the batch reads at most this many.
+_MANY_AREAS_LIMIT = 2000

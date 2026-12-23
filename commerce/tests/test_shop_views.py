@@ -222,11 +222,16 @@ class TestListViewHistory:
         seen = [r.session_id for r in page1.rows + page2.rows + page3.rows]
         assert len(seen) == len(set(seen))
 
-    def test_malformed_cursor_treated_as_start(self, db_session, shop):
-        # A stale/garbled cursor from a client should not error — just start from the top.
+    def test_malformed_cursor_is_refused_never_a_silent_restart(self, db_session, shop):
+        # H17 (2026-12-23) — this pinned "a garbled cursor starts from the top": a client whose cursor was damaged
+        # on the way then got page 1 again, with a next cursor, for ever. It is 422 ``cursor-invalid`` now
+        # (tests/test_h17_catalogue_caches.py: the route, and the cursor forms that ARE read).
+        from PE.commerce.services.operations import OperationError
         shop_views.record_heartbeat(db_session, shop_id=shop.id, session_id="a", viewer_uuid=None, now=_NOW)
-        page = shop_views.list_view_history(db_session, shop_id=shop.id, cursor="not-a-valid-cursor")
-        assert len(page.rows) == 1
+        with pytest.raises(OperationError) as refused:
+            shop_views.list_view_history(db_session, shop_id=shop.id, cursor="not-a-valid-cursor")
+        assert (refused.value.status_code, refused.value.code) == (422, "cursor-invalid")
+        assert len(shop_views.list_view_history(db_session, shop_id=shop.id).rows) == 1
 
     def test_limit_is_capped(self, db_session, shop):
         # limit=500 should get clamped to 200. Insert enough rows to prove it.

@@ -110,6 +110,22 @@ def reveal_listing(
     self-limiting (try_grant_hook claims a cooldown key NX) and superseded by any paid
     window, so this can't be farmed. QUOTA_EXHAUSTED never gets a hook — the user
     already had a window; that's a genuine upgrade prompt."""
+    # The listing FIRST, the slot second: a slot (what the user paid for — or their one free look) is spent only
+    # on a listing whose exact location is then returned. The reveal used to be charged before this lookup, so a
+    # stale link, a deleted listing or a typo consumed quota and answered 404. A listing taken off the market is
+    # not sold either — but one already revealed in this window stays available for the window (re-reveal is
+    # free and idempotent, billing_architecture.md §2.1).
+    lookup = (
+        db.query(Address)
+        .join(Property, Property.id == Address.property_id)
+        .filter(Address.property_id == listing_id)
+    )
+    if not ent.is_revealed(user.id, listing_id):
+        lookup = lookup.filter(Property.is_active.is_(True))
+    addr = lookup.first()
+    if addr is None:
+        raise HTTPException(status_code=404, detail="listing or address not found")
+
     result = ent.reveal(user.id, listing_id)
 
     if result.outcome is RevealOutcome.NO_WINDOW:
@@ -121,16 +137,6 @@ def reveal_listing(
             return _payment_required("no_window")
     elif result.outcome is RevealOutcome.QUOTA_EXHAUSTED:
         return _payment_required("quota")
-
-    # REVEALED — fetch the exact coordinates (the paid good) and build directions.
-    addr = (
-        db.query(Address)
-        .join(Property, Property.id == Address.property_id)
-        .filter(Address.property_id == listing_id)
-        .first()
-    )
-    if addr is None:
-        raise HTTPException(status_code=404, detail="listing or address not found")
 
     lat, lon = float(addr.latitude), float(addr.longitude)
     if result.consumed:

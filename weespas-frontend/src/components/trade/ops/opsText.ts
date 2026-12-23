@@ -187,6 +187,11 @@ const CODES: Record<string, string> = {
   'status-unknown': 'The service does not know that status.',
   'cursor-invalid': 'That page of the list is no longer available. Reload the list.',
   'attributes-invalid': 'The variant’s attributes were not accepted: at most six short “name: value” pairs.',
+  // Hardening round 2026-12-22 (docs/commerce/concurrency-and-load.md).
+  'order-total-too-large': 'This basket is worth more than a single order can hold. Remove some items and order the rest separately.',
+  'item-has-open-orders': 'This item has open orders. Complete or cancel them before giving the item variants.',
+  'variant-has-open-orders': 'An open order still includes this variant. Complete or cancel that order before archiving the variant.',
+  'order-notes-limit': 'This order already holds the most notes an order can have. No note was added.',
 };
 
 /** One plain sentence for whatever a shop-operations call threw. The backend's code is authoritative; this

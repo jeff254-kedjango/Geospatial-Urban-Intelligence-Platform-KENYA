@@ -394,22 +394,59 @@ def unseal_code(sealed: str) -> Optional[str]:
         return None
 
 
-def deliver_code(phone: str, code: str) -> None:
+# ---- Was the code actually sent? ----------------------------------------------------------------------------------
+# A failed SMS used to be swallowed: the user was told "we've sent a code" and waited for a message that was never
+# coming (hardening 2026-12-22, weespas-followup item 6). The outcome of every send is now recorded as ONE fact about
+# the SMS SERVICE — not about a number: `auth:sms:outage`, set when a send fails, cleared when one succeeds, expiring
+# by itself after OTP_SEND_COOLDOWN_S (the earliest a person could ask for another code anyway).
+#   * While it is set, every request for a code is answered honestly — "we can't send codes by SMS right now" (503 +
+#     Retry-After) — BEFORE a code is issued, so no send budget is spent on a code that cannot arrive. The answer
+#     does not depend on the number, so it is not an account-existence oracle (auth_service.request_login_code).
+#   * When it expires the next request is sent normally: one attempt, which either clears the fact or sets it again.
+#     NOTHING is resent automatically — no retry loop, no resend storm; the person asks again, within the same limits.
+_SMS_OUTAGE_KEY = "auth:sms:outage"
+
+
+def note_delivery(ok: bool) -> None:
+    """Record the outcome of one send. Best-effort: Redis being down is reported by the code paths that need it."""
+    try:
+        if ok:
+            _redis().delete(_SMS_OUTAGE_KEY)
+        else:
+            _redis().set(_SMS_OUTAGE_KEY, "1", ex=max(int(settings.otp_send_cooldown_s), 1))
+    except RedisError:
+        logger.warning("otp delivery outcome could not be recorded")
+
+
+def sms_outage_retry_after() -> int:
+    """Seconds until codes can be requested again; 0 when the SMS service is not known to be failing."""
+    try:
+        ttl = _redis().ttl(_SMS_OUTAGE_KEY)
+    except RedisError:
+        return 0                      # the code path itself refuses when Redis is down (OtpUnavailable)
+    return int(ttl) if ttl and int(ttl) > 0 else 0
+
+
+def deliver_code(phone: str, code: str) -> bool:
     """Hand `code` to the SMS provider for `phone` — inline, or via Celery when the
-    offload flag is on. Never raises and never logs the code: the caller has already
-    answered the user, and a failed send is recovered by requesting a new code."""
+    offload flag is on. Never raises and never logs the code. Returns False when the code was NOT handed to the
+    provider (the inline path; the Celery task records its own outcome): the outcome is recorded (`note_delivery`)
+    so the person is told, on this request or their next one, instead of waiting for a message that is not coming."""
     try:
         if settings.celery_send_otp_enabled:
             from PE.weespas.services import auth_tasks  # local import — avoids a cycle at module load
             from PE.weespas.services.celery_helpers import safe_delay
 
             safe_delay(auth_tasks.send_otp, phone, seal_code(code))
-        else:
-            from PE.weespas.services import sms_service
+            return True
+        from PE.weespas.services import sms_service
 
-            sms_service.send_otp(phone, code)
+        ok = bool(sms_service.send_otp(phone, code))
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning("one-time code delivery failed: %s", type(exc).__name__)
+        ok = False
+    note_delivery(ok)
+    return ok
 
 
 # ---- Small opaque blobs (pending sign-ups) ----------------------------------

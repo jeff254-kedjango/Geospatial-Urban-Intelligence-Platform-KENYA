@@ -69,9 +69,17 @@ def limits_of(grant: FinancialDelegation) -> Optional[dict]:
     return json.loads(grant.limits) if grant.limits else None
 
 
+def revocations_of(db: Session, delegation_ids: list[str]) -> dict[str, FinancialDelegationRevocation]:
+    """The revocation of each of these delegations that has one (at most one each: UNIQUE), in ONE read (H17-C2)."""
+    ids = list(dict.fromkeys(str(i) for i in delegation_ids))
+    if not ids:
+        return {}
+    return {str(r.delegation_id): r for r in db.query(FinancialDelegationRevocation).filter(
+        FinancialDelegationRevocation.delegation_id.in_(ids)).all()}
+
+
 def revocation_of(db: Session, delegation_id: str) -> Optional[FinancialDelegationRevocation]:
-    return db.query(FinancialDelegationRevocation).filter(
-        FinancialDelegationRevocation.delegation_id == delegation_id).one_or_none()
+    return revocations_of(db, [delegation_id]).get(str(delegation_id))
 
 
 def state(grant: FinancialDelegation, revocation: Optional[FinancialDelegationRevocation],
@@ -127,6 +135,16 @@ def check_limits(db: Session, grant: FinancialDelegation, amount_cents: int, now
     cap = limits.get("max_amount_cents_per_use")
     if cap is not None and amount_cents > cap:
         raise OperationError(403, "delegation-limit-exceeded", limit="max_amount_cents_per_use")
+    if (limits.get("max_uses") is not None or limits.get("max_total_cents") is not None) \
+            and db.get_bind().dialect.name == "postgresql":
+        # H16-10 (2026-12-22): the uses are COUNTED and then compared — and the only lock a financial write holds is
+        # its own order's row, so N simultaneous uses on N different orders each counted the uses before any other
+        # committed and all passed. The uses of ONE delegation are now counted one writer at a time: a transaction
+        # lock on the delegation (an advisory lock — the grant is append-only: no runtime role may lock its row),
+        # taken AFTER the order's row lock by every writer (one order, so no cycle), released with the transaction.
+        from sqlalchemy import text
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
+                   {"k": f"financial-delegation:{grant.id}"})
     used, moved = db.query(func.count(FinancialRecord.id), func.coalesce(func.sum(FinancialRecord.amount_cents), 0)
                            ).filter(FinancialRecord.delegation_id == grant.id,
                                     FinancialRecord.record_type != "settlement").one()
@@ -244,10 +262,10 @@ def usable(db: Session, authority: Authority, action: str,
     approved = fa.current(db)
     rank = {"delegation-required": 0, "delegation-not-started": 1, "delegation-expired": 2,
             "delegation-revoked": 3, "delegation-granter-ended": 4, "delegation-wider-than-authority": 5}
+    rows = [row for row in rows if action in actions_of(row)]
+    revoked = revocations_of(db, [str(row.id) for row in rows])       # one read, not one per grant (H17-C2)
     for row in rows:
-        if action not in actions_of(row):
-            continue
-        current = state(row, revocation_of(db, str(row.id)), now)
+        current = state(row, revoked.get(str(row.id)), now)
         reason = {STATE_REVOKED: "delegation-revoked", STATE_EXPIRED: "delegation-expired",
                   STATE_SCHEDULED: "delegation-not-started"}.get(current)
         if reason is None and str(row.staff_membership_id) != str(authority.membership_id):
@@ -285,39 +303,106 @@ def _granter_in_force(db: Session, row: FinancialDelegation, now: datetime) -> b
 
 # ----------------------------- reads -----------------------------
 
-def out(db: Session, row: FinancialDelegation, *, with_uses: bool = False) -> dict:
-    revocation = revocation_of(db, str(row.id))
-    body = {"id": str(row.id), "business_id": str(row.business_id), "shop_id": str(row.shop_id),
+PAGE_MAX = 200                  # the most delegations one list answer carries (the bound the lists always had)
+
+
+def outs(db: Session, rows: list[FinancialDelegation], *, with_uses: bool = False) -> list[dict]:
+    """The payloads of a PAGE of delegations, in the order given. H17-C2 (2026-12-23): the revocations — and, with
+    ``with_uses``, the uses — of the whole page are read in ONE statement each; it was one (two) per delegation."""
+    if not rows:
+        return []
+    ids = [str(row.id) for row in rows]
+    revoked = revocations_of(db, ids)
+    uses: dict[str, list[dict]] = {i: [] for i in ids}
+    if with_uses:
+        for r in db.query(FinancialRecord).filter(FinancialRecord.delegation_id.in_(ids)).order_by(
+                FinancialRecord.delegation_id, FinancialRecord.created_at, FinancialRecord.seq).all():
+            uses[str(r.delegation_id)].append({
+                "record_id": str(r.id), "shop_order_id": str(r.shop_order_id), "record_type": r.record_type,
+                "permission": r.permission, "amount_cents": int(r.amount_cents), "currency": r.currency,
+                "correlation_id": r.correlation_id, "at": r.created_at})
+    now, out_ = fa.now(), []
+    for row in rows:
+        revocation = revoked.get(str(row.id))
+        out_.append({
+            "id": str(row.id), "business_id": str(row.business_id), "shop_id": str(row.shop_id),
             "granted_by": row.granted_by, "staff_user_uuid": row.staff_user_uuid, "actions": actions_of(row),
             "starts_at": row.starts_at, "expires_at": row.expires_at, "reason": row.reason,
-            "limits": limits_of(row), "state": state(row, revocation), "created_at": row.created_at,
+            "limits": limits_of(row), "state": state(row, revocation, now), "created_at": row.created_at,
             "classification": row.classification,
             "revocation": None if revocation is None else {
                 "revoked_by": revocation.revoked_by, "revoked_role": revocation.revoked_role,
                 "cause": revocation.cause, "reason": revocation.reason, "revoked_at": revocation.revoked_at},
-            "uses": None}
-    if with_uses:
-        body["uses"] = [{"record_id": str(r.id), "shop_order_id": str(r.shop_order_id), "record_type": r.record_type,
-                         "permission": r.permission, "amount_cents": int(r.amount_cents), "currency": r.currency,
-                         "correlation_id": r.correlation_id, "at": r.created_at}
-                        for r in db.query(FinancialRecord).filter(FinancialRecord.delegation_id == row.id)
-                        .order_by(FinancialRecord.created_at, FinancialRecord.seq).all()]
-    return body
+            "uses": uses[str(row.id)] if with_uses else None})
+    return out_
 
 
-def shop_delegations(db: Session, authority: Authority, *, state_filter: Optional[str] = None) -> list[dict]:
-    rows = db.query(FinancialDelegation).filter(FinancialDelegation.shop_id == authority.shop_id).order_by(
-        FinancialDelegation.created_at.desc(), FinancialDelegation.id).limit(200).all()
-    items = [out(db, r) for r in rows]
-    return [i for i in items if state_filter is None or i["state"] == state_filter]
+def out(db: Session, row: FinancialDelegation, *, with_uses: bool = False) -> dict:
+    """One delegation's payload: the page of one (``outs`` is the only implementation)."""
+    return outs(db, [row], with_uses=with_uses)[0]
+
+
+def _in_state(q, state_filter: Optional[str], now: datetime):
+    """``state`` (above) as a condition of the QUERY. H17-C2: the filter was applied in Python to the newest 200
+    rows, so a shop with more delegations than that was answered an incomplete — possibly empty — list of the state
+    it asked for, with nothing to say so."""
+    if state_filter is None:
+        return q
+    from sqlalchemy import exists
+    revoked = exists().where(FinancialDelegationRevocation.delegation_id == FinancialDelegation.id)
+    if state_filter == STATE_REVOKED:
+        return q.filter(revoked)
+    q = q.filter(~revoked)
+    if state_filter == STATE_EXPIRED:
+        return q.filter(FinancialDelegation.expires_at <= now)
+    q = q.filter(FinancialDelegation.expires_at > now)
+    if state_filter == STATE_SCHEDULED:
+        return q.filter(FinancialDelegation.starts_at > now)
+    if state_filter == STATE_ACTIVE:
+        return q.filter(FinancialDelegation.starts_at <= now)
+    raise OperationError(422, "state-unknown")
+
+
+def _page(db: Session, q, *, limit: Optional[int], cursor: Optional[str], with_uses: bool):
+    """Newest first (created_at DESC, id) — the order the lists always had — one page of at most PAGE_MAX, and the
+    cursor of the next when there is more: a list longer than a page is no longer cut without a word."""
+    from sqlalchemy import and_, or_
+
+    from PE.commerce.services import operations
+    size = operations.page_size(limit, default=PAGE_MAX, maximum=PAGE_MAX)
+    anchor = operations.decode_cursor(cursor, 2)
+    if anchor is not None:
+        try:
+            at = datetime.fromisoformat(anchor[0])
+        except ValueError:
+            raise OperationError(422, "cursor-invalid")
+        q = q.filter(or_(FinancialDelegation.created_at < at,
+                         and_(FinancialDelegation.created_at == at, FinancialDelegation.id > anchor[1])))
+    rows = q.order_by(FinancialDelegation.created_at.desc(), FinancialDelegation.id).limit(size + 1).all()
+    page = rows[:size]
+    next_cursor = operations.encode_cursor(page[-1].created_at.isoformat(), page[-1].id) \
+        if len(rows) > size and page else None
+    return outs(db, page, with_uses=with_uses), next_cursor
+
+
+def shop_delegations(db: Session, authority: Authority, *, state_filter: Optional[str] = None,
+                     limit: Optional[int] = None, cursor: Optional[str] = None) -> tuple[list[dict], Optional[str]]:
+    """The shop's delegations, newest first: (a page, the next page's cursor or None)."""
+    q = _in_state(db.query(FinancialDelegation).filter(FinancialDelegation.shop_id == authority.shop_id),
+                  state_filter, fa.now())
+    return _page(db, q, limit=limit, cursor=cursor, with_uses=False)
 
 
 def shop_delegation(db: Session, authority: Authority, delegation_id: str) -> dict:
     return out(db, _of_shop(db, authority, delegation_id), with_uses=True)
 
 
-def mine(db: Session, user_uuid: str) -> list[dict]:
-    """The delegations the signed-in person RECEIVED (its own records), newest first, with its own uses."""
-    rows = db.query(FinancialDelegation).filter(FinancialDelegation.staff_user_uuid == user_uuid).order_by(
-        FinancialDelegation.created_at.desc(), FinancialDelegation.id).limit(200).all()
-    return [out(db, r, with_uses=True) for r in rows]
+def mine(db: Session, user_uuid: str, *, shop_id: Optional[str] = None, limit: Optional[int] = None,
+         cursor: Optional[str] = None) -> tuple[list[dict], Optional[str]]:
+    """The delegations the signed-in person RECEIVED (its own records), newest first, with its own uses: (a page,
+    the next page's cursor or None). ``shop_id``: those of one shop only — asked of the DATABASE (the caller used to
+    filter the newest 200 of every shop, so one shop's could be missing)."""
+    q = db.query(FinancialDelegation).filter(FinancialDelegation.staff_user_uuid == user_uuid)
+    if shop_id is not None:
+        q = q.filter(FinancialDelegation.shop_id == shop_id)
+    return _page(db, q, limit=limit, cursor=cursor, with_uses=True)

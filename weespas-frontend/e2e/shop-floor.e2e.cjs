@@ -354,7 +354,9 @@ test('the journey: presence → prompt (expiry, opened) → chat → voice note 
   await expect(first).toContainText('Manager');                        // title in the shop
   await expect(win).toContainText(S.shop.name);                        // shop context
   await expect(win.getByTestId('sf-privacy-indicator')).toContainText(/visitor/i);
-  await expect(win.getByTestId('sf-privacy-indicator')).toContainText(/not shared/i);
+  // Owner direction of 2026-12-22 (until then: "Phone number: not shared", from the account-wide setting): a chat
+  // never shows a phone number; a shop the customer SUBSCRIBES to can see it (contact-visibility.e2e.cjs)
+  await expect(win.getByTestId('sf-privacy-indicator')).toContainText(/Phone number: not shown in chats/i);
   await expect(member.locator('[data-testid="sfc-prompt-status"][data-state="opened"]').first()).toBeVisible({ timeout: 6_000 });
   // past the prompt's 10 seconds it is still there; minimised and reopened it is still there
   await customer.waitForTimeout(Math.max(0, Date.parse(p2.expires_at) - Date.now()) + 800);
@@ -381,7 +383,7 @@ test('the journey: presence → prompt (expiry, opened) → chat → voice note 
   const thread = member.getByTestId('sfc-thread');
   await expect(thread.locator('[data-testid="sf-message"][data-from="customer"]').last()).toContainText('blue kitenge');
   await expect(member.getByTestId('sfc-customer-card')).toContainText(/Visitor [0-9A-F]{4}/);
-  await expect(member.getByTestId('sfc-customer-card')).toContainText(/not shared/i);
+  await expect(member.getByTestId('sfc-customer-card')).toContainText(/Phone numbers are not shown in chats/i);
   await expect(member.getByTestId('sfc-customer-card')).not.toContainText(S.customer.phone);
   await thread.getByTestId('sf-message-input').fill('Ndio, three shades 👍');
   await thread.getByTestId('sf-send').click();

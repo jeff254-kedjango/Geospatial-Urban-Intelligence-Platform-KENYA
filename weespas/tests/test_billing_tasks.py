@@ -54,6 +54,7 @@ def _intent(db, user, *, crid, age_seconds, status=INTENT_PENDING):
     intent = PaymentIntent(
         user_id=user.id, phone=user.phone, tier="T1", amount_kes=20,
         status=status, checkout_request_id=crid, created_at=created,
+        updated_at=created,          # never asked about since it was made (the sweep's schedule reads this)
     )
     db.add(intent); db.commit(); db.refresh(intent)
     return intent
@@ -76,7 +77,10 @@ def test_only_in_window_pending_intents_are_reconciled(setup, monkeypatch):
     u = _user(db)
     too_young = _intent(db, u, crid="CR-young", age_seconds=10)     # < 90s → skip
     in_window = _intent(db, u, crid="CR-good", age_seconds=300)     # in [90s,1h] → check
-    too_old = _intent(db, u, crid="CR-old", age_seconds=7200)       # > 1h → skip
+    # Hardening 2026-12-22 (weespas-followup item 3): an intent older than one hour is no longer abandoned — it
+    # is asked about on an escalating schedule (tests/test_h16b_billing_sweep.py). This one was last asked two
+    # hours ago, so it is due; least recently asked first.
+    older = _intent(db, u, crid="CR-old", age_seconds=7200)         # > 1h → still reconciled
     already = _intent(db, u, crid="CR-paid", age_seconds=300, status=INTENT_PAID)  # not pending
     db.close()
 
@@ -89,8 +93,8 @@ def test_only_in_window_pending_intents_are_reconciled(setup, monkeypatch):
     monkeypatch.setattr(billing_service, "reconcile_intent", fake_reconcile)
 
     granted = bt.reconcile_pending_intents()
-    assert seen == ["CR-good"]           # exactly the one in-window pending intent
-    assert granted == 1
+    assert seen == ["CR-old", "CR-good"]  # the pending intents that are due — not the young one, not the paid one
+    assert granted == 2
 
 
 def test_one_failure_does_not_abort_the_sweep(setup, monkeypatch):

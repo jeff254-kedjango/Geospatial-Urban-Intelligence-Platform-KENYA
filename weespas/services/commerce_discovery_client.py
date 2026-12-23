@@ -41,6 +41,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from PE.weespas.core.config import settings
+from PE.weespas.services import outbound
 from PE.weespas.services.auth_service import create_commerce_token
 
 FORMAT = "pe-commerce-discovery/1"
@@ -111,14 +112,21 @@ def discovery_get(kind: str, sub: str, *, sid: Optional[str], epoch: int,
     if "{shop_id}" in path:
         if not shop_id:
             raise ValueError("shop_id is required")
+        from PE.weespas.services.commerce_read_client import one_path_segment
+        if not one_path_segment(shop_id):
+            # "." / "..": not a shop — and the HTTP client would collapse it into another Commerce route. The answer
+            # Commerce gives for a shop it does not know; nothing is sent.
+            raise CommerceDiscoveryError(REFUSED, status=404)
         # quote: the id is ONE path segment — it must not be able to address another Commerce route
         path = path.format(shop_id=quote(shop_id, safe=""))
     token = mint_discovery_token(sub, sid, epoch)
     timeout = float(settings.commerce_read_timeout_s)
     try:
-        resp = _http.get(f"{settings.commerce_public_url}{path}", params=params or None,
+        resp = outbound.send(outbound.COMMERCE, _http.get, f"{settings.commerce_public_url}{path}", params=params or None,
                          headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
                          timeout=(min(timeout, 2.0), timeout), allow_redirects=False)
+    except outbound.DependencyUnavailable:      # not called: Commerce's breaker is open / its bulkhead is full
+        raise CommerceDiscoveryError(UNREACHABLE) from None
     except requests.Timeout:
         raise CommerceDiscoveryError(TIMEOUT) from None
     except requests.RequestException:

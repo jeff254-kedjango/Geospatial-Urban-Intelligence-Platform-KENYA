@@ -1,4 +1,5 @@
-"""Expiry sweeper — periodically expire pending negotiations past their TTL (§7).
+"""Expiry sweeper — periodically expire pending negotiations past their TTL (§7), locked prices past their
+time (H17-B3) and — H17-F2 — delete the non-financial idempotency keys whose time has passed.
 
 WHY A STANDALONE PROCESS (not Celery, not a FastAPI background task). Commerce keeps the lean
 sync stack (architecture §4 reserves async/broker infra for the realtime mobility service), and
@@ -31,7 +32,7 @@ from sqlalchemy.orm import Session
 from PE.commerce.core.config import settings
 from PE.commerce.core import tenancy
 from PE.commerce.core.database import SessionLocal  # noqa: F401  (tests patch it; tenancy's dev fallback)
-from PE.commerce.services import settlement
+from PE.commerce.services import operations, settlement
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +81,14 @@ def run_once(db: Session) -> int:
         _advisory_unlock(db)
 
 
+def purge_keys_once(db: Session) -> int:
+    """One bounded pass over the expired NON-financial idempotency keys (services/operations.py
+    ``purge_expired_keys``). Returns the number deleted. Caller owns the session."""
+    if not settings.expiry_sweep_purge_keys:
+        return 0
+    return operations.purge_expired_keys(db)
+
+
 def _tick() -> int:
     """One self-contained tick with its OWN session, so a failure can't poison a long-lived
     session. Errors are logged and swallowed — one bad tick must not kill the loop.
@@ -93,9 +102,16 @@ def _tick() -> int:
             try:
                 n = run_once(db)
                 if n:
-                    logger.info("expiry sweep: expired %d pending negotiation(s)", n)
+                    logger.info("expiry sweep: expired %d pending negotiation(s) / locked price(s)", n)
                     if tenancy.purpose_of(db) == "sweeper":
                         tenancy.record_purpose(db, "sweeper", "orders.expire_stale", {"expired": n})
+                # H17-F2: the same tick deletes the NON-financial idempotency keys whose time has passed (bounded
+                # per tick; a failure here never undoes the expiries above — each was committed)
+                purged = purge_keys_once(db)
+                if purged:
+                    logger.info("expiry sweep: deleted %d expired idempotency key(s)", purged)
+                    if tenancy.purpose_of(db) == "sweeper":
+                        tenancy.record_purpose(db, "sweeper", "idempotency_keys.purge_expired", {"deleted": purged})
                 return n
             except Exception:
                 logger.exception("expiry sweep tick failed; will retry next interval")

@@ -48,6 +48,23 @@ function guarded<T>(qc: QueryClient, session: CommerceSession | null, run: () =>
   };
 }
 
+/** A READ the server could not take right now — 503: admission control shed it under a burst, or the database
+ *  was busy; both answer `Retry-After` — is asked again, up to three times, a moment later (hardening round
+ *  2026-12-22: six customers pressing "Place order" at the same instant made every screen re-read at once, some of
+ *  those reads were shed, and the screens showed a failed read — or a stale basket count — instead of the state a
+ *  second later). Everything else keeps the rule of this file: a refusal is an ANSWER and is never retried. Writes
+ *  are not retried here at all (an action's retry is the caller's, under its Idempotency-Key). */
+export function opsRetry(failureCount: number, error: Error): boolean {
+  if (error instanceof GovernanceApiError && error.status === 503) return failureCount < 3;
+  return governanceRetry(failureCount, error);
+}
+
+/** 0.7 s, 1.4 s, 2.8 s (the server's Retry-After is 1–2 s), with a little jitter so a burst does not return as one.
+ *  (Under the unit-test runner the waits are 1 ms: the component suites assert what a screen shows once a read has
+ *  finally failed, not how long the retries took — `opsRetryDelayFor` is what the rule itself is tested on.) */
+export const opsRetryDelayFor = (attempt: number): number => Math.min(4000, 700 * 2 ** attempt) + Math.floor(Math.random() * 250);
+export const opsRetryDelay = (attempt: number): number => (import.meta.env.MODE === 'test' ? 1 : opsRetryDelayFor(attempt));
+
 function useOpsQuery<T>(session: CommerceSession | null, parts: unknown[], run: (s: CommerceSession) => Promise<T>, enabled = true,
   refetchInterval?: (data: T | undefined) => number | false) {
   const qc = useQueryClient();
@@ -56,7 +73,8 @@ function useOpsQuery<T>(session: CommerceSession | null, parts: unknown[], run: 
     queryFn: guarded(qc, session, () => run(need(session))),
     enabled: !!session && enabled,
     staleTime: STALE_MS,
-    retry: governanceRetry,
+    retry: opsRetry,
+    retryDelay: opsRetryDelay,
     ...(refetchInterval ? { refetchInterval: (q: { state: { data: T | undefined } }) => refetchInterval(q.state.data), refetchOnWindowFocus: true } : {}),
   });
 }
@@ -82,7 +100,8 @@ function useOpsPages<T extends { next_cursor: string | null }>(
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     enabled: !!session && enabled,
     staleTime: STALE_MS,
-    retry: governanceRetry,
+    retry: opsRetry,
+    retryDelay: opsRetryDelay,
   });
 }
 
@@ -423,7 +442,8 @@ export function useAwaitingShopOrders(session: CommerceSession | null, shopId: s
     staleTime: 0,
     refetchInterval: AWAITING_POLL_MS,
     refetchOnWindowFocus: true,
-    retry: governanceRetry,
+    retry: opsRetry,
+    retryDelay: opsRetryDelay,
   });
 }
 

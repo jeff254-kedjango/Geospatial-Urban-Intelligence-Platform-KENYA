@@ -211,8 +211,21 @@ def shop_approvals(db: Session, authority: Authority, *, state: Optional[str] = 
     q = db.query(PermissionApproval).filter(PermissionApproval.shop_id == authority.shop_id)
     if mine or authority.outcome("staff.approval.read") != perms.ALLOWED:
         q = q.filter(PermissionApproval.requested_by == authority.user_uuid)
-    rows = q.order_by(PermissionApproval.requested_at.desc(), PermissionApproval.id).limit(200).all()
-    return [r for r in rows if state is None or approval_state(r) == state]
+    if state is not None:
+        # H17-C2 (2026-12-23): ``approval_state`` as a condition of the QUERY. The filter was applied in Python to
+        # the newest 200 rows, so a shop with more requests than that was answered an incomplete — possibly empty —
+        # list of the state it asked for (the three approved requests behind 200 newer pending ones: none).
+        from sqlalchemy import and_, or_
+        lapsed = and_(PermissionApproval.state.in_((APPROVAL_PENDING, APPROVAL_APPROVED)),
+                      PermissionApproval.consumed_at.is_(None), PermissionApproval.expires_at <= utcnow())
+        if state == "expired":
+            q = q.filter(lapsed)
+        elif state == "used":
+            q = q.filter(PermissionApproval.state == APPROVAL_APPROVED, PermissionApproval.consumed_at.isnot(None))
+        else:
+            q = q.filter(PermissionApproval.state == state, ~lapsed,
+                         or_(PermissionApproval.state != APPROVAL_APPROVED, PermissionApproval.consumed_at.is_(None)))
+    return q.order_by(PermissionApproval.requested_at.desc(), PermissionApproval.id).limit(200).all()
 
 
 def get_approval(db: Session, authority: Authority, approval_id: str, *, for_update: bool = False) -> PermissionApproval:

@@ -371,3 +371,6 @@
     flex-direction: column;
   }
 }
+
+/* why "Create Account" is not available yet (UX sweep F-08) */
+.register-submit__missing { margin: var(--space-2) 0 0; text-align: center; }

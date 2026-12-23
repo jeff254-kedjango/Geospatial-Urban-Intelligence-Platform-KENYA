@@ -50,12 +50,17 @@ describe('QuickBuys', () => {
     expect(screen.getByTestId('quick-buys-filter-open')).toBeInTheDocument();
   });
 
-  it('renders one page (page_size) of cards at a time', () => {
-    setSlate(mkItems(15)); // 2 pages of 9
+  // Owner, 2026-12-22 (UX sweep F-10): the desktop rail is two columns × three rows — six a page, like the feed. The
+  // server's slate is kept whole and paged here; its `page_size` (9) no longer decides the rail's page.
+  it('rail: renders one page of SIX cards at a time, whatever page_size the server names', () => {
+    setSlate(mkItems(15)); // 3 pages of 6
     renderQB();
     const grid = screen.getByTestId('quick-buys-grid');
-    // First page shows exactly 9 cards.
-    expect(within(grid).getAllByTestId('quick-buy-card')).toHaveLength(9);
+    expect(within(grid).getAllByTestId('quick-buy-card')).toHaveLength(6);
+    expect(screen.getByTestId('quick-buys-page')).toHaveTextContent('1 / 3');
+    // the rail keeps its pager UNDER the grid (the overlaid arrows are the carousel's)
+    expect(screen.getByTestId('quick-buys').querySelector('.tp-shelf__nav')).not.toBeNull();
+    expect(screen.getByTestId('quick-buys').querySelector('.tp-shelf__arrow')).toBeNull();
   });
 
   // Chunk 1 (permanent columns): the section STAYS MOUNTED with an honest empty placeholder when
@@ -80,12 +85,14 @@ describe('QuickBuys', () => {
     const next = screen.getByRole('button', { name: 'Next Quick Buys' });
     expect(prev).toBeDisabled();
     expect(next).toBeEnabled();
-    expect(screen.getByText('1 / 2')).toBeInTheDocument();
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
 
     fireEvent.click(next);
-    expect(screen.getByText('2 / 2')).toBeInTheDocument();
-    // On the last page the grid shows the remaining 6 cards and next is disabled.
-    expect(within(screen.getByTestId('quick-buys-grid')).getAllByTestId('quick-buy-card')).toHaveLength(6);
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+    fireEvent.click(next);
+    expect(screen.getByText('3 / 3')).toBeInTheDocument();
+    // On the last page the grid shows the remaining 3 cards and next is disabled.
+    expect(within(screen.getByTestId('quick-buys-grid')).getAllByTestId('quick-buy-card')).toHaveLength(3);
     expect(next).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Previous Quick Buys' })).toBeEnabled();
   });
@@ -205,6 +212,8 @@ describe('QuickBuys — the phone / tablet placement (2026-12-20)', () => {
   });
 
   // Owner, 2026-12-22: on a phone / tablet Quick Buys is a carousel of six cards a page with its arrows on EITHER SIDE.
+  // (UX sweep F-10) the arrows are OVERLAID on the grid's edges: siblings of the grid inside the carousel box (prev
+  // before it, next after it in reading and focus order), not columns beside it — the grid has the whole width.
   it('feed: six cards a page, the arrows flank the grid (prev before it, next after it), never below it', () => {
     setSlate(mkItems(14));
     render(<QuickBuys session={SESSION} lat={-1.29} lng={36.82} onSelectSeller={vi.fn()} variant="feed" testId="qb" />);
@@ -216,9 +225,14 @@ describe('QuickBuys — the phone / tablet placement (2026-12-20)', () => {
     const row = grid.parentElement as HTMLElement;
     expect(row).toHaveClass('tp-shelf__carousel');
     const kids = Array.from(row.children);
-    expect(kids.indexOf(prev.parentElement as Element)).toBe(0);
+    expect(kids.indexOf(prev)).toBe(0);
     expect(kids.indexOf(grid)).toBe(1);
-    expect(kids.indexOf(next.parentElement as Element)).toBe(2);
+    expect(kids.indexOf(next)).toBe(2);
+    expect(prev).toHaveClass('tp-shelf__arrow');
+    expect(next).toHaveClass('tp-shelf__arrow');
+    expect(row.querySelector('.tp-shelf__side')).toBeNull();                         // no reserved arrow column
+    // the page count is in the header row, not a row of its own
+    expect(screen.getByTestId('qb-page').parentElement).toHaveClass('tp-shelf__head');
     expect(screen.getByTestId('qb').querySelector('.tp-shelf__nav')).toBeNull();   // no pager row under the grid
     fireEvent.click(next);
     expect(screen.getByTestId('qb-page')).toHaveTextContent('2 / 3');

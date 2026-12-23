@@ -156,13 +156,31 @@ def store_and_scan(db, *, conversation, uploader_user_id: str, kind: str, declar
     db.add(row)
     db.flush()                                            # the row exists, quarantined, before a byte is on disk
     path = quarantine / row.id
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(payload)
-        fh.flush()
-        os.fsync(fh.fileno())
-    _record(db, row, scanner.scan(path), path, released)
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(payload)
+            fh.flush()
+            os.fsync(fh.fileno())
+        _record(db, row, scanner.scan(path), path, released)
+    except BaseException:
+        discard_files(row.id)                             # a failed write / scan / record leaves no file behind
+        raise
     return row
+
+
+def discard_files(attachment_id: str) -> None:
+    """Remove the file of an attachment whose row was NOT committed (quarantine/ and released/). Best effort, never
+    raises: the caller is already reporting the failure that made the row go away."""
+    try:
+        quarantine, released = _dirs()
+        for directory in (quarantine, released):
+            try:
+                (directory / str(attachment_id)).unlink()
+            except FileNotFoundError:
+                pass
+    except OSError as exc:
+        logger.error("shopfloor.attachment_orphan id=%s could not be removed (%s)", attachment_id, exc)
 
 
 @contextmanager
@@ -223,3 +241,79 @@ def rescan(db, row: m.Attachment) -> m.Attachment:
         return row
     _record(db, row, scanner.scan(path), path, released)
     return row
+
+
+# ---- The scheduled rescan --------------------------------------------------------------------------------------------
+# An attachment whose scan could not be made (the engine was down: `scan_failed`, or the verdict could not be
+# recorded: still `quarantined`) stays quarantined — and until this round nothing ever came back for it: `rescan`
+# existed and nothing called it. `rescan_pending` is what the beat task `shopfloor.rescan_attachments` runs.
+#   candidates   the files of quarantine/ (the file name IS the attachment id) — the sweep needs no right to list
+#                attachments in the database; each one is then read and written under the SCANNER principal of that
+#                one attachment, exactly like the upload's own scan;
+#   bounded      at most `limit` files per run, least recently examined first: a file's mtime is touched when it was
+#                examined, so an infected file (which stays in quarantine/ for ever) or one that keeps failing goes
+#                to the back and cannot stand at the head of every run; a file is not re-examined within `min_age_s`;
+#   idempotent   only `quarantined` / `scan_failed` change; `clean` is released by an atomic rename; a second sweep
+#                at the same time finds the file moved, or the state already final, and does nothing.
+# FAIL CLOSED, as everywhere here: no engine, an engine error, a scanner principal the database does not admit for
+# this process's credential ⇒ the attachment stays quarantined and is tried again on a later run.
+RESCAN_BATCH = 20
+RESCAN_MIN_AGE_S = 600
+
+
+class _AttachmentRef:
+    def __init__(self, attachment_id: str):
+        self.id = attachment_id
+
+
+def rescan_pending(db, *, limit: int = RESCAN_BATCH, min_age_s: int = RESCAN_MIN_AGE_S) -> dict:
+    import re
+    import time
+
+    counts = {"examined": 0, "released": 0, "infected": 0, "still_unscanned": 0, "final": 0, "not_visible": 0,
+              "errors": 0}
+    quarantine, _released = _dirs()
+    now = time.time()
+    candidates = []
+    for path in quarantine.iterdir():
+        try:
+            if path.is_file() and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", path.name):
+                mtime = path.stat().st_mtime
+                if now - mtime >= min_age_s:
+                    candidates.append((mtime, path.name))
+        except OSError:
+            continue
+    for _mtime, attachment_id in sorted(candidates)[:max(0, int(limit))]:
+        counts["examined"] += 1
+        path = quarantine / attachment_id
+        try:
+            try:
+                os.utime(path, None)                       # examined now: to the back of the order
+            except FileNotFoundError:
+                continue                                   # another sweep released it meanwhile
+            row = None
+            with _as_scanner(db, _AttachmentRef(attachment_id)) as bound:
+                if bound:
+                    row = db.get(m.Attachment, attachment_id)
+            if row is None:
+                counts["not_visible"] += 1                 # no scanner principal for this credential, or no row
+                db.rollback()
+                continue
+            if row.state not in (m.ATT_QUARANTINED, m.ATT_SCAN_FAILED):
+                counts["final"] += 1                       # infected: stays where it is, never served
+                db.rollback()
+                continue
+            rescan(db, row)
+            db.commit()
+            state = row.state
+            counts["released" if state == m.ATT_CLEAN else "infected" if state == m.ATT_INFECTED
+                   else "still_unscanned"] += 1
+        except FileNotFoundError:
+            db.rollback()                                  # released by a sweep running at the same time
+        except Exception as exc:                           # noqa: BLE001 — one attachment never stops the run
+            db.rollback()
+            counts["errors"] += 1
+            logger.error("shopfloor.attachment_rescan failed id=%s exc=%s", attachment_id, type(exc).__name__)
+    if counts["examined"]:
+        logger.info("shopfloor.attachment_rescan %s", counts)
+    return counts

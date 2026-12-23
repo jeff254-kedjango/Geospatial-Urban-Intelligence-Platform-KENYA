@@ -82,6 +82,24 @@ def _notify(db: Session, owner: Optional[User], doc: PropertyDocument, title: st
     return True
 
 
+def _claim(db: Session, doc: PropertyDocument, column, now: datetime) -> bool:
+    """Take the right to send ONE reminder: `UPDATE … SET <sent_at> = now WHERE id = … AND <sent_at> IS NULL AND
+    not deleted`. True for exactly one of any number of sweeps that reach this document at the same time — the
+    UPDATE's row lock makes the others wait for this transaction, and they then find the column set (0 rows).
+    Before: each sweep read "not sent yet" from its own batch, each notified the owner, each wrote the timestamp —
+    two overlapping sweeps, two reminders. The claim, the notification and the access-log record commit together:
+    a sweep that fails after claiming rolls the claim back and the reminder goes out on the next run."""
+    claimed = (
+        db.query(PropertyDocument)
+        .filter(PropertyDocument.id == doc.id, column.is_(None), PropertyDocument.deleted_at.is_(None))
+        .update({column: now}, synchronize_session=False)
+    )
+    if claimed == 1:
+        db.refresh(doc)
+        return True
+    return False
+
+
 def _record(db: Session, action: str, doc: PropertyDocument, detail: str) -> None:
     """The access-log record of a reminder or deletion, in the same transaction as what it records."""
     documents.record_access(db, action, OUTCOME_ALLOWED, property_id=doc.property_id, document_id=doc.id,
@@ -136,13 +154,15 @@ def _process(db: Session, doc: PropertyDocument, events: list, prop: Optional[Pr
             return True
         if not av["expectation_met"] and doc.expectation_unmet_notified_at is None:
             # 2. Available, but for less than expected: report it once. Nothing else.
-            if not _notify(db, owner, doc, "Your floor plan was available for less than 4 months",
-                           f"Your {label} was available to users for {documents._days(available_days)} "
-                           f"of the {documents._days(required_days)} expected in the six months after "
-                           "you uploaded it. It has not been deleted."):
+            if owner is None:
                 counts["owner_missing"] += 1
                 return False
-            doc.expectation_unmet_notified_at = now
+            if not _claim(db, doc, PropertyDocument.expectation_unmet_notified_at, now):
+                return False                 # another sweep is telling the owner (or just did)
+            _notify(db, owner, doc, "Your floor plan was available for less than 4 months",
+                    f"Your {label} was available to users for {documents._days(available_days)} "
+                    f"of the {documents._days(required_days)} expected in the six months after "
+                    "you uploaded it. It has not been deleted.")
             _record(db, ACTION_RETENTION_EXPECTATION_UNMET, doc, f"available_days={available_days}")
             counts["expectation_unmet_notified"] += 1
             return True
@@ -152,16 +172,16 @@ def _process(db: Session, doc: PropertyDocument, events: list, prop: Optional[Pr
     # 4. Never available so far and the deletion date is near: warn once, with the date.
     if (not av["ever_available"] and doc.deletion_warning_sent_at is None
             and end - now <= timedelta(days=settings.property_document_deletion_warning_days)):
-        if _notify(db, owner, doc, f"Your floor plan will be deleted on {end_date}",
-                   f"Your {label} has not been made available to users since you uploaded it. "
-                   f"If it is never made available to users, it will be deleted on {end_date}. "
-                   f"To keep it, make it available before then. {_how_to(doc, av)}"):
-            doc.deletion_warning_sent_at = now
+        if owner is None:
+            counts["owner_missing"] += 1
+        elif _claim(db, doc, PropertyDocument.deletion_warning_sent_at, now):
+            _notify(db, owner, doc, f"Your floor plan will be deleted on {end_date}",
+                    f"Your {label} has not been made available to users since you uploaded it. "
+                    f"If it is never made available to users, it will be deleted on {end_date}. "
+                    f"To keep it, make it available before then. {_how_to(doc, av)}")
             _record(db, ACTION_RETENTION_DELETION_WARNING, doc, "owner_notified")
             counts["deletion_warnings"] += 1
             changed = True
-        else:
-            counts["owner_missing"] += 1
 
     # 3. Not available now, and four months are (about to be) out of reach: warn once.
     if (not av["currently_available"] and not av["expectation_met"]
@@ -183,13 +203,13 @@ def _process(db: Session, doc: PropertyDocument, events: list, prop: Optional[Pr
             body += _how_to(doc, av)
             if not av["ever_available"]:
                 body += (f" If it is never made available to users, it will be deleted on {end_date}.")
-            if _notify(db, owner, doc, "Make your floor plan available to users", body):
-                doc.availability_warning_sent_at = now
+            if owner is None:
+                counts["owner_missing"] += 1
+            elif _claim(db, doc, PropertyDocument.availability_warning_sent_at, now):
+                _notify(db, owner, doc, "Make your floor plan available to users", body)
                 _record(db, ACTION_RETENTION_AVAILABILITY_WARNING, doc, "owner_notified")
                 counts["availability_warnings"] += 1
                 changed = True
-            else:
-                counts["owner_missing"] += 1
     return changed
 
 

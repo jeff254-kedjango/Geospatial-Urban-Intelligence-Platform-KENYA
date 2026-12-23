@@ -25,6 +25,7 @@ now; the row is settled by the next party able to write it.
 """
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from typing import Optional
 
@@ -35,6 +36,8 @@ from PE.weespas.shopfloor import authority as auth
 from PE.weespas.shopfloor import config as cfg
 from PE.weespas.shopfloor import models as m
 from PE.weespas.shopfloor import store
+
+logger = logging.getLogger(__name__)
 
 SIGNAL_TYPES = ("offer", "answer", "candidate")
 
@@ -64,7 +67,12 @@ def _finish(db: Session, call: m.Call, state: str, *, by: str, reason: str, acto
     svc = _svc()
     now = m.utcnow()
     call.state, call.ended_at, call.ended_by, call.end_reason = state, now, by, reason
-    store.signal_clear(call.id)
+    try:
+        store.signal_clear(call.id)
+    except store.StoreUnavailable:
+        # the call's state is the database's; its signalling entries are volatile and expire by themselves
+        # (store.SIGNAL_TTL_S) — the volatile store being down must not keep a call (or the block that ends it) open
+        logger.warning("shopfloor.call.signal_clear_deferred call=%s", call.id)
     conv = db.get(m.Conversation, call.conversation_id)
     if conv is not None:
         if state == m.CALL_ENDED and call.connected_at is not None:
@@ -78,9 +86,29 @@ def _finish(db: Session, call: m.Call, state: str, *, by: str, reason: str, acto
 
 
 def _settle(db: Session, call: m.Call, actor_user_id: str) -> m.Call:
+    """Record what the clock did to a LOCKED call (rang out, never connected, ran to the maximum)."""
     state, reason = _effective(call)
     if state != call.state:
         _finish(db, call, state, by=m.SYSTEM, reason=reason or "", actor_user_id=actor_user_id)
+    return call
+
+
+def _lock(db: Session, call: m.Call) -> m.Call:
+    """The call under its row lock, as the database holds it NOW — the conversation's lock first (the one order
+    every shop-floor transaction locks in: conversation, then call; service._lock_conversation)."""
+    conv = db.get(m.Conversation, call.conversation_id)
+    if conv is not None:
+        _svc()._lock_conversation(db, conv)
+    return db.query(m.Call).filter(m.Call.id == call.id).populate_existing().with_for_update().first() or call
+
+
+def _settle_unlocked(db: Session, call: m.Call, actor_user_id: str) -> m.Call:
+    """Settle a call that was read WITHOUT a lock (a poll, a list). Nothing is written from that stale read: only
+    if the clock says the call is over is it locked, re-read and settled on what the database holds then — so a
+    poll overlapping an accept / a hang-up neither overwrites it nor writes a second "Missed voice call" line."""
+    state, _ = _effective(call)
+    if state != call.state:
+        _settle(db, _lock(db, call), actor_user_id)
     return call
 
 
@@ -106,13 +134,23 @@ def start(db: Session, ctx) -> dict:
     if ctx.side != m.CUSTOMER:
         # OD-37 interim: staff-initiated calls are gated
         raise svc.Problem(403, "call-initiation-gated")
-    conv = ctx.conversation
-    db.refresh(conv)
-    if svc._blocked(svc._blocks(db, conv.shop_id, conv.customer_user_id)):
-        raise svc.Problem(403, "blocked")
+    # Under the conversation's row lock: "is a call already live?" and the insert below are one decision (a double
+    # tap used to create two ringing calls — nothing in the schema refuses the second), and a block that committed
+    # just before is seen here.
+    # ONE live call per customer, across ALL their conversations (OD-37 interim: calls are customer-initiated — a
+    # person is in one call at a time). The check below reads every live call of the customer, but under the lock
+    # of THIS conversation only: two starts in two conversations (two shops) each held their own lock, each saw
+    # "no live call" and both rang. The customer's own account row is therefore locked FIRST (FOR NO KEY UPDATE:
+    # it waits for the same customer's other start, nothing else) — the one lock both starts must take. Lock
+    # order everywhere: account row (only here), then conversation, then call.
     uid = str(ctx.user.id)
+    db.query(User.id).filter(User.id == uid).with_for_update(key_share=True).first()
+    conv = ctx.conversation = svc._lock_conversation(db, ctx.conversation)
+    if svc._blocked(svc._blocks(db, conv.shop_id, conv.customer_user_id)):
+        db.rollback()
+        raise svc.Problem(403, "blocked")
     for live in db.query(m.Call).filter(m.Call.customer_user_id == uid, m.Call.state.in_(m.CALL_LIVE)).all():
-        _settle(db, live, uid)
+        _settle_unlocked(db, live, uid)
         if live.state in m.CALL_LIVE:
             db.commit()
             raise svc.Problem(409, "call-in-progress", call_id=live.id)
@@ -131,16 +169,30 @@ def start(db: Session, ctx) -> dict:
     return out(call, side=m.CUSTOMER, user_id=uid)
 
 
+def _lock_conversation_of(db: Session, criteria) -> None:
+    """Before a call row is locked: its conversation's row lock (conversation first, then call — see _lock). A
+    hang-up used to lock the call and then the conversation (its system line), while a block / an end of the
+    conversation wrote the conversation and then the call: the two could deadlock, and the transaction PostgreSQL
+    aborted could be the block."""
+    conversation_id = db.query(m.Call.conversation_id).filter(*criteria).scalar()
+    conv = db.get(m.Conversation, conversation_id) if conversation_id else None
+    if conv is not None:
+        _svc()._lock_conversation(db, conv)
+
+
 def _customer_call(db: Session, user: User, call_id: str) -> m.Call:
-    call = db.query(m.Call).filter(m.Call.id == call_id, m.Call.customer_user_id == str(user.id)
-                                   ).populate_existing().with_for_update().first()
+    criteria = (m.Call.id == call_id, m.Call.customer_user_id == str(user.id))
+    _lock_conversation_of(db, criteria)
+    call = db.query(m.Call).filter(*criteria).populate_existing().with_for_update().first()
     if call is None:
         raise _svc().Problem(404, "not-found")
     return call
 
 
 def _shop_call(db: Session, user: User, shop_id: str, call_id: str) -> m.Call:
-    call = db.query(m.Call).filter(m.Call.id == call_id, m.Call.shop_id == str(shop_id)).populate_existing().with_for_update().first()
+    criteria = (m.Call.id == call_id, m.Call.shop_id == str(shop_id))
+    _lock_conversation_of(db, criteria)
+    call = db.query(m.Call).filter(*criteria).populate_existing().with_for_update().first()
     if call is None:
         raise _svc().Problem(404, "not-found")
     return call
@@ -224,8 +276,10 @@ def end(db: Session, user: User, call_id: str, shop_id: Optional[str] = None, *,
 
 def end_live(db: Session, ctx, *, reason: str) -> None:
     """End every live call of the conversation (it was ended or blocked). No commit."""
+    # the caller holds the conversation's lock (block / end / report-and-block); each call is locked and re-read,
+    # so one that was hung up or settled meanwhile is not closed — and announced — a second time
     for call in db.query(m.Call).filter(m.Call.conversation_id == ctx.conversation.id,
-                                        m.Call.state.in_(m.CALL_LIVE)).all():
+                                        m.Call.state.in_(m.CALL_LIVE)).populate_existing().with_for_update().all():
         _finish(db, call, m.CALL_ENDED, by=ctx.side, reason=reason, actor_user_id=str(ctx.user.id))
 
 
@@ -257,7 +311,7 @@ def customer_live(db: Session, user: User) -> list[dict]:
     uid = str(user.id)
     rows = db.query(m.Call).filter(m.Call.customer_user_id == uid, m.Call.state.in_(m.CALL_LIVE)).all()
     for call in rows:
-        _settle(db, call, uid)
+        _settle_unlocked(db, call, uid)
     return [out(c, side=m.CUSTOMER, user_id=uid) for c in rows if c.state in m.CALL_LIVE]
 
 

@@ -6,10 +6,9 @@ Three concerns, each keyed by a PUBLIC shop id (anyone may view any shop's profi
   * **Profile read** — the shop's published business card + its follower count + this viewer's
     follow state + the owning seller's rating, assembled with O(1) indexed aggregates (never an
     N+1 walk).
-  * **Follow toggle** — a (user, shop) subscription mirroring services.engagement.toggle_save
-    EXACTLY: idempotent via the UNIQUE constraint, a concurrent follow-race caught as "already
-    following" (no 500). It persists the subscription only — delivering a followed shop's stock
-    changes is a downstream seam (no notification store yet); the row is the durable intent.
+  * **Follow** — the (user, shop) subscription is services/contact_visibility.py's since 2026-12-22
+    (subscribing lets the shop see the subscriber's phone number: an explicit action with a recorded
+    notice, no longer a toggle). This module keeps the read helpers (count, membership).
   * **Handle claim** — the shop's shareable URL slug (§8 storefront: /shop/<handle>). ONE-SHOT
     policy: once set, permanent (a rename would break every previously-shared link). Idempotent
     on the same value (POST-again with the current handle returns the shop unchanged); a claim
@@ -263,31 +262,5 @@ def claim_handle(
     return shop
 
 
-def toggle_follow(db: Session, user_uuid: str, shop_id: str) -> tuple[bool, int] | None:
-    """Toggle the caller's follow on a shop. Returns ``(following, follower_count)`` or None if the
-    shop doesn't exist (router → 404).
-
-    Idempotent under a follow→follow race: the UNIQUE (user_uuid, shop_id) turns a concurrent
-    double-insert into an IntegrityError, treated as 'already following' rather than a 500 —
-    mirrors services.engagement.toggle_save exactly."""
-    if _shop(db, shop_id) is None:
-        return None
-    existing = (
-        db.query(ShopSubscription)
-        .filter(
-            ShopSubscription.user_uuid == user_uuid,
-            ShopSubscription.shop_id == shop_id,
-        )
-        .one_or_none()
-    )
-    if existing is not None:
-        db.delete(existing)
-        db.commit()
-        return False, follower_count(db, shop_id)
-    db.add(ShopSubscription(user_uuid=user_uuid, shop_id=shop_id))
-    try:
-        db.commit()
-    except IntegrityError:
-        # Concurrent follow won the race — already exists. Treat as following (idempotent).
-        db.rollback()
-    return True, follower_count(db, shop_id)
+# (toggle_follow lived here until 2026-12-22. Subscribing now lets the shop see the subscriber's phone number, so it
+# is an explicit action with a recorded notice — services/contact_visibility.py follow / unfollow.)

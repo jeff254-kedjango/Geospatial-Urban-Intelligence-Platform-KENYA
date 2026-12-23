@@ -23,6 +23,7 @@ from PE.weespas.routers.staff import router as staff_router
 from PE.weespas.routers.media import router as media_router
 from PE.weespas.routers.property_documents import router as property_documents_router
 from PE.weespas.routers.property_condition import router as property_condition_router
+from PE.weespas.routers.property_inspection import router as property_inspection_router
 from PE.weespas.routers.analytics import router as analytics_router
 from PE.weespas.routers.favorites import router as favorites_router
 from PE.weespas.routers.dismissals import router as dismissals_router
@@ -48,6 +49,7 @@ from PE.weespas.routers.internal_auth import router as internal_auth_router, hea
 from PE.weespas.services import event_bus
 from PE.weespas.middleware import SessionMiddleware
 from PE.weespas.middleware.admission import AdmissionLimit
+from PE.weespas.services.outbound import RetryAfter as OutboundRetryAfter
 
 logger = logging.getLogger(__name__)
 
@@ -99,13 +101,32 @@ async def security_headers(request: Request, call_next):
         response.headers.setdefault(
             "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
         )
+    # On EVERY response of this service — the API's JSON, the files under /uploads, an error (hardening
+    # 2026-12-22, weespas-followup item 10b). `setdefault`: a route that states its own (stricter) policy keeps it.
+    #   nosniff          the declared Content-Type is the type: an uploaded file is never re-interpreted as a
+    #                    script or a page (the upload doors store only what its bytes are; main.py registers the
+    #                    image types StaticFiles would otherwise label text/plain);
+    #   frame-ancestors  nothing this service answers is ever shown inside another site's frame (clickjacking);
+    #                    X-Frame-Options says the same to browsers that predate the CSP directive;
+    #   Referrer-Policy  a URL of this service (it can carry an identifier) is not sent on to where a link leads.
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
     return response
 
 # Admission control (middleware/admission.py): inside CORS (a refused request still carries CORS
 # headers, so the browser sees the 503) and outside everything else — the analytics middleware
 # included — so a refused request costs nothing.
+# The contact stream (server-sent events, open for up to an hour) holds a STREAM slot once it is open, not one
+# of the request slots — a dozen open map tabs must not make every other route of the worker answer 503.
 app.add_middleware(AdmissionLimit, max_inflight=settings.admission_max_inflight,
-                   max_wait_s=settings.admission_max_wait_ms / 1000.0)
+                   max_wait_s=settings.admission_max_wait_ms / 1000.0,
+                   streams=("/api/v1/insar/contact/stream",),
+                   max_streams=settings.contact_sse_max_streams)
+# Outage isolation (services/outbound.py): a 503 of a request that a dependency's bulkhead / open breaker refused
+# carries Retry-After. Outside admission control so the note exists for the whole request.
+app.add_middleware(OutboundRetryAfter)
 
 # CORS Middleware — origins are env-driven (settings.cors_origins, CSV in .env).
 # Default = the local Vite dev ports, so dev is unchanged; in PROD set CORS_ORIGINS
@@ -199,6 +220,8 @@ app.include_router(media_router, prefix="/api/v1", tags=["media"])
 app.include_router(property_documents_router, prefix="/api/v1", tags=["property-documents"])
 # M12: building condition assertions and BIM (IFC) of a property, for its owner — proxied to the twin
 app.include_router(property_condition_router, prefix="/api/v1", tags=["property-condition"])
+# M13: the owner assigns / withdraws an inspecting professional and reads the inspections — proxied to the twin
+app.include_router(property_inspection_router, prefix="/api/v1", tags=["property-inspection"])
 app.include_router(analytics_router, prefix="/api/v1", tags=["analytics"])
 app.include_router(favorites_router, prefix="/api/v1", tags=["favorites"])
 app.include_router(dismissals_router, prefix="/api/v1", tags=["dismissals"])
@@ -247,6 +270,10 @@ app.include_router(shopfloor_router, prefix="/api/v1")
 #
 # `mimetypes.add_type` is idempotent and process-local — it cannot leak to other services.
 mimetypes.add_type("image/webp", ".webp")
+# … and AVIF, which the upload routes accept too: with `X-Content-Type-Options: nosniff` on every response
+# (security_headers above) a stored .avif must be SERVED as what it is, not as whatever the interpreter's table
+# happens to say (text/plain where it has no entry).
+mimetypes.add_type("image/avif", ".avif")
 # The SAME root the upload endpoints write to (routers/media.py, routers/me.py: UPLOAD_DIR, default
 # "uploads"). Serving a different directory than the one written to would make a recovered
 # deployment (UPLOAD_DIR = the restored media root, ops/RUNBOOKS.md) serve the process directory's

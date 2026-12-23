@@ -182,7 +182,7 @@ describe('PropertyConditionPage — header', () => {
     await screen.findByTestId('condition-current', undefined, WAIT);
 
     expect(screen.getByTestId('condition-disclaimer')).toHaveTextContent(DISCLAIMER);
-    expect(screen.getByTestId('professional-verification-notice')).toHaveTextContent('Neither is installed');
+    expect(screen.getByTestId('professional-verification-notice')).toHaveTextContent('never on a condition assertion');
     expect(screen.queryByTestId('development-data-badge')).not.toBeInTheDocument();
     expect(screen.queryByTestId('development-data-note')).not.toBeInTheDocument();
   });

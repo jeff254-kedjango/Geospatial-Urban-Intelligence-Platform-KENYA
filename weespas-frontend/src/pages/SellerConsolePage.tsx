@@ -33,6 +33,7 @@ import PageMeta from '../components/ui/PageMeta';
 import type { ListingOut, ShopOut } from '../api/commerce';
 import './SellerConsolePage.css';
 import RadarLoader from '../components/ui/RadarLoader';
+import LoadError from '../components/ui/LoadError';
 
 const SellerConsolePage: React.FC = () => {
   const { isAuthenticated, token } = useAuth();
@@ -90,9 +91,7 @@ const SellerConsolePage: React.FC = () => {
 
       {sessionLoading && <p className="seller-console__state"><RadarLoader size="sm" decorative inline />Connecting…</p>}
       {sessionError && (
-        <p className="seller-console__state seller-console__state--error" role="alert">
-          Couldn’t start a seller session. {sessionError.message}
-        </p>
+        <LoadError what="your seller console" action="open your seller console" error={sessionError} testId="seller-session-error" />
       )}
 
       {/* Two-column layout (§8 Chunks A–D): LEFT column is the seller's intelligence surface —

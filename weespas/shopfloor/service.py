@@ -9,16 +9,18 @@ Refusals are ``Problem(status, code)``: a fixed word, never a sentence that coul
 from __future__ import annotations
 
 import logging
+import re
 import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from sqlalchemy import func, or_
+from sqlalchemy import case, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from PE.weespas.models.user import User
+from PE.weespas.services import contact_visibility
 from PE.weespas.shopfloor import authority as auth
 from PE.weespas.shopfloor import config as cfg
 from PE.weespas.shopfloor import models as m
@@ -102,25 +104,29 @@ def member_ctx(db: Session, user: User, shop_id: str, conversation_id: str) -> C
     return Ctx(SHOP, user, conv, authority)
 
 
+# a Commerce shop id as the shop-floor tables hold it (``sf_*.shop_id`` VARCHAR(64))
+_SHOP_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._\-]{0,63}")
+
 # ----------------------------- customer settings -----------------------------
 
 def settings_of(user: User) -> dict:
+    """The person's shop-floor settings. The account-wide "share my phone number with shops" setting of WP-C12 is
+    RETIRED (Owner direction of 2026-12-22): a shop sees a full number only for a subscription whose notice the
+    person accepted (services/contact_visibility.py) — it is neither returned nor accepted here any more."""
     return {"presence_visibility": user.shop_presence_visibility or m.VIS_PSEUDONYMOUS,
-            "share_phone_with_shops": bool(user.share_phone_with_shops),
-            "defaults": {"presence_visibility": m.VIS_PSEUDONYMOUS, "share_phone_with_shops": False},
-            "status": "interim defaults — Owner decisions OD-36 / OD-25 are open"}
+            "defaults": {"presence_visibility": m.VIS_PSEUDONYMOUS},
+            "phone_visibility": {"rule": "per-subscription notice (Owner direction 2026-12-22)",
+                                 "screen": contact_visibility.VISIBILITY_SCREEN},
+            "status": "presence default: interim — Owner decision OD-36 is open"}
 
 
-def update_settings(db: Session, user: User, *, presence_visibility: Optional[str],
-                    share_phone_with_shops: Optional[bool]) -> dict:
+def update_settings(db: Session, user: User, *, presence_visibility: Optional[str]) -> dict:
     if presence_visibility is not None:
         if presence_visibility not in m.VISIBILITIES:
             raise Problem(422, "visibility-unknown")
         user.shop_presence_visibility = presence_visibility
         if presence_visibility == m.VIS_HIDDEN:
             store.presence_leave_all(str(user.id))       # hidden takes effect now, not at the next heartbeat
-    if share_phone_with_shops is not None:
-        user.share_phone_with_shops = bool(share_phone_with_shops)
     db.commit()
     return settings_of(user)
 
@@ -187,9 +193,13 @@ def shop_presence(db: Session, user: User, shop_id: str) -> list[dict]:
     if allowed(db, user, shop_id, auth.CONVERSATIONS) is not None:
         conversations = dict(db.query(m.Conversation.customer_user_id, m.Conversation.id).filter(
             m.Conversation.shop_id == str(shop_id)).all())
+    # a blocked customer is not on this shop's floor — read from the DATABASE, so an entry that the volatile
+    # store still holds (its clean-up could not run: _volatile_cleanup) is never shown; it lapses by its TTL
+    blocked = {cid for (cid,) in db.query(m.Block.customer_user_id).filter(
+        m.Block.shop_id == str(shop_id), m.Block.kind == "block").all()}
     out = []
     for customer_id, snapshot in store.presence_of_shop(str(shop_id)):
-        if customer_id == str(user.id):
+        if customer_id == str(user.id) or customer_id in blocked:
             continue
         out.append({**_customer_view(shop_id, customer_id, snapshot=snapshot, profile_allowed=profile),
                     "conversation_id": conversations.get(customer_id)})
@@ -272,12 +282,27 @@ def _prompt_out(row: m.Prompt, *, for_customer: bool, body: Optional[str] = None
     return out
 
 
+def _close_if_pending(db: Session, row: m.Prompt, state: str, closed_at) -> bool:
+    """Close a prompt that was read WITHOUT a lock — only if it is still pending in the database.
+
+    `opened` is final. These closes run from polls (the customer's 1-second sync, the member's console) on rows
+    loaded without a lock; writing `row.state = expired` there is an unconditional UPDATE by primary key, so a poll
+    that overlapped the customer's open (which takes the body, appends the message and commits `opened`) recorded
+    the prompt as expired — while its text was already the first message of the conversation, and a retried open
+    answered 410. One conditional UPDATE instead: the row that was opened (or dismissed) meanwhile is left as it is,
+    and the object is refreshed to what the database holds."""
+    changed = db.query(m.Prompt).filter(m.Prompt.id == row.id, m.Prompt.state == m.PROMPT_PENDING).update(
+        {m.Prompt.state: state, m.Prompt.closed_at: closed_at}, synchronize_session=False)
+    db.refresh(row)
+    return bool(changed)
+
+
 def _expire_overdue(db: Session, rows: list[m.Prompt]) -> None:
     now = m.utcnow()
     for row in rows:
         if row.state == m.PROMPT_PENDING and _aware(row.expires_at) <= now:
-            row.state, row.closed_at = m.PROMPT_EXPIRED, _aware(row.expires_at)
-            store.prompt_drop(row.id)
+            if _close_if_pending(db, row, m.PROMPT_EXPIRED, _aware(row.expires_at)):
+                store.prompt_drop(row.id)
 
 
 def customer_prompts(db: Session, user: User) -> list[dict]:
@@ -291,11 +316,13 @@ def customer_prompts(db: Session, user: User) -> list[dict]:
     for row in rows:
         if row.shop_id in blocked_shops:
             store.prompt_drop(row.id)
-            row.state, row.closed_at = m.PROMPT_DISMISSED, m.utcnow()
+            _close_if_pending(db, row, m.PROMPT_DISMISSED, m.utcnow())
             continue
         body, remaining = store.prompt_peek(row.id)
         if body is None:
-            row.state, row.closed_at = m.PROMPT_EXPIRED, min(m.utcnow(), _aware(row.expires_at))
+            # no body: it expired — or the customer OPENED it on another request while this poll ran (the open
+            # takes the body); only a prompt still pending is recorded as expired
+            _close_if_pending(db, row, m.PROMPT_EXPIRED, min(m.utcnow(), _aware(row.expires_at)))
             continue
         out.append(_prompt_out(row, for_customer=True, body=body, remaining_ms=remaining))
     return out
@@ -322,13 +349,33 @@ def open_prompt(db: Session, user: User, prompt_id: str) -> dict:
         row.state, row.closed_at = m.PROMPT_DISMISSED, m.utcnow()
         db.commit()
         raise Problem(403, "blocked")
+    # The conversation FIRST — created or locked — and only then does the body leave the 10-second store. Taking
+    # the body is irreversible; everything that can still fail for an ordinary reason must already have happened.
+    # (A first-contact open racing "start a conversation" for the same shop used to lose the body: both created the
+    # conversation, this one hit uq_sf_conversation_pair AFTER the take and the customer saw "expired".)
+    try:
+        with db.begin_nested():
+            conv = _conversation_for(db, row.shop_id, str(user.id), shop_name=row.shop_name,
+                                     shop_avatar=row.shop_avatar, development=row.shop_development_data)
+    except IntegrityError:
+        conv = _conversation_for(db, row.shop_id, str(user.id), shop_name=row.shop_name,
+                                 shop_avatar=row.shop_avatar, development=row.shop_development_data)
+    # under the conversation's lock: a block that committed while this request waited for it
+    if _blocked(_blocks(db, row.shop_id, str(user.id))):
+        db.rollback()
+        store.prompt_drop(prompt_id)
+        db.query(m.Prompt).filter(m.Prompt.id == prompt_id, m.Prompt.state == m.PROMPT_PENDING).update(
+            {m.Prompt.state: m.PROMPT_DISMISSED, m.Prompt.closed_at: m.utcnow()}, synchronize_session=False)
+        db.commit()
+        raise Problem(403, "blocked")
     body = store.prompt_take(row.id)
     if body is None:
-        row.state, row.closed_at = m.PROMPT_EXPIRED, min(m.utcnow(), _aware(row.expires_at))
+        expired_at = min(m.utcnow(), _aware(row.expires_at))
+        db.rollback()                                     # the conversation is not created / reopened for nothing
+        db.query(m.Prompt).filter(m.Prompt.id == prompt_id, m.Prompt.state == m.PROMPT_PENDING).update(
+            {m.Prompt.state: m.PROMPT_EXPIRED, m.Prompt.closed_at: expired_at}, synchronize_session=False)
         db.commit()
         raise Problem(410, "prompt-expired")
-    conv = _conversation_for(db, row.shop_id, str(user.id), shop_name=row.shop_name, shop_avatar=row.shop_avatar,
-                             development=row.shop_development_data)
     _append(db, conv, sender_kind=SHOP, sender_user_id=row.sender_user_id, sender_name=row.sender_name,
             sender_role_title=row.sender_role_title, sender_avatar=row.sender_avatar, kind=m.MSG_TEXT, body=body,
             from_prompt_id=row.id)
@@ -362,7 +409,7 @@ def _conversation_for(db: Session, shop_id: str, customer_user_id: str, *, shop_
     """The one conversation of this customer and shop — created, or reopened if it had been ended."""
     conv = db.query(m.Conversation).filter(m.Conversation.shop_id == str(shop_id),
                                            m.Conversation.customer_user_id == customer_user_id
-                                           ).populate_existing().with_for_update().first()
+                                           ).populate_existing().with_for_update(key_share=True).first()
     if conv is None:
         conv = m.Conversation(shop_id=str(shop_id), customer_user_id=customer_user_id)
         db.add(conv)
@@ -403,7 +450,13 @@ def _append(db: Session, conv: m.Conversation, **fields) -> m.Message:
     # pending changes of this request (a reopened or just-ended conversation) are written BEFORE the row is locked and
     # re-read: the locking query refreshes the object from the database and must not discard them
     db.flush()
-    locked = db.query(m.Conversation).filter(m.Conversation.id == conv.id).populate_existing().with_for_update().first() or conv
+    # FOR NO KEY UPDATE (key_share=True), not FOR UPDATE: every child row of the conversation (a message, an
+    # attachment, a call, a report) holds a KEY SHARE lock on it through its foreign key from the moment it is
+    # inserted. FOR UPDATE conflicts with that: two uploads to one conversation each inserted their attachment row
+    # and then each waited here for the other's key-share lock — a deadlock PostgreSQL resolved after a second by
+    # aborting one of them (a 503 for a photo sent twice, or by both sides at once). FOR NO KEY UPDATE serialises
+    # the writers of the conversation among themselves exactly as before and does not conflict with those locks.
+    locked = db.query(m.Conversation).filter(m.Conversation.id == conv.id).populate_existing().with_for_update(key_share=True).first() or conv
     seq = int(locked.last_seq or 0) + 1
     now = m.utcnow()
     msg = m.Message(conversation_id=conv.id, shop_id=conv.shop_id, seq=seq, created_at=now, **fields)
@@ -411,6 +464,34 @@ def _append(db: Session, conv: m.Conversation, **fields) -> m.Message:
     locked.last_seq, locked.last_message_at = seq, now
     db.flush()
     return msg
+
+
+def _lock_conversation(db: Session, conv: m.Conversation) -> m.Conversation:
+    """Take the conversation's row lock (and refresh the object from the database). THE serialisation point of the
+    shop floor: a send, a block, an end and every call transition of one conversation take it FIRST, so their order
+    is a fact, not a guess — and they all lock in the same order (conversation, then call), so none deadlocks
+    another. Pending changes are flushed before the refresh. Row security can hide the row from a locking read
+    (``or conv``): the caller then proceeds exactly as before this lock existed."""
+    db.flush()
+    return db.query(m.Conversation).filter(m.Conversation.id == conv.id).populate_existing().with_for_update(key_share=True).first() or conv
+
+
+def _still_allowed(db: Session, ctx: Ctx) -> None:
+    """Called with the conversation's row lock held (after _append): refuse — nothing is written — if the other
+    side blocked, or the conversation was ended, while this request was on its way here.
+
+    _may_send decides on what it reads at the START of the request; between that read and the insert lie a round
+    trip to Commerce (the reply authority), the limits and, for an attachment, the upload and its scan. A block
+    committed in that window did not stop the message: it was delivered, with its "New message from …" notice, to
+    the customer who had just blocked the shop. A block takes this same row lock before it writes, so here the two
+    are in a definite order: the block is either committed (seen now, refused) or comes after this message."""
+    conv = ctx.conversation
+    if _blocked(_blocks(db, conv.shop_id, conv.customer_user_id)):
+        db.rollback()
+        raise Problem(403, "blocked")
+    if ctx.side == SHOP and conv.state != m.CONV_OPEN:
+        db.rollback()
+        raise Problem(409, "conversation-ended")          # only the customer reopens a conversation
 
 
 def _sender_fields(ctx: Ctx) -> dict:
@@ -481,6 +562,7 @@ def send_message(db: Session, ctx: Ctx, *, kind: str, body: Optional[str] = None
     _may_send(db, ctx)
     try:
         msg = _append(db, ctx.conversation, **_sender_fields(ctx), **fields)
+        _still_allowed(db, ctx)                           # under the conversation's lock: blocked / ended meanwhile
         _notify(db, ctx, msg)
         db.commit()
     except IntegrityError:
@@ -521,11 +603,38 @@ def send_attachment(db: Session, ctx: Ctx, *, kind: str, content_type: str, data
     except attachments.Refused as exc:
         db.rollback()
         raise Problem(exc.status, exc.code) from None
-    msg = _append(db, ctx.conversation, **_sender_fields(ctx), client_id=client_id or None,
-                  kind=m.MSG_IMAGE if kind == m.ATT_IMAGE else m.MSG_VOICE, attachment_id=row.id)
-    if row.state == m.ATT_CLEAN:
-        _notify(db, ctx, msg)
-    db.commit()
+    # From here a file is on disk (quarantine/ or released/) for a row that is not committed yet. Whatever stops the
+    # request before its commit — the same client_id sent twice at once, a block that arrived meanwhile, a database
+    # error — must take the file with it: a file without a row is reachable by nothing, not even account erasure
+    # (which deletes the files of the rows it finds).
+    attachment_id = row.id
+    try:
+        msg = _append(db, ctx.conversation, **_sender_fields(ctx), client_id=client_id or None,
+                      kind=m.MSG_IMAGE if kind == m.ATT_IMAGE else m.MSG_VOICE, attachment_id=row.id)
+        _still_allowed(db, ctx)                           # under the conversation's lock: blocked / ended meanwhile
+        if row.state == m.ATT_CLEAN:
+            _notify(db, ctx, msg)
+        db.commit()
+    except IntegrityError:
+        # the same upload retried while the first was still being scanned: uq_sf_message_client decided; this copy
+        # is discarded and the caller gets the message that exists (as send_message does)
+        db.rollback()
+        attachments.discard_files(attachment_id)
+        again = _existing(db, ctx, client_id)
+        if again is None:
+            raise
+        return message_out(db, ctx, again)
+    except BaseException:
+        # not known to be committed: the file goes unless the row is there after all (a commit whose
+        # acknowledgement was lost must not leave a delivered message without its file)
+        try:
+            db.rollback()
+            kept = db.query(m.Attachment.id).filter(m.Attachment.id == attachment_id).first() is not None
+        except Exception:                                 # noqa: BLE001 — cannot tell: keep the file
+            kept = True
+        if not kept:
+            attachments.discard_files(attachment_id)
+        raise
     logger.info("shopfloor.attachment id=%s kind=%s state=%s engine=%s", row.id, kind, row.state, row.scanner)
     return message_out(db, ctx, msg)
 
@@ -613,24 +722,36 @@ def messages(db: Session, ctx: Ctx, *, after_seq: int = 0, before_seq: Optional[
            if _deliverable(r, atts.get(r.attachment_id), ctx.side)]
     if rows:                                              # what this side has now received
         top = int(rows[-1].seq)
-        if ctx.side == CUSTOMER and top > int(conv.customer_delivered_seq or 0):
-            conv.customer_delivered_seq = top
-        elif ctx.side == SHOP and top > int(conv.shop_delivered_seq or 0):
-            conv.shop_delivered_seq = top
+        _advance(db, conv, m.Conversation.customer_delivered_seq if ctx.side == CUSTOMER
+                 else m.Conversation.shop_delivered_seq, top)
         db.commit()
+        db.refresh(conv)
     return {"conversation": conversation_out(db, ctx), "messages": out}
+
+
+def _advance(db: Session, conv: m.Conversation, *marks_then_seq) -> None:
+    """Move read / delivered markers FORWARD to ``seq`` — decided in the database, row by row.
+
+    `conv.x = max(conv.x, seq)` computes the maximum on what THIS request read when it started and writes that back:
+    of two simultaneous requests of one side (two tabs, a page fetch and a mark-read, two members of the shop) the
+    one carrying the older position could commit last and move the marker BACKWARDS — the "read" tick disappeared
+    and the unread count grew again. `SET x = CASE WHEN x < :seq THEN :seq ELSE x END` cannot."""
+    *marks, seq = marks_then_seq
+    seq = int(seq)
+    db.query(m.Conversation).filter(m.Conversation.id == conv.id).update(
+        {col: case((func.coalesce(col, 0) < seq, seq), else_=col) for col in marks},
+        synchronize_session=False)
 
 
 def mark_read(db: Session, ctx: Ctx, seq: int) -> dict:
     conv = ctx.conversation
     seq = max(0, min(int(seq), int(conv.last_seq or 0)))
     if ctx.side == CUSTOMER:
-        conv.customer_read_seq = max(int(conv.customer_read_seq or 0), seq)
-        conv.customer_delivered_seq = max(int(conv.customer_delivered_seq or 0), seq)
+        _advance(db, conv, m.Conversation.customer_read_seq, m.Conversation.customer_delivered_seq, seq)
     else:
-        conv.shop_read_seq = max(int(conv.shop_read_seq or 0), seq)
-        conv.shop_delivered_seq = max(int(conv.shop_delivered_seq or 0), seq)
+        _advance(db, conv, m.Conversation.shop_read_seq, m.Conversation.shop_delivered_seq, seq)
     db.commit()
+    db.refresh(conv)
     return conversation_out(db, ctx)
 
 
@@ -663,7 +784,12 @@ def conversation_out(db: Session, ctx: Ctx, *, profile_allowed: Optional[bool] =
         customer = db.get(User, conv.customer_user_id) if profile_allowed else None
         out["customer"] = _customer_view(conv.shop_id, conv.customer_user_id, customer=customer,
                                          profile_allowed=bool(profile_allowed))
-        out["customer"]["present"] = store.is_present(conv.shop_id, conv.customer_user_id)
+        try:
+            out["customer"]["present"] = store.is_present(conv.shop_id, conv.customer_user_id)
+        except store.StoreUnavailable:
+            # presence is volatile: unknown is shown as "not on the floor" — a conversation (and the answer to a
+            # block that has just committed) does not fail because the floor cannot be read
+            out["customer"]["present"] = False
         out["blocked_by_shop"] = (SHOP, "block") in blocks
         out["read_seq"] = int(conv.shop_read_seq or 0)
     return out
@@ -685,14 +811,15 @@ def shop_conversations(db: Session, user: User, shop_id: str) -> list[dict]:
 
 def customer_profile(db: Session, ctx: Ctx) -> dict:
     """What THIS shop's member may know about the customer of a conversation: the per-shop pseudonym, or the name
-    and photo if the customer chose 'named' — and the phone number ONLY with the customer's explicit setting."""
+    and photo if the customer chose 'named'. NEVER a phone number (Owner direction of 2026-12-22): a conversation is
+    not a subscription. A shop sees a subscriber's number in its subscribers list only (Commerce
+    ``GET /shops/{id}/subscribers``), and a buyer's partial number on the order."""
     conv = ctx.conversation
     require(db, ctx.user, conv.shop_id, auth.PROFILE)
     customer = db.get(User, conv.customer_user_id)
     view = _customer_view(conv.shop_id, conv.customer_user_id, customer=customer, profile_allowed=True)
-    shared = bool(customer is not None and customer.share_phone_with_shops)
-    return {**view, "phone_shared": shared, "phone": customer.phone if shared else None,
-            "note": None if shared else "This customer has not chosen to share a phone number with shops."}
+    return {**view, "note": "Phone numbers are not shown in conversations. A customer who subscribes to the shop "
+                            "appears, with their number, in the shop's subscribers list."}
 
 
 # ----------------------------- customer controls: mute, block, report, end -----------------------------
@@ -705,14 +832,41 @@ def _set_block(db: Session, shop_id: str, customer_user_id: str, by: str, kind: 
     elif not on and row is not None:
         db.delete(row)
     db.flush()
+    if by == CUSTOMER and kind == "block":
+        # the person's block of a shop ends that shop's view of their phone number IN THIS TRANSACTION, and no
+        # subscription makes it visible again while the block stands (services/contact_visibility.py)
+        contact_visibility.on_customer_block(db, str(customer_user_id), str(shop_id), on)
 
 
-def _drop_pending_prompts(db: Session, shop_id: str, customer_user_id: str) -> None:
+def _drop_pending_prompts(db: Session, shop_id: str, customer_user_id: str) -> list[str]:
+    """Close the shop's pending prompts to this customer IN THE DATABASE (this transaction) and return their ids:
+    their volatile bodies are dropped AFTER the commit (_volatile_cleanup) — the volatile store being down must
+    not be able to prevent a mute or a block."""
+    closed = []
     for row in db.query(m.Prompt).filter(m.Prompt.shop_id == str(shop_id),
                                          m.Prompt.customer_user_id == str(customer_user_id),
                                          m.Prompt.state == m.PROMPT_PENDING).all():
-        store.prompt_drop(row.id)
-        row.state, row.closed_at = m.PROMPT_DISMISSED, m.utcnow()
+        closed.append(row.id)
+        _close_if_pending(db, row, m.PROMPT_DISMISSED, m.utcnow())
+    return closed
+
+
+def _volatile_cleanup(shop_id: str, customer_user_id: str, prompt_ids=(), *, leave: bool) -> None:
+    """AFTER a block / mute has COMMITTED: take the customer off the shop's floor and drop the closed prompts'
+    bodies in the volatile store (Redis). Best-effort — a block is a safety control and the database is its truth:
+    before, `presence_leave` ran BEFORE the commit, so a Redis outage answered 503 and the block was rolled back.
+    What a failed clean-up leaves behind repairs itself and is never shown meanwhile: the floor a shop reads
+    leaves out every blocked customer from the DATABASE (shop_presence), a blocked customer's heartbeat does not
+    re-enter (heartbeat), the presence entry and the prompt bodies expire by their own TTL, and a prompt closed in
+    the database is not offered again."""
+    try:
+        for prompt_id in prompt_ids:
+            store.prompt_drop(prompt_id)
+        if leave:
+            store.presence_leave(str(shop_id), str(customer_user_id))
+    except store.StoreUnavailable:
+        logger.warning("shopfloor.block.cleanup_deferred shop=%s prompts=%d — volatile store unavailable; the "
+                       "block is committed, the entries lapse by TTL", shop_id, len(list(prompt_ids)))
 
 
 def _end(db: Session, ctx: Ctx) -> None:
@@ -728,9 +882,9 @@ def mute(db: Session, ctx: Ctx, on: bool) -> dict:
         raise Problem(403, "customer-only")
     conv = ctx.conversation
     _set_block(db, conv.shop_id, conv.customer_user_id, CUSTOMER, "mute", str(ctx.user.id), on)
-    if on:
-        _drop_pending_prompts(db, conv.shop_id, conv.customer_user_id)
+    closed = _drop_pending_prompts(db, conv.shop_id, conv.customer_user_id) if on else []
     db.commit()
+    _volatile_cleanup(conv.shop_id, conv.customer_user_id, closed, leave=False)
     return conversation_out(db, ctx)
 
 
@@ -741,12 +895,17 @@ def block(db: Session, ctx: Ctx, on: bool) -> dict:
     if ctx.side == SHOP:
         # M13 / H13-SF (AC-13H-4): a customer control is its own capability (until then it rode on reply)
         require(db, ctx.user, conv.shop_id, auth.CONTROL)
+    # the conversation's row lock FIRST: a message on its way is either committed before this block, or finds the
+    # block when it gets the lock (_still_allowed) — "the next message is refused" is then true under concurrency
+    conv = ctx.conversation = _lock_conversation(db, conv)
     _set_block(db, conv.shop_id, conv.customer_user_id, ctx.side, "block", str(ctx.user.id), on)
+    closed: list[str] = []
     if on:
-        _drop_pending_prompts(db, conv.shop_id, conv.customer_user_id)
+        closed = _drop_pending_prompts(db, conv.shop_id, conv.customer_user_id)
         _end(db, ctx)
-        store.presence_leave(conv.shop_id, conv.customer_user_id)
-    db.commit()
+    db.commit()                      # the block FIRST: nothing volatile can prevent it or roll it back
+    if on:
+        _volatile_cleanup(conv.shop_id, conv.customer_user_id, closed, leave=True)
     return conversation_out(db, ctx)
 
 
@@ -755,6 +914,7 @@ def end(db: Session, ctx: Ctx) -> dict:
         # M13 / H13-SF (AC-13H-4): ending a customer's conversation (and its live call) is a customer control —
         # conversation read never performs it
         require(db, ctx.user, ctx.conversation.shop_id, auth.CONTROL)
+    ctx.conversation = _lock_conversation(db, ctx.conversation)       # serialised with sends and calls (see block)
     _end(db, ctx)
     db.commit()
     return conversation_out(db, ctx)
@@ -783,11 +943,13 @@ def report(db: Session, ctx: Ctx, *, reason: str, note: Optional[str] = None, me
     db.add(row)
     db.flush()
     if also_block:
+        conv = ctx.conversation = _lock_conversation(db, conv)        # serialised with sends and calls (see block)
         _set_block(db, conv.shop_id, conv.customer_user_id, ctx.side, "block", str(ctx.user.id), True)
-        _drop_pending_prompts(db, conv.shop_id, conv.customer_user_id)
+        closed = _drop_pending_prompts(db, conv.shop_id, conv.customer_user_id)
         _end(db, ctx)
-        store.presence_leave(conv.shop_id, conv.customer_user_id)
     db.commit()
+    if also_block:
+        _volatile_cleanup(conv.shop_id, conv.customer_user_id, closed, leave=True)
     return {"report_id": row.id, "state": row.state, "conversation": conversation_out(db, ctx)}
 
 
@@ -809,10 +971,50 @@ def report_prompt(db: Session, user: User, prompt_id: str, *, reason: str, also_
         row.state, row.closed_at = m.PROMPT_DISMISSED, m.utcnow()
     if also_block:
         _set_block(db, row.shop_id, str(user.id), CUSTOMER, "block", str(user.id), True)
-        _drop_pending_prompts(db, row.shop_id, str(user.id))
-        store.presence_leave(row.shop_id, str(user.id))
+        closed = _drop_pending_prompts(db, row.shop_id, str(user.id))
+    shop_id = row.shop_id
     db.commit()
+    if also_block:
+        _volatile_cleanup(shop_id, str(user.id), closed, leave=True)
     return {"report_id": rep.id, "state": rep.state, "blocked": also_block}
+
+
+def block_shop(db: Session, user: User, shop_id: str) -> dict:
+    """The person blocks a shop WITHOUT a conversation (from "who can see my number", or a shop's page): the same
+    block as the conversation's — no prompt, no message, no call, off the shop's floor — and the shop's view of the
+    person's phone number ends in this transaction (``_set_block``)."""
+    shop_id, uid = str(shop_id), str(user.id)
+    if not _SHOP_ID.fullmatch(shop_id):
+        raise Problem(422, "shop-id-invalid")
+    try:
+        store.hit("block_user", uid)
+    except store.RateLimited as exc:
+        raise Problem(429, "rate-limited", limit=exc.name, retry_after=exc.retry_after) from None
+    except store.StoreUnavailable:
+        # the limiter lives in the volatile store; a block is a safety control and is not refused because the
+        # limiter cannot count (it is idempotent: repeating it changes nothing)
+        logger.warning("shopfloor.block.limit_unavailable — allowing the block")
+    closed: list[str] = []
+    for attempt in (0, 1):
+        try:
+            # the conversation's row lock first (when there is one): serialised with a message on its way — see block()
+            conv = db.query(m.Conversation).filter(m.Conversation.shop_id == shop_id,
+                                                   m.Conversation.customer_user_id == uid
+                                                   ).populate_existing().with_for_update(key_share=True).first()
+            _set_block(db, shop_id, uid, CUSTOMER, "block", uid, True)
+            closed = _drop_pending_prompts(db, shop_id, uid)
+            if conv is not None:
+                _end(db, Ctx(CUSTOMER, user, conv))
+            db.commit()              # the block FIRST (see _volatile_cleanup)
+            break
+        except IntegrityError:
+            # the same person's second, simultaneous block of the same shop (a double tap) inserted the row first:
+            # blocking is idempotent — read again (the row is there now) and finish; never a 500
+            db.rollback()
+            if attempt:
+                raise
+    _volatile_cleanup(shop_id, uid, closed, leave=True)
+    return {"shop_id": shop_id, "kind": "block", "blocked": True}
 
 
 def blocked_shops(db: Session, user: User) -> list[dict]:

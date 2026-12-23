@@ -1,0 +1,94 @@
+/* Contact visibility (Owner direction of 2026-12-22): the phone-number notice, the "who can see my number" page,
+   the one-time prompt of older subscriptions and the shop's subscribers list. Tokens only — both themes. */
+.pv-layer { position: relative; z-index: var(--z-modal); }
+.pv-notice__shop strong { color: var(--color-text); }
+
+.pv-hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  line-height: var(--leading-relaxed);
+  color: var(--color-text-secondary);
+}
+.pv-hint a { color: var(--color-primary-text); font-weight: 600; text-decoration: underline; }
+.pv-hint--on-hero { color: inherit; }
+.pv-hint--on-hero a { color: inherit; }
+
+/* ── the page ─────────────────────────────────────────────────────────── */
+.pv-page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4) var(--space-12);
+  color: var(--color-text);
+}
+.pv-page__title { margin: 0 0 var(--space-2); font-family: var(--font-heading); font-size: var(--text-2xl); font-weight: 800; }
+/* The lead and the notes sit on the PAGE background, where the muted token (#6B7280 on #F5F5F4 ≈ 4.4 : 1) is under
+   WCAG AA — they take the body colour; the muted token stays on the white cards (.pv-item__meta). */
+.pv-page__lead { margin: 0 0 var(--space-5); color: var(--color-text); line-height: var(--leading-relaxed); }
+.pv-page a { color: var(--color-primary-text); font-weight: 600; text-decoration: underline; }
+.pv-section { margin: 0 0 var(--space-6); }
+.pv-section__title { margin: 0 0 var(--space-2); font-size: var(--text-lg); font-weight: 700; }
+.pv-section__note { margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--color-text); line-height: var(--leading-relaxed); }
+.pv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.pv-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-bg-white);
+}
+.pv-item__name { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.pv-item__meta { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--color-text-secondary); }
+.pv-item__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+.pv-badge {
+  display: inline-block;
+  margin-left: var(--space-2);
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  vertical-align: middle;
+}
+.pv-state { margin: 0; padding: var(--space-4); border: 1px dashed var(--color-border); border-radius: var(--radius-xl); color: var(--color-text); }
+.pv-error { margin: 0 0 var(--space-3); color: var(--color-error); font-weight: 600; }
+.pv-ok { margin: 0 0 var(--space-3); color: var(--color-success-fg); font-weight: 600; }
+
+@media (max-width: 560px) {
+  .pv-item { grid-template-columns: minmax(0, 1fr); }
+  .pv-item__actions { justify-content: flex-start; }
+  .pv-item__actions .sf-btn { flex: 1 1 auto; }
+}
+
+/* ── the one-time prompt (inside an SfDialog) ─────────────────────────── */
+.pv-prompt__list { list-style: none; margin: var(--space-3) 0; padding: 0; display: grid; gap: var(--space-3); max-height: 46vh; overflow-y: auto; }
+.pv-prompt__item { padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
+.pv-prompt__name { margin: 0 0 var(--space-2); font-weight: 700; overflow-wrap: anywhere; }
+.pv-prompt__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.pv-prompt__actions .sf-btn { flex: 1 1 auto; }
+
+/* ── the buyer of an order: name · partly hidden number ───────────────── */
+.ops__buyer-phone { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* in the orders table: the number under the name, so the column stays narrow and the other columns keep their width */
+.ops__buyer--stacked { display: inline-flex; flex-direction: column; gap: 2px; }
+.ops__buyer--stacked .ops__buyer-sep { display: none; }
+.ops__buyer--stacked .ops__buyer-phone { font-size: var(--text-xs); color: var(--color-text-secondary); }
+[data-testid="shop-orders-table"] [data-testid="shop-order-open"] { white-space: nowrap; }
+
+/* ── the shop's subscribers ───────────────────────────────────────────── */
+.pv-subs__phone { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+.pv-subs__phone a { color: var(--color-primary-text); text-decoration: underline; }
+
+/* Long labels ("Keep following — they can see my number", "Subscribe and share my number") wrap on a narrow screen
+   instead of pushing the page sideways (the shop floor's buttons are single-line by default). */
+.pv-item__actions .sf-btn,
+.pv-prompt__actions .sf-btn,
+.pv-layer .sf-dialog__actions .sf-btn {
+  white-space: normal;
+  text-align: center;
+  padding-block: 8px;
+  max-width: 100%;
+}

@@ -42,8 +42,10 @@ const PropertyConditionPage: React.FC = () => {
   return <ConditionScreen key={`${user.id}:${propertyId}`} token={token} propertyId={propertyId} />;
 };
 
+// M13-H23: said without ambiguity — professional verification exists, on INSPECTIONS; a condition statement cannot carry it.
 const PROFESSIONAL_FALLBACK =
-  'Professional verification is not available: no record here is professionally verified.';
+  'A condition statement cannot be professionally verified: professional verification is recorded on inspections, by '
+  + 'the assigned professional who made them (see “Inspections & professionals”). No record here is professionally verified.';
 
 const INSAR_STATE: Record<string, string> = {
   no_linked_measurement: 'No InSAR measurement is linked to this building.',
@@ -143,6 +145,11 @@ const ConditionScreen: React.FC<{ token: string; propertyId: string }> = ({ toke
         <Link to="/stats" className="cond-back" data-testid="condition-back">
           <Icon name="chevronLeft" size={14} />
           Back to dashboard
+        </Link>
+        {/* M13: the owner's inspections and inspecting professionals of the same building */}
+        <Link to={`/properties/${encodeURIComponent(propertyId)}/inspections`} state={{ title }} className="cond-back"
+              data-testid="condition-to-inspections" style={{ marginLeft: 'var(--space-4)' }}>
+          Inspections &amp; professionals
         </Link>
 
         <header className="cond-header">

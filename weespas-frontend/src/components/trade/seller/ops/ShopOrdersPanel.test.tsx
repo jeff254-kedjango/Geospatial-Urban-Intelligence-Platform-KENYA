@@ -84,6 +84,23 @@ describe("ShopOrdersPanel — the list", () => {
     expect(cells(rows[2]).slice(1, 4)).toEqual(["—", "Collection", "Ready"]);
   });
 
+  // Owner direction of 2026-12-22: a transaction shows the shop the buyer's name and a PARTLY HIDDEN number.
+  it("a row and the opened order show the buyer's name and the partly hidden phone number — never a tel: link", async () => {
+    const contact = { name: "Francis Nganga Ojwando", phone_masked: "+2547X86X13XX" };
+    mockList.mockResolvedValue(page("items", [listed({ buyer_name: "Francis", buyer_contact: contact })]));
+    mockOrder.mockResolvedValue(shopOrder({ buyer_name: "Francis", buyer_contact: contact }));
+    renderPanel();
+    const row = (await screen.findAllByTestId("shop-order-row"))[0];
+    expect(within(row).getByTestId("buyer-name")).toHaveTextContent("Francis Nganga Ojwando");
+    expect(within(row).getByTestId("buyer-phone-masked")).toHaveTextContent("+2547X86X13XX");
+    expect(screen.getByRole("columnheader", { name: "Buyer" })).toBeInTheDocument();
+    fireEvent.click(within(row).getByTestId("shop-order-open"));
+    const buyer = within(await screen.findByTestId("order-view")).getByTestId("order-buyer");
+    expect(buyer).toHaveTextContent("Buyer: Francis Nganga Ojwando");
+    expect(within(buyer).getByTestId("buyer-phone-masked")).toHaveTextContent("+2547X86X13XX");
+    expect(document.querySelector('a[href^="tel:"]')).toBeNull();
+  });
+
   it("the state filter asks the server with that status", async () => {
     renderPanel();
     await screen.findByTestId("shop-orders-table");
@@ -148,7 +165,7 @@ describe("ShopOrdersPanel — an opened order", () => {
     const view = await openOrder();
     expect(mockOrder).toHaveBeenCalledWith(SESSION, SHOP, ORDER);
     expect(view).toHaveAttribute("data-order-id", ORDER);
-    expect(screen.getByTestId("order-buyer")).toHaveTextContent("for Amina");
+    expect(screen.getByTestId("order-buyer")).toHaveTextContent("Buyer: Amina");
     expect(screen.getByTestId("order-status")).toHaveAttribute("data-status", "placed");
     expect(screen.getByTestId("order-status")).toHaveTextContent("Fulfilment: Placed");
     expect(screen.getByTestId("order-line")).toHaveTextContent("T-shirt — M / Blue");

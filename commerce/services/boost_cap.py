@@ -26,6 +26,23 @@ from PE.commerce.core.database import utcnow
 from PE.commerce.models.seller import Seller, Shop, ShopSponsoredCapOverride
 
 
+class OverrideNotPending(Exception):
+    """H17 (2026-12-23): the request is not pending — an approval is made of a PENDING request only, and a rejected
+    request is not rejected again (router → 409 ``override-not-pending``)."""
+
+
+def _locked(db: Session, **by) -> ShopSponsoredCapOverride | None:
+    """The override row, LOCKED until the transaction ends and read as it is now (PostgreSQL ``FOR UPDATE``; SQLite
+    serialises writers by itself). The seller's re-application and the staff decision each used to read it unlocked
+    and write only the columns they changed: racing, the row ended ``approved`` with the NEW requested cap and an
+    approval made of the OLD request (or the re-application was refused by the row policy). Now the two run one
+    after the other, each deciding on what the other left."""
+    q = db.query(ShopSponsoredCapOverride)
+    for column, value in by.items():
+        q = q.filter(getattr(ShopSponsoredCapOverride, column) == value)
+    return q.populate_existing().with_for_update().one_or_none()
+
+
 def _owned_shop_id(db: Session, shop_id: str, user_uuid: str) -> str | None:
     """The shop id, only if ``shop_id`` is owned by ``user_uuid``; else None (router → 404, no
     existence leak). Single indexed join on the caller's seller — O(log n)."""
@@ -97,11 +114,7 @@ def apply_for_override(
 
     capped = max(1, min(int(requested_cap), settings.boost_cap_override_max))
 
-    row = (
-        db.query(ShopSponsoredCapOverride)
-        .filter(ShopSponsoredCapOverride.shop_id == shop_id)
-        .one_or_none()
-    )
+    row = _locked(db, shop_id=shop_id)
     if row is None:
         row = ShopSponsoredCapOverride(shop_id=shop_id, requested_cap=capped, status="pending")
         db.add(row)
@@ -111,11 +124,7 @@ def apply_for_override(
             # A concurrent apply for the same shop won the unique constraint — reload and update
             # that row instead (idempotent), never surface a 500 for a benign race.
             db.rollback()
-            row = (
-                db.query(ShopSponsoredCapOverride)
-                .filter(ShopSponsoredCapOverride.shop_id == shop_id)
-                .one()
-            )
+            row = _locked(db, shop_id=shop_id)
             _reset_pending(row, capped)
             db.commit()
     else:
@@ -144,18 +153,22 @@ def decide_override(
     approved_cap: int | None = None,
 ) -> ShopSponsoredCapOverride | None:
     """Staff decision on a pending override (the router has already gated the role). Returns the
-    updated row, or None if the id doesn't exist.
+    updated row, or None if the id doesn't exist; raises ``OverrideNotPending`` (see below).
 
     On approve: ``approved_cap`` (defaulting to the requested cap) is clamped to
     [1, settings.boost_cap_override_max] and status → 'approved'. On reject: status → 'rejected'
     and any approved_cap is cleared. ``staff_sub`` + timestamp are snapshotted for audit."""
-    row = (
-        db.query(ShopSponsoredCapOverride)
-        .filter(ShopSponsoredCapOverride.id == override_id)
-        .one_or_none()
-    )
+    row = _locked(db, id=override_id)
     if row is None:
+        db.rollback()
         return None
+    # H17: decided on the row as it is NOW, under its lock. An APPROVAL is made of a pending request only (a second
+    # approval — a double click, a stale queue, a request the seller has replaced meanwhile and staff already
+    # decided — grants nothing new). A REJECTION also withdraws an approval (it grants nothing: the safe direction,
+    # and staff's only way to take a cap back); a rejected request is not rejected again.
+    if row.status != "pending" and (approve or row.status != "approved"):
+        db.rollback()
+        raise OverrideNotPending()
 
     if approve:
         cap = approved_cap if approved_cap is not None else row.requested_cap
