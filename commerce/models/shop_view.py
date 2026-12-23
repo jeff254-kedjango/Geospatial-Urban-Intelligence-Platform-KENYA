@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import uuid
 
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Index, String, text
+from sqlalchemy import CheckConstraint, Column, DateTime, Float, ForeignKey, Index, String, text
 from sqlalchemy.sql import func
 
 from PE.commerce.core.database import Base, utcnow
@@ -65,8 +65,15 @@ class ShopViewEvent(Base):
     # accuracy grant provides, and never surfaced to any other viewer.
     last_lat = Column(Float, nullable=True)
     last_lng = Column(Float, nullable=True)
+    # M17-B follow-up (2026-12-23): WHY a position may be stored — 'shop_insights:<notice version>', written only when
+    # Weespas confirmed that THIS signed-in viewer's account chose "Allow location" for shop_insights
+    # (routers/shop_views.py). A position without a basis cannot exist (ck_shop_view_location_needs_basis); positions
+    # stored before the rule were cleared (core/database.py _apply_m17_location_cleanup).
+    location_consent_basis = Column(String(40), nullable=True)
 
     __table_args__ = (
+        CheckConstraint("(last_lat IS NULL AND last_lng IS NULL) OR location_consent_basis IS NOT NULL",
+                        name="ck_shop_view_location_needs_basis"),
         # (shop_id, session_id, viewer) is the upsert key: a heartbeat from the same session of
         # the same viewer UPDATE-in-places instead of inserting a duplicate. Uniqueness lets the
         # service use a single SELECT + UPDATE-or-INSERT without a race window (a concurrent insert

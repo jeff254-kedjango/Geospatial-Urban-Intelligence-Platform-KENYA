@@ -101,6 +101,17 @@ def _visit_row(db: Session, shop_id: str, session_id: str, viewer_uuid: Optional
 LOCATION_DECIMALS = 2
 
 
+def clear_viewer_locations(db: Session, viewer_uuid: str) -> int:
+    """M17-B follow-up: forget every stored position of this signed-in viewer's shop views (a withdrawn or absent
+    shop_insights choice). Only the position columns change (the database guard allows nothing else on this path).
+    Does not commit (the caller's transaction)."""
+    return db.query(ShopViewEvent).filter(
+        ShopViewEvent.viewer_uuid == viewer_uuid,
+        (ShopViewEvent.last_lat.isnot(None)) | (ShopViewEvent.last_lng.isnot(None)),
+    ).update({ShopViewEvent.last_lat: None, ShopViewEvent.last_lng: None,
+              ShopViewEvent.location_consent_basis: None}, synchronize_session=False)
+
+
 def record_heartbeat(
     db: Session,
     *,
@@ -112,6 +123,7 @@ def record_heartbeat(
     viewing_listing_id: Optional[str] = None,
     last_lat: Optional[float] = None,
     last_lng: Optional[float] = None,
+    location_basis: Optional[str] = None,
 ) -> HeartbeatOutcome:
     """Upsert the view row of this viewer's visit (shop_id, session_id, viewer). First heartbeat
     inserts; subsequent heartbeats refresh ``last_heartbeat_at`` on the existing row.
@@ -153,9 +165,11 @@ def record_heartbeat(
         last_lat = None
     if last_lng is not None and (last_lng != last_lng or not (-180.0 <= last_lng <= 180.0)):
         last_lng = None
-    # If one coord is set and the other isn't, drop both — a half-coord is meaningless.
-    if last_lat is None or last_lng is None:
+    # If one coord is set and the other isn't, drop both — a half-coord is meaningless. M17-B follow-up: and a
+    # position without a consent basis is never stored (models/shop_view.py ck_shop_view_location_needs_basis).
+    if last_lat is None or last_lng is None or not location_basis:
         last_lat = last_lng = None
+        location_basis = None
     else:
         # M17-B (2026-12-23): ~1.1 km, whatever the client sent — the seller sees an AREA label, which needs no more
         # (docs/insar-city-digital-twin/m17/m17-location-data-flow.md row L3). The client sends a position only under
@@ -170,6 +184,7 @@ def record_heartbeat(
         existing.viewing_listing_id = normalized_listing
         existing.last_lat = last_lat
         existing.last_lng = last_lng
+        existing.location_consent_basis = location_basis
         db.commit()
         db.refresh(existing)
         return HeartbeatOutcome(event=existing, was_new_visit=False)
@@ -184,6 +199,7 @@ def record_heartbeat(
         viewing_listing_id=normalized_listing,
         last_lat=last_lat,
         last_lng=last_lng,
+        location_consent_basis=location_basis,
     )
     db.add(row)
     try:
@@ -204,6 +220,7 @@ def record_heartbeat(
         existing.viewing_listing_id = normalized_listing
         existing.last_lat = last_lat
         existing.last_lng = last_lng
+        existing.location_consent_basis = location_basis
         db.commit()
         db.refresh(existing)
         return HeartbeatOutcome(event=existing, was_new_visit=False)

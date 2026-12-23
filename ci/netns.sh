@@ -8,7 +8,7 @@
 # a loopback host candidate, and two pages of one journey must still connect a call. Nothing can leave the namespace
 # (no uplink, no route out) — which is also what the suites require (no external call, CLAUDE.md §3).
 #
-# Put the shared lock OUTSIDE:   flock "${PE_TEST_LOCK:-/tmp/pe-test.lock}" ci/netns.sh ci/test-twin-e2e.sh x.e2e.cjs
+# Put the shared lock OUTSIDE:   flock "${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock}" ci/netns.sh ci/test-twin-e2e.sh x.e2e.cjs
 # `dev/audit/pe-audit run` takes the lock itself:   ci/netns.sh dev/audit/pe-audit run M13 --only-stale
 # Without `unshare` (or where user namespaces are disabled) the command runs unchanged.
 set -u

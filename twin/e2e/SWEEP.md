@@ -13,7 +13,7 @@ while panning, heap / DOM nodes / listeners over view switches and 5 minutes on 
 
 ```
 export PE_SKIP_NPM_CI=1 PE_REPORTS=<evidence dir>/reports SWEEP_OUT=<evidence dir>/sweep
-flock "${PE_TEST_LOCK:-/tmp/pe-test.lock}" ci/netns.sh ci/test-twin-e2e.sh --web-build \
+flock "${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock}" ci/netns.sh ci/test-twin-e2e.sh --web-build \
     --config playwright.sweep.config.cjs twin.sweep.cjs
 ```
 

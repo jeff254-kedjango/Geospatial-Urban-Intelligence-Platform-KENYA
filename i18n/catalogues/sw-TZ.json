@@ -189,6 +189,198 @@
    "class": "privacy",
    "status": "machine",
    "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.purpose.shop_insights.title": {
+   "text": "Shiriki eneo lako na maduka unayotembelea",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.purpose.shop_insights.body": {
+   "text": "Unapoangalia duka, Weespas inaweza kuionyesha duka hilo mtaa ulioko (ukikadiriwa kwa takriban kilomita 1) — kamwe si mahali pako halisi; jina lako huonyeshwa tu kama mpangilio wako wa duka unavyoruhusu. Hili ni tofauti na matokeo ya karibu.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.granted.title": {
+   "text": "{shop} sasa linaweza kuona nambari yako ya simu",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.granted.body": {
+   "text": "Umejisajili kwa {shop}, hivyo wanaoliendesha wanaweza kuona nambari yako kamili ya simu. Unaweza kuondoa hili wakati wowote: jiondoe kwenye duka au lizuie, na halitaweza kuona nambari yako tena. Fungua “Nani anaweza kuona nambari yangu” kufanya lolote kati ya hayo.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.rule_change.title": {
+   "text": "Maduka unayofuata na nambari yako ya simu",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.rule_change.body": {
+   "text": "Kujisajili kwa duka sasa kunaliwezesha duka hilo kuona nambari yako ya simu. Maduka unayoyafuata tayari hayawezi kuiona usipokubali. Fungua “Nani anaweza kuona nambari yangu” kuendelea kufuata duka na kulishirikisha nambari yako, au kuacha kulifuata. Unaweza kujiondoa au kuzuia duka wakati wowote ili kuondoa hili.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.in_app.title": {
+   "text": "Risiti yako kutoka {shop}",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.in_app.body": {
+   "text": "Risiti yako iko tayari. Ifungue katika akaunti yako ya Weespas.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.push.title": {
+   "text": "Risiti kutoka {shop}",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.push.body": {
+   "text": "Risiti yako iko tayari kwenye Weespas.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.sms.body": {
+   "text": "Weespas: risiti yako kutoka {shop} iko tayari. Ingia kwenye Weespas kuiona.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.whatsapp.body": {
+   "text": "Risiti yako kutoka {shop} iko tayari. Fungua Weespas kuiona.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.awaiting_acceptance.title": {
+   "text": "Agizo jipya linakusubiri kwenye {shop}",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.awaiting_acceptance.body": {
+   "text": "Duka lako limefungwa. Kubali agizo kabla ya {deadline} la sivyo litaghairiwa moja kwa moja.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.declined.title": {
+   "text": "{shop} limekataa agizo lako",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.declined.body": {
+   "text": "Fungua agizo kuona sababu ya duka. Bidhaa zake zimeachiliwa.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.cancelled_by_shop.title": {
+   "text": "{shop} limeghairi agizo lako",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.cancelled_by_shop.body": {
+   "text": "Fungua agizo kuona sababu ya duka.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.expired.title": {
+   "text": "Agizo lako kwenye {shop} limeghairiwa",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.expired.body": {
+   "text": "Duka lilikuwa limefungwa na halikukubali ndani ya dakika 5, hivyo agizo limeghairiwa moja kwa moja.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.main": {
+   "text": "Kuu",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.search": {
+   "text": "Tafuta",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.homes": {
+   "text": "Nyumba",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.favorites": {
+   "text": "Vipendwa",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.saved": {
+   "text": "Zilizohifadhiwa",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.services": {
+   "text": "Huduma",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.login": {
+   "text": "Ingia",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.signup": {
+   "text": "Jisajili",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "settings.language.title": {
+   "text": "Lugha",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "settings.language.help": {
+   "text": "Weespas hutumia lugha unayochagua hapa kwa programu, ujumbe mfupi na arifa. Haichaguliwi kamwe kutokana na mahali ulipo au mtandao wako.",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.trade": {
+   "text": "Biashara",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.home_link": {
+   "text": "weespas — mwanzo",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
   }
  }
 }

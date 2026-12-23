@@ -134,6 +134,7 @@ def _create_tables(bind, model=None) -> None:
 
     if bind.dialect.name == "postgresql":
         _apply_additive_columns(bind)
+        _apply_m17_location_cleanup(bind)              # M17-B: positions without a consent basis go, then the CHECK
         _report_variant_name_violations(bind)          # H17: why uq_listing_variants_name_lower may be absent
         _apply_search_indexes(bind)
         apply_row_security(bind, model)
@@ -148,6 +149,7 @@ def _create_tables(bind, model=None) -> None:
         _upgrade_sqlite_order_acceptance(bind)
         _upgrade_sqlite_contact_visibility(bind)
         _upgrade_sqlite_h17_money(bind)
+        _apply_m17_location_cleanup(bind)
 
     # Seed the Nairobi-metro neighbourhood rectangles (§8 Chunk C+). Idempotent: INSERT OR
     # IGNORE / ON CONFLICT DO NOTHING per slug — a restart on an already-seeded DB is a
@@ -588,6 +590,8 @@ CONTACT_VISIBILITY_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("phone_notice_source", "VARCHAR(12)", "VARCHAR(12)"),
     ("phone_notified_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
     ("phone_change_notified_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
+    # follow-up 2026-12-23: when a confirmation was last cleared (stamped by the database guard; replay protection)
+    ("phone_confirmation_cleared_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
 )
 CONTACT_VISIBILITY_ADDITIVE_DDL: tuple[str, ...] = tuple(
     f"ALTER TABLE shop_subscriptions ADD COLUMN IF NOT EXISTS {name} {pg_type}"
@@ -603,6 +607,46 @@ CONTACT_VISIBILITY_ADDITIVE_DDL: tuple[str, ...] = tuple(
 )
 
 _ADDITIVE_DDL = _ADDITIVE_DDL + CONTACT_VISIBILITY_ADDITIVE_DDL
+
+# M17-B follow-up (2026-12-23): a shop-view position needs a consent basis (models/shop_view.py). The column here; the
+# cleanup of positions stored before the rule and the CHECK in _apply_m17_location_cleanup (it must count and clean
+# BEFORE the constraint exists).
+_ADDITIVE_DDL = _ADDITIVE_DDL + (
+    "ALTER TABLE shop_view_events ADD COLUMN IF NOT EXISTS location_consent_basis VARCHAR(40)",
+)
+
+M17_LOCATION_CLEANUP = "m17-unconsented-shop-view-positions"
+M17_LOCATION_CLEANUP_SQL = ("UPDATE shop_view_events SET last_lat = NULL, last_lng = NULL "
+                            "WHERE location_consent_basis IS NULL AND (last_lat IS NOT NULL OR last_lng IS NOT NULL)")
+
+
+def _apply_m17_location_cleanup(bind) -> int:
+    """Clear every shop-view position that has no consent basis — all of them were collected by the storefront's
+    automatic read on mount, before any choice existed (m17-location-data-flow.md L3; the heartbeat is the ONLY writer
+    of these two columns). Nothing else of the row changes; no consent is invented. Idempotent (a cleared row no longer
+    matches) and safe to re-run; the COUNT is logged on ``commerce.privacy_cleanup`` (never a coordinate). Then, on
+    PostgreSQL, the CHECK that makes a position without a basis impossible (added NOT VALID, then validated)."""
+    import logging
+    with bind.begin() as conn:
+        if bind.dialect.name == "sqlite":
+            cols = [r[1] for r in conn.exec_driver_sql("PRAGMA table_info(shop_view_events)")]
+            if not cols:
+                return 0
+            if "location_consent_basis" not in cols:
+                conn.exec_driver_sql("ALTER TABLE shop_view_events ADD COLUMN location_consent_basis VARCHAR(40)")
+        cleared = conn.exec_driver_sql(M17_LOCATION_CLEANUP_SQL).rowcount or 0
+        if bind.dialect.name == "postgresql":
+            conn.exec_driver_sql(
+                "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ck_shop_view_location_needs_basis' "
+                "AND conrelid = 'shop_view_events'::regclass) THEN ALTER TABLE shop_view_events ADD CONSTRAINT "
+                "ck_shop_view_location_needs_basis CHECK ((last_lat IS NULL AND last_lng IS NULL) OR "
+                "location_consent_basis IS NOT NULL) NOT VALID; END IF; END $$")
+            conn.exec_driver_sql("ALTER TABLE shop_view_events VALIDATE CONSTRAINT ck_shop_view_location_needs_basis")
+    if cleared:
+        logging.getLogger("commerce.privacy_cleanup").warning(
+            "%s: %d shop-view row(s) had a position without a consent basis — cleared (count only)",
+            M17_LOCATION_CLEANUP, cleared)
+    return int(cleared)
 
 
 # Hardening pass 2 (H17, 2026-12-23) — legacy money and idempotency keys. Additive and idempotent; every statement

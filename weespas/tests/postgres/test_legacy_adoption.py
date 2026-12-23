@@ -37,7 +37,7 @@ from PE.ops.db import privileges as P
 from . import legacy_fixture as LF
 from .test_migration_upgrade import _import_root
 
-HEAD = "c7d8e9f0a1b2"          # … the shop floor's distinct capabilities, then contact visibility (2026-12-22)
+HEAD = "e1f2a3b4c5d6"          # … contact visibility (2026-12-22), then M17 and its hardening (2026-12-23)
 BASELINE = "25fdd2cab350"
 
 

@@ -161,6 +161,184 @@
    "text": "This page states how Weespas uses location today. The complete Privacy Notice is being finalised.",
    "class": "privacy",
    "status": "source"
+  },
+  "location.purpose.shop_insights.title": {
+   "text": "Share your area with shops you visit",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.purpose.shop_insights.body": {
+   "text": "While you view a shop, Weespas can show that shop the neighbourhood you are in (rounded to about 1 km) — never your exact position, your name is shown only as your shop-floor setting allows. This is separate from nearby results.",
+   "class": "privacy",
+   "status": "source"
+  },
+  "notify.phone_visibility.granted.title": {
+   "text": "{shop} can now see your phone number",
+   "class": "privacy",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.phone_visibility.granted.body": {
+   "text": "You subscribed to {shop}, so the people who run it can see your full phone number. You can withdraw this at any time: unsubscribe from the shop or block it, and it can no longer see your number. Open “Who can see my number” to do either.",
+   "class": "privacy",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.phone_visibility.rule_change.title": {
+   "text": "Shops you follow and your phone number",
+   "class": "privacy",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.phone_visibility.rule_change.body": {
+   "text": "Subscribing to a shop now lets that shop see your phone number. The shops you already follow cannot see it unless you agree. Open “Who can see my number” to keep following a shop and share your number with it, or to unfollow it. You can unsubscribe or block a shop at any time to withdraw this.",
+   "class": "privacy",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.receipt.in_app.title": {
+   "text": "Your receipt from {shop}",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.receipt.in_app.body": {
+   "text": "Your receipt is ready. Open it in your Weespas account.",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.receipt.push.title": {
+   "text": "Receipt from {shop}",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.receipt.push.body": {
+   "text": "Your receipt is ready in Weespas.",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.receipt.sms.body": {
+   "text": "Weespas: your receipt from {shop} is ready. Sign in to Weespas to view it.",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.receipt.whatsapp.body": {
+   "text": "Your receipt from {shop} is ready. Open Weespas to view it.",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.order.awaiting_acceptance.title": {
+   "text": "New order waiting for you at {shop}",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.order.awaiting_acceptance.body": {
+   "text": "Your shop is closed. Accept the order by {deadline} or it is cancelled automatically.",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.order.declined.title": {
+   "text": "{shop} declined your order",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.order.declined.body": {
+   "text": "Open the order to see the shop's reason. Its stock was released.",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.order.cancelled_by_shop.title": {
+   "text": "{shop} cancelled your order",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.order.cancelled_by_shop.body": {
+   "text": "Open the order to see the shop's reason.",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.order.expired.title": {
+   "text": "Your order at {shop} was cancelled",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "notify.order.expired.body": {
+   "text": "The shop was closed and did not accept within 5 minutes, so the order was cancelled automatically.",
+   "class": "financial",
+   "status": "source",
+   "note": "server-side template (weespas/services) — the source text is byte-identical to the template it replaces"
+  },
+  "nav.main": {
+   "text": "Main",
+   "class": "general",
+   "status": "source"
+  },
+  "nav.search": {
+   "text": "Search",
+   "class": "general",
+   "status": "source"
+  },
+  "nav.homes": {
+   "text": "Homes",
+   "class": "general",
+   "status": "source"
+  },
+  "nav.favorites": {
+   "text": "Favorites",
+   "class": "general",
+   "status": "source"
+  },
+  "nav.saved": {
+   "text": "Saved",
+   "class": "general",
+   "status": "source"
+  },
+  "nav.services": {
+   "text": "Services",
+   "class": "general",
+   "status": "source"
+  },
+  "nav.login": {
+   "text": "Login",
+   "class": "general",
+   "status": "source"
+  },
+  "nav.signup": {
+   "text": "Sign Up",
+   "class": "general",
+   "status": "source"
+  },
+  "settings.language.title": {
+   "text": "Language",
+   "class": "general",
+   "status": "source"
+  },
+  "settings.language.help": {
+   "text": "Weespas uses the language you choose here for the app, text messages and notifications. It is never chosen from your location or network.",
+   "class": "general",
+   "status": "source"
+  },
+  "nav.trade": {
+   "text": "Trade",
+   "class": "general",
+   "status": "source"
+  },
+  "nav.home_link": {
+   "text": "weespas — home",
+   "class": "general",
+   "status": "source"
   }
  }
 }

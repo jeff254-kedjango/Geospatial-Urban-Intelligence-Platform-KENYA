@@ -49,6 +49,11 @@ def log_search(
     max_price: Optional[float] = None,
     result_count: int = 0,
 ) -> None:
+    # M17-B follow-up (2026-12-23, AC-17B-5): analytics keep the search centre at ~1.1 km (2 decimals) — the centre
+    # may be the person's device position ("use my location"); analytics never need more. Rows written before this
+    # change are NOT altered: their provenance is mixed (a typed place, a map centre or a device position).
+    latitude = round(float(latitude), 2) if latitude is not None else None
+    longitude = round(float(longitude), 2) if longitude is not None else None
     try:
         db.add(SearchLog(
             session_id=session_id,

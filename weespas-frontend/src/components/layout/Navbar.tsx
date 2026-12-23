@@ -16,6 +16,7 @@ import { useFavorites } from '../../hooks/useFavorites';
 import { useRoleApplicationBadge } from '../../hooks/useRoleApplicationBadge';
 import Icon from '../ui/Icon';
 import { LanguageSelector } from './LanguageSelector';
+import { useI18n } from '../../i18n/I18nProvider';
 import MegaMenu from './MegaMenu';
 import NavbarSearch from './NavbarSearch';
 import NotificationBell from './NotificationBell';
@@ -25,6 +26,7 @@ import './Navbar.css';
 
 const Navbar: React.FC = () => {
   const { isAuthenticated, user, token, isRestoring } = useAuth();
+  const { t } = useI18n();   // M17-A3: the shared shell's labels come from the catalogue
   // A returning visitor's stored sign-in is being confirmed: the bar keeps the SIGNED-IN shape (invisible, inert
   // placeholders of the same size), so nothing moves when the answer arrives (round 5, 2026-12-20). A visitor
   // without a stored sign-in is never "restoring" and gets the signed-out bar at once.
@@ -122,12 +124,12 @@ const Navbar: React.FC = () => {
 
   return (
     <>
-      <nav className={navClasses} aria-label="Main">
+      <nav className={navClasses} aria-label={t('nav.main')}>
         <div className="navbar__inner container">
           {/* Logo. The crosshair closes the wordmark, so it must read as one unit: the <span> is
               aria-hidden via Icon and sized in `em` by .brand-mark, and the accessible name stays
               plain "weespas" (screen readers must not announce a decorative glyph). */}
-          <Link to="/" className="navbar__logo" aria-label="weespas — home">
+          <Link to="/" className="navbar__logo" aria-label={t('nav.home_link')}>
             weespas
             <span className="brand-mark">
               <Icon name="crosshair" />
@@ -148,7 +150,7 @@ const Navbar: React.FC = () => {
               type="button"
               className="navbar__mobile-search"
               onClick={() => setSearchOpen(true)}
-              aria-label="Search"
+              aria-label={t('nav.search')}
               data-icon-motion="search"
             >
               <Icon name="search" size={22} />
@@ -159,12 +161,12 @@ const Navbar: React.FC = () => {
               <Link
                 to="/"
                 className={`navbar__icon-btn navbar__desktop-only${isHome ? ' navbar__icon-btn--active' : ''}`}
-                aria-label="Homes"
-                title="Homes"
+                aria-label={t('nav.homes')}
+                title={t('nav.homes')}
                 aria-current={isHome ? 'page' : undefined}
               >
                 <Icon name="grid" size={20} />
-                <span className="navbar__icon-label" aria-hidden="true">Homes</span>
+                <span className="navbar__icon-label" aria-hidden="true">{t('nav.homes')}</span>
               </Link>
 
               {restoring && <span className="navbar__icon-btn navbar__desktop-only navbar__reserve" aria-hidden="true" data-testid="navbar-reserve" />}
@@ -172,12 +174,12 @@ const Navbar: React.FC = () => {
                 <Link
                   to="/favorites"
                   className={`navbar__icon-btn navbar__desktop-only${onSaved ? ' navbar__icon-btn--active' : ''}`}
-                  aria-label="Favorites"
-                  title="Favorites"
+                  aria-label={t('nav.favorites')}
+                  title={t('nav.favorites')}
                   aria-current={onSaved ? 'page' : undefined}
                 >
                   <Icon name="heart" size={20} />
-                  <span className="navbar__icon-label" aria-hidden="true">Saved</span>
+                  <span className="navbar__icon-label" aria-hidden="true">{t('nav.saved')}</span>
                   {favoriteCount > 0 && (
                     <span className="navbar__badge">{favoriteCount > 9 ? '9+' : favoriteCount}</span>
                   )}
@@ -200,8 +202,8 @@ const Navbar: React.FC = () => {
                   className={`navbar__icon-btn navbar__help-trigger${helpOpen ? ' is-open' : ''}`}
                   aria-haspopup="true"
                   aria-expanded={helpOpen}
-                  aria-label="Services"
-                  title="Services"
+                  aria-label={t('nav.services')}
+                  title={t('nav.services')}
                   onClick={() => setHelpOpen((v) => !v)}
                   onFocus={openHelp}
                 >
@@ -222,7 +224,7 @@ const Navbar: React.FC = () => {
               <>
                 <span className="navbar__cta navbar__desktop-only navbar__reserve" aria-hidden="true">
                   <span className="navbar__cta-icon"><Icon name="store" size={16} /></span>
-                  Trade
+                  {t('nav.trade')}
                 </span>
                 <span className="navbar__desktop-only navbar__reserve" aria-hidden="true">
                   <span className="profile-menu"><span className="profile-menu__trigger"><span className="navbar__avatar" /></span></span>
@@ -234,7 +236,7 @@ const Navbar: React.FC = () => {
                 <Link to="/trade" className={`navbar__cta navbar__desktop-only${onTrade ? ' navbar__cta--active' : ''}`}
                       aria-current={onTrade ? 'page' : undefined} data-testid="navbar-trade">
                   <span className="navbar__cta-icon" aria-hidden="true"><Icon name="store" size={16} /></span>
-                  Trade
+                  {t('nav.trade')}
                 </Link>
                 <span className="navbar__desktop-only">
                   <ProfileMenu user={user} pendingBadge={adminPendingTotal} />
@@ -242,8 +244,8 @@ const Navbar: React.FC = () => {
               </>
             ) : (
               <>
-                <Link to="/login" className="navbar__link navbar__desktop-only">Login</Link>
-                <Link to="/register" className="navbar__link navbar__link--cta navbar__desktop-only">Sign Up</Link>
+                <Link to="/login" className="navbar__link navbar__desktop-only">{t('nav.login')}</Link>
+                <Link to="/register" className="navbar__link navbar__link--cta navbar__desktop-only">{t('nav.signup')}</Link>
               </>
             )}
 

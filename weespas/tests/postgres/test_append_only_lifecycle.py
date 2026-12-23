@@ -52,7 +52,9 @@ FOLLOWING_REVISIONS = ("f9a0b1c2d3e4", "a0b1c2d3e4f5", "b0c1d2e3f4a5", "c1d2e3f4
                        "f4a5b6c7d8e9",          # … and platform memos
                        "a5b6c7d8e9f0",          # … and the shop floor's verified authority (H13-SF)
                        "b6c7d8e9f0a1",          # … and its distinct capabilities (M13 / H13-SF)
-                       "c7d8e9f0a1b2")          # … and contact visibility (Owner direction of 2026-12-22)
+                       "c7d8e9f0a1b2",          # … and contact visibility (Owner direction of 2026-12-22)
+                       "d0e1f2a3b4c5",          # … and M17 (locale preference, location consent)
+                       "e1f2a3b4c5d6")          # … and its hardening (security store, location cleanup)
 TREE_HEAD = FOLLOWING_REVISIONS[-1]
 MIGRATION = REPO / "weespas/migrations/versions/e8f9a0b1c2d3_append_only_guards_on_existing_databases.py"
 

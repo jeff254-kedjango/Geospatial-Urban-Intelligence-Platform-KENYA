@@ -22,7 +22,7 @@ Always under the shared lock, lock **outside**, inside the private network names
 ```
 export E2E_JWT_KEY_DIR=<a directory OUTSIDE the repository with a throwaway insar_jwt_{private,public}.pem>   # see dev/audit/browser.sh
 export PE_SKIP_NPM_CI=1 PE_REPORTS=<evidence dir>/reports SWEEP_OUT=<evidence dir>/sweep
-flock "${PE_TEST_LOCK:-/tmp/pe-test.lock}" ci/netns.sh ci/test-e2e.sh pr \
+flock "${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock}" ci/netns.sh ci/test-e2e.sh pr \
     --config "$PWD/weespas-frontend/e2e/playwright.sweep.config.cjs" routes.sweep.cjs security.sweep.cjs
 ```
 

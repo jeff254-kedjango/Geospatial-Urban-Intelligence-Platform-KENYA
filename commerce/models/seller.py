@@ -273,6 +273,9 @@ class ShopSubscription(Base):
     phone_notified_at = Column(DateTime(timezone=True), nullable=True)
     # A subscription that predates the rule: when its follower was notified of the change (once per person).
     phone_change_notified_at = Column(DateTime(timezone=True), nullable=True)
+    # Follow-up 2026-12-23: when Weespas's confirmation was last CLEARED (its grant no longer held) — stamped by the
+    # database guard (core/rls_contact_visibility.py); a statement issued before it can never confirm the row again.
+    phone_confirmation_cleared_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         # the notice is recorded whole or not at all, and a confirmation exists only for an accepted notice

@@ -2112,3 +2112,13 @@ Evidence: `~/.local/share/pe-evidence/2026-12-23-hardening/` (PROGRESS.md lists 
 the Owner's PROVISIONING of the standing local databases for the new verifier function and key registration (a
 session never writes them): `PE/dev/env/upgrade.sh` does both (`commerce: register assertion key <kid>.pv
 (commerce-phone-visibility)`).
+
+## Update — 2026-12-23 (M17 follow-up): engineering decisions (derived — Owner direction 2026-12-22)
+
+| ID | Decision | Rests on |
+|---|---|---|
+| M17-LOC-ANON | An ANONYMOUS shop viewer's position is never stored by Commerce: no account choice can be verified for it server-side | 24 §3.1 ("never … without the required authority, the person's choice"); the Owner's follow-up instruction ("frontend state alone is not an authorization boundary") |
+| M17-LOC-CLEAN | Historical browser coordinates without a recorded consent are cleared (Weespas sessions, Commerce shop views); IP-derived rows and search logs (mixed provenance) are left; the cleanup is irreversible and counted | the follow-up instruction (scoped cleanup, no fabricated consent); OD-24 safe default does not keep data collected without a basis |
+| CV-REPLAY | A phone-visibility statement issued before the row's last clearing is refused; the one-second resolution of `iat` leaves a sub-second replay window, accepted so the immediate re-report after a clear confirms | the follow-up instruction (deterministic replay behaviour) |
+| H17-BASELINE | A drift baseline is valid only with a named reviewer, a source and a content digest; it is never produced by a scan; none exists yet — scans report MISSING_BASELINE until the Owner reviews and commits the three files | the follow-up instruction ("never automatically bless the current database") |
+| TEST-LOCK | The host-wide test lock is `~/.local/share/pe-test-coordination/host-wide.lock` | the Owner's instruction of 2026-12-23 |

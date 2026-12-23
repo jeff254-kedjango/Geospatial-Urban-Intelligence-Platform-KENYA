@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # dev/bench/commerce-shop-load.sh — ONE shop under load through the real Commerce API on a DISPOSABLE stack.
 #
-#   flock "${PE_TEST_LOCK:-/tmp/pe-test.lock}" dev/bench/commerce-shop-load.sh <out.json> [harness args…]
+#   flock "${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock}" dev/bench/commerce-shop-load.sh <out.json> [harness args…]
 #       e.g. … out.json --seconds 180 --customers 20 --staff 3 --workers 4        (the load run)
 #            … out.json --seconds 600 --think 0.5                                  (the endurance pass)
 #            … out.json --seconds 60 --catalogue 5000                              (lists at catalogue scale)
@@ -54,7 +54,7 @@ env COMMERCE_ENV=development DATABASE_SCHEMA_STARTUP=verify DATABASE_URL="$app_u
 rc=$?
 cp "$PE_REPORTS/postgres-load.log" "${out%.json}.postgres.log" 2>/dev/null
 {
-  echo "command: flock \${PE_TEST_LOCK:-/tmp/pe-test.lock} dev/bench/commerce-shop-load.sh $out $*"
+  echo "command: flock \${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock} dev/bench/commerce-shop-load.sh $out $*"
   echo "cwd: $PE_REPO_ROOT"
   echo "tree: $(git -C "$PE_REPO_ROOT" rev-parse --short HEAD) + changed paths:"; git -C "$PE_REPO_ROOT" status --short | sed 's/^/  /'
   echo "database class: DISPOSABLE (PostgreSQL $PE_PG_MAJOR + PostGIS, ci/lib.sh pe_start_pg, fsync=off; application as commerce_app; disposable Redis)"

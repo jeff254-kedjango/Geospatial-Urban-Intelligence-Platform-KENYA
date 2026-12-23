@@ -43,6 +43,8 @@ celery_app = Celery(
         "PE.weespas.services.policy_tasks",
         # InSAR footprint-verification of a listing on upload (→ status + inbox)
         "PE.weespas.services.insar_verify_tasks",
+        # M17-H17 follow-up: the scheduled database-boundary scan of weespas / commerce / twin
+        "PE.weespas.services.security_scan_tasks",
         # Monitoring — the beat → broker → worker heartbeat (ops/monitoring/probe.py)
         "PE.weespas.services.monitoring_tasks",
         # Property documents — the daily floor-plan retention sweep (reminders + the six-month rule)
@@ -95,6 +97,7 @@ celery_app.conf.update(
         "feeds.*":        {"queue": "feeds"},
         "media.*":        {"queue": "media"},
         "session.*":      {"queue": "default"},
+        "security.*":     {"queue": "default"},
         # Legacy task names from the original 2 modules — keep on default
         # so existing image/video uploads continue to work unchanged.
         "process_property_image":         {"queue": "media"},
@@ -133,6 +136,8 @@ celery_app.conf.update(
         # "Engineer certified" is derived from the recorded structural judgement of the linked building
         # (services/engineer_certification.py); the write-time recompute is repeated here for links that changed.
         "engineer-certification-reconcile": {"task": "feeds.reconcile_engineer_certification", "schedule": timedelta(minutes=10)},
+        # M17-H17 follow-up: every PE database's security boundary, against the role model and the reviewed baseline
+        "security-drift-scan":        {"task": "security.drift_scan",            "schedule": timedelta(minutes=int(__import__("os").environ.get("SECURITY_DRIFT_INTERVAL_MIN", "60") or 60))},
         # ---- InSAR: listings whose upload-time verification never ran (Redis / broker outage) or found the InSAR
         # database offline. Bounded (50 per run), idempotent, one notification per listing and result.
         "insar-verify-unverified":    {"task": "insar.verify_unverified_listings", "schedule": timedelta(minutes=10)},

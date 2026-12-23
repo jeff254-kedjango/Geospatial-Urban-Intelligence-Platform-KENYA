@@ -41,6 +41,7 @@ from PE.commerce.models.seller import Seller, Shop
 from PE.commerce.schemas import shop_views as shop_view_schemas
 from PE.commerce.services import live_viewers as live_svc
 from PE.commerce.services import shop_views as svc
+from PE.commerce.services import weespas_client
 from PE.commerce.services.operations import OperationError, http_error
 from PE.commerce.core.permissions import OWNER_ACCOUNT, SELF, declare
 
@@ -127,6 +128,14 @@ def record_heartbeat(
     except tenancy.ScopeError as e:
         raise HTTPException(status_code=422, detail=str(e))
     _shop_exists_or_404(db, shop_id)
+    # M17-B follow-up: a position is stored ONLY for a signed-in viewer whose ACCOUNT chose "Allow location" for
+    # shop_insights (asked of Weespas — the client's own word is not consent); an anonymous viewer's position is never
+    # stored (no account choice can be verified); a refusal also clears what this viewer had stored before.
+    basis = None
+    if body.last_lat is not None and body.last_lng is not None and principal is not None:
+        basis = weespas_client.location_consent_basis(principal.sub)
+        if basis is None:
+            svc.clear_viewer_locations(db, principal.sub)
     try:
         outcome = svc.record_heartbeat(
             db,
@@ -135,8 +144,9 @@ def record_heartbeat(
             viewer_uuid=principal.sub if principal else None,
             now=datetime.now(timezone.utc),
             viewing_listing_id=body.viewing_listing_id,
-            last_lat=body.last_lat,
-            last_lng=body.last_lng,
+            last_lat=body.last_lat if basis else None,
+            last_lng=body.last_lng if basis else None,
+            location_basis=basis,
         )
     except svc.HeartbeatError as e:
         raise HTTPException(status_code=422, detail=str(e))
@@ -144,6 +154,20 @@ def record_heartbeat(
         was_new_visit=outcome.was_new_visit,
         last_heartbeat_at=outcome.event.last_heartbeat_at,
     )
+
+
+@router.delete("/me/view-locations")
+@declare(SELF)
+def clear_my_view_locations(
+    db: Session = Depends(scoped_db),
+    principal: CommercePrincipal = Depends(get_current_principal),
+) -> dict:
+    """M17-B follow-up: the signed-in person withdraws shop_insights — every position of THEIR shop views is cleared
+    (called by Weespas as the person when they turn the choice off; row security + the location guard confine it to
+    their own rows and to the two position columns)."""
+    cleared = svc.clear_viewer_locations(db, principal.sub)          # (scoped_db bound this principal)
+    db.commit()
+    return {"cleared": cleared}
 
 
 # ---------------------------------------------------------------------------

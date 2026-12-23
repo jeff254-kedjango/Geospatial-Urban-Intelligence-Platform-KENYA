@@ -490,7 +490,9 @@ def test_cv14_the_sqlite_upgrade_keeps_every_follow_and_exposes_none(tmp_path):
         database._upgrade_sqlite_contact_visibility(engine)
     with engine.connect() as conn:
         columns = [r[1] for r in conn.exec_driver_sql("PRAGMA table_info(shop_subscriptions)")]
-        assert [n for n, *_ in database.CONTACT_VISIBILITY_COLUMNS] == columns[-5:]
+        # (follow-up 2026-12-23: a sixth column, phone_confirmation_cleared_at — the list is the source of truth)
+        n = len(database.CONTACT_VISIBILITY_COLUMNS)
+        assert [c for c, *_ in database.CONTACT_VISIBILITY_COLUMNS] == columns[-n:]
         rows = conn.execute(text("SELECT id, user_uuid, shop_id, phone_notice_version, phone_notice_accepted_at, "
                                  "phone_notice_source, phone_notified_at, phone_change_notified_at "
                                  "FROM shop_subscriptions ORDER BY id")).all()

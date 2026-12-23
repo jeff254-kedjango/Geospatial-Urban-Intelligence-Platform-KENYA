@@ -54,8 +54,11 @@ def test_role_model_counts_and_shape():
         assert all(r.startswith("x_") for r in pm.all_roles) and len(pm.all_roles) == len(m.all_roles)
     assert P.COMMERCE.extensions == ("postgis", "pg_trgm")
     # property_document_access_log: the record of every document access and action (c1d2e3f4a5b6).
+    # M17 (2026-12-23): the location-choice history, the security events, the scan runs and the privacy-cleanup
+    # evidence (models/location_consent.py, models/security_events.py) are append-only too.
     assert set(P.WEESPAS.append_only) == {"notification_audit", "payment_ledger", "property_document_events",
-                                          "property_document_access_log"}
+                                          "property_document_access_log", "location_consent_events",
+                                          "security_events", "security_scan_runs", "privacy_cleanup_events"}
     # business_identity_events: the append-only audit of Commerce WP-C7 (M7, commit 3a43f04). The pin had not followed
     # the model — this suite failed on that commit as it stood.
     # building_reviewer_designations: append-only and migration-only since OD-27 / OD-28 (2026-12-05).
@@ -95,6 +98,9 @@ def test_role_model_counts_and_shape():
         # a row guard (UPDATE, DELETE) and a statement guard (TRUNCATE): together the same three events
         "property_document_events": {P.ROW_BEFORE_UPDATE_DELETE_TGTYPE, P.STATEMENT_BEFORE_TRUNCATE_TGTYPE},
         "property_document_access_log": {P.ROW_BEFORE_UPDATE_DELETE_TGTYPE, P.STATEMENT_BEFORE_TRUNCATE_TGTYPE},
+        # M17: one statement trigger each (UPDATE, DELETE, TRUNCATE)
+        "location_consent_events": {P.APPEND_ONLY_TGTYPE}, "security_events": {P.APPEND_ONLY_TGTYPE},
+        "security_scan_runs": {P.APPEND_ONLY_TGTYPE}, "privacy_cleanup_events": {P.APPEND_ONLY_TGTYPE},
     }
     assert (P.ROW_BEFORE_UPDATE_DELETE_TGTYPE | P.STATEMENT_BEFORE_TRUNCATE_TGTYPE) & ~1 == P.APPEND_ONLY_TGTYPE
 

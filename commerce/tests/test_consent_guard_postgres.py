@@ -21,6 +21,9 @@ its OWN subscription — ``phone_notice_version``, ``phone_notice_accepted_at``,
            number; unfollow withdraws it; a Weespas answer without a statement leaves the follow PENDING (nothing
            exposed) and the next read confirms it once the statement comes
     CG-9   the guard is part of the model start-up checks, and the notice version is one value in both places
+    CG-10  (follow-up) a statement issued before a clear cannot re-confirm the row; the clearing time is the database's
+    CG-11  (follow-up) the rule-change notice confirms only a follow from before the rule, created before the statement
+    CG-12  (follow-up) a database failure propagates — it is never reported as an ordinary pending confirmation
 """
 from __future__ import annotations
 
@@ -369,3 +372,75 @@ def test_cg9_the_guard_is_checked_at_start_up_and_the_notice_version_is_one_valu
     # nothing of pe_auth is readable by the runtime role: it cannot see, let alone use, a private key (there is none)
     assert rows(it, "SELECT has_table_privilege(:r, 'pe_auth.issuer_key', 'SELECT')", r=it.role("commerce_app")) == [
         (False,)]
+
+
+# ---- follow-up 2026-12-23: replay after a clear, the row-scoped rule-change notice, failures stay failures ----------
+
+def test_cg10_a_statement_issued_before_a_clear_cannot_re_confirm_the_row(it, weespas):
+    who = _person(weespas)
+    sid = _follow(it, weespas, who)                                       # confirmed by the legitimate path
+    signer, _ = weespas_api_test_key()
+    claims = {"pvk": "granted", "shp": it.a, "ref": sid, "nv": cv.NOTICE_VERSION}
+    captured = signer.statement(audience=A.AUD_COMMERCE, purpose=A.PURPOSE_PHONE_VISIBILITY, subject=who,
+                                extra=claims, now=time.time() - 5)        # captured before the clear
+    s = _As(it, who)
+    try:
+        assert s.try_("UPDATE shop_subscriptions SET phone_notified_at = NULL WHERE id = :i", i=sid) is None
+        stamped = s.conn.execute(text("SELECT phone_confirmation_cleared_at IS NOT NULL FROM shop_subscriptions "
+                                      "WHERE id = :i"), {"i": sid}).scalar()
+        assert stamped is True                                            # the database stamped the clear
+        assert s.try_(CONFIRM, statement_jws=captured, i=sid) in REFUSED  # replay: refused
+        assert s.try_("UPDATE shop_subscriptions SET phone_confirmation_cleared_at = NULL WHERE id = :i",
+                      i=sid) in REFUSED                                   # the clearing time cannot be erased
+        fresh = signer.statement(audience=A.AUD_COMMERCE, purpose=A.PURPOSE_PHONE_VISIBILITY, subject=who,
+                                 extra=claims, now=time.time() + 2)
+        assert s.try_(CONFIRM, statement_jws=fresh, i=sid) is None        # Weespas's new statement: accepted
+    finally:
+        s.close()
+
+
+def test_cg11_the_rule_change_notice_is_row_scoped_to_follows_from_before_the_rule(it, weespas):
+    who = _person(weespas)
+    accepted_sid = _follow(it, weespas, who)                              # a follow WITH an accepted notice
+    late_sid = "cg11-" + uuid.uuid4().hex
+    with it.engine("owner").begin() as c:                                 # a pre-rule follow, but created NOW
+        c.execute(text("INSERT INTO shop_subscriptions (id, user_uuid, shop_id) VALUES (:i, :u, :s)"),
+                  {"i": late_sid, "u": who, "s": it.b})
+    signer, _ = weespas_api_test_key()
+    old_statement = signer.statement(audience=A.AUD_COMMERCE, purpose=A.PURPOSE_PHONE_VISIBILITY, subject=who,
+                                     extra={"pvk": "rule_change"}, now=time.time() - 100)
+    told = "UPDATE shop_subscriptions SET phone_change_notified_at = now() WHERE id = :i"
+    s = _As(it, who)
+    try:
+        assert s.try_(told, statement_jws=statement("rule_change", who), i=accepted_sid) in REFUSED   # not legacy
+        assert s.try_(told, statement_jws=old_statement, i=late_sid) in REFUSED      # created after the statement
+        assert s.try_(told, statement_jws=statement("rule_change", who), i=late_sid) is None
+    finally:
+        s.close()
+
+
+def test_cg12_a_database_failure_is_not_reported_as_pending(it, weespas, monkeypatch):
+    """_record_confirmation: a guard refusal (42501 / 28000) is an ordinary "not confirmed"; any other database error
+    propagates (before: every DBAPIError became a harmless-looking pending state)."""
+    from sqlalchemy.exc import DBAPIError as _DBAPIError
+
+    class _Orig(Exception):
+        pgcode = "53300"                                                  # too_many_connections
+    who = _person(weespas)
+    weespas.statements = False
+    sid = _follow(it, weespas, who)
+    weespas.statements = True
+    from sqlalchemy.orm import Session as _S
+    eng = create_engine(it.url(it.role("commerce_app")))
+    sess = _S(bind=eng)
+    try:
+        establish(it, sess.connection(), who)
+
+        def boom(*a, **k):
+            raise _DBAPIError("UPDATE …", {}, _Orig())
+        monkeypatch.setattr(cv, "_with_statement", boom)
+        with pytest.raises(_DBAPIError):
+            cv._record_confirmation(sess, sid, who, _granted(who, sid, it.a))
+    finally:
+        sess.close()
+        eng.dispose()

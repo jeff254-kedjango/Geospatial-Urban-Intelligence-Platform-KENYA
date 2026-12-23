@@ -189,6 +189,198 @@
    "class": "privacy",
    "status": "machine",
    "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.purpose.shop_insights.title": {
+   "text": "አካባቢዎን ከሚጎበኟቸው ሱቆች ጋር ያጋሩ",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.purpose.shop_insights.body": {
+   "text": "ሱቅን ሲመለከቱ Weespas ያሉበትን ሰፈር (በግምት ወደ 1 ኪ.ሜ ተጠጋግቶ) ለዚያ ሱቅ ሊያሳይ ይችላል — ትክክለኛ አካባቢዎን በፍጹም አይደለም፤ ስምዎ የሚታየው ቅንብርዎ በሚፈቅደው መጠን ብቻ ነው። ይህ ከአቅራቢያ ውጤቶች የተለየ ነው።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.granted.title": {
+   "text": "{shop} አሁን የስልክ ቁጥርዎን ማየት ይችላል",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.granted.body": {
+   "text": "ለ{shop} ተመዝግበዋል፤ ስለዚህ የሚያስተዳድሩት ሙሉ የስልክ ቁጥርዎን ማየት ይችላሉ። ይህን በማንኛውም ጊዜ ማንሳት ይችላሉ፦ ከሱቁ ምዝገባዎን ያቋርጡ ወይም ያግዱት፤ ከዚያ ቁጥርዎን ማየት አይችልም። ሁለቱንም ለማድረግ “ቁጥሬን ማን ማየት ይችላል” ይክፈቱ።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.rule_change.title": {
+   "text": "የሚከተሏቸው ሱቆች እና የስልክ ቁጥርዎ",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.rule_change.body": {
+   "text": "ለሱቅ መመዝገብ አሁን ያ ሱቅ የስልክ ቁጥርዎን እንዲያይ ያስችለዋል። ቀድሞ የሚከተሏቸው ሱቆች ካልተስማሙ ሊያዩት አይችሉም። ሱቅን መከተል ለመቀጠልና ቁጥርዎን ለማጋራት፣ ወይም መከተል ለማቆም “ቁጥሬን ማን ማየት ይችላል” ይክፈቱ። ይህን ለማንሳት በማንኛውም ጊዜ ምዝገባ ማቋረጥ ወይም ሱቅን ማገድ ይችላሉ።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.in_app.title": {
+   "text": "ከ{shop} የተላከ ደረሰኝዎ",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.in_app.body": {
+   "text": "ደረሰኝዎ ዝግጁ ነው። በWeespas መለያዎ ውስጥ ይክፈቱት።",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.push.title": {
+   "text": "ደረሰኝ ከ{shop}",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.push.body": {
+   "text": "ደረሰኝዎ በWeespas ዝግጁ ነው።",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.sms.body": {
+   "text": "Weespas፦ ከ{shop} የተላከ ደረሰኝዎ ዝግጁ ነው። ለማየት ወደ Weespas ይግቡ።",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.whatsapp.body": {
+   "text": "ከ{shop} የተላከ ደረሰኝዎ ዝግጁ ነው። ለማየት Weespas ይክፈቱ።",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.awaiting_acceptance.title": {
+   "text": "አዲስ ትዕዛዝ በ{shop} እየጠበቀዎት ነው",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.awaiting_acceptance.body": {
+   "text": "ሱቅዎ ተዘግቷል። ትዕዛዙን ከ{deadline} በፊት ይቀበሉ፤ አለበለዚያ በራስ-ሰር ይሰረዛል።",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.declined.title": {
+   "text": "{shop} ትዕዛዝዎን አልተቀበለም",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.declined.body": {
+   "text": "የሱቁን ምክንያት ለማየት ትዕዛዙን ይክፈቱ። ክምችቱ ተለቋል።",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.cancelled_by_shop.title": {
+   "text": "{shop} ትዕዛዝዎን ሰርዟል",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.cancelled_by_shop.body": {
+   "text": "የሱቁን ምክንያት ለማየት ትዕዛዙን ይክፈቱ።",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.expired.title": {
+   "text": "በ{shop} ያለው ትዕዛዝዎ ተሰርዟል",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.expired.body": {
+   "text": "ሱቁ ተዘግቶ ስለነበርና በ5 ደቂቃ ውስጥ ስላልተቀበለ ትዕዛዙ በራስ-ሰር ተሰርዟል።",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.main": {
+   "text": "ዋና",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.search": {
+   "text": "ፈልግ",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.homes": {
+   "text": "ቤቶች",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.favorites": {
+   "text": "ተወዳጆች",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.saved": {
+   "text": "የተቀመጡ",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.services": {
+   "text": "አገልግሎቶች",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.login": {
+   "text": "ግባ",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.signup": {
+   "text": "ተመዝገብ",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "settings.language.title": {
+   "text": "ቋንቋ",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "settings.language.help": {
+   "text": "Weespas እዚህ የመረጡትን ቋንቋ ለመተግበሪያው፣ ለአጭር መልዕክቶችና ለማሳወቂያዎች ይጠቀማል። ከአካባቢዎ ወይም ከአውታረ መረብዎ በፍጹም አይመረጥም።",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.trade": {
+   "text": "ንግድ",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.home_link": {
+   "text": "weespas — መነሻ",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
   }
  }
 }

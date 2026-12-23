@@ -218,7 +218,9 @@ WEESPAS = RoleModel(
     # property_document_events (b0c1d2e3f4a5): the history a document's availability to users is computed
     # from, and on which the six-month floor-plan rule decides a deletion. property_document_access_log
     # (c1d2e3f4a5b6): the record of every document access, refusal and action.
-    append_only=("notification_audit", "payment_ledger", "property_document_events", "property_document_access_log"),
+    append_only=("notification_audit", "payment_ledger", "property_document_events", "property_document_access_log",
+                 # M17 (d0e1f2a3b4c5, e1f2a3b4c5d6): location choices, security events, scan runs, cleanup evidence
+                 "location_consent_events", "security_events", "security_scan_runs", "privacy_cleanup_events"),
     # c1d2e3f4a5b6: the property documents are under row-level security (WEESPAS_ROW_SECURITY below); the
     # session authority has no purpose there, so it holds no SELECT on them at all.
     restricted_read=("property_documents", "property_document_events", "property_document_access_log",
@@ -230,6 +232,21 @@ WEESPAS = RoleModel(
     guards=(
         Guard("notification_audit", "trg_notification_audit_no_update", "notification_audit_append_only",
               APPEND_ONLY_TGTYPE),
+        # M17 (d0e1f2a3b4c5): the location-choice history; M17 follow-up (e1f2a3b4c5d6): the security store
+        Guard("location_consent_events", "trg_location_consent_events_append_only",
+              "location_consent_events_append_only", APPEND_ONLY_TGTYPE),
+        Guard("security_events", "trg_security_events_append_only", "security_events_append_only", APPEND_ONLY_TGTYPE),
+        Guard("security_scan_runs", "trg_security_scan_runs_append_only", "security_scan_runs_append_only",
+              APPEND_ONLY_TGTYPE),
+        Guard("privacy_cleanup_events", "trg_privacy_cleanup_events_append_only", "privacy_cleanup_events_append_only",
+              APPEND_ONLY_TGTYPE),
+        Guard("security_alerts", "trg_security_alerts_guard", "security_alerts_guard", ROW_BEFORE_UPDATE_DELETE_TGTYPE),
+        Guard("security_alerts", "trg_security_alerts_no_truncate", "security_alerts_guard",
+              STATEMENT_BEFORE_TRUNCATE_TGTYPE),
+        Guard("ai_tool_approvals", "trg_ai_tool_approvals_guard", "ai_tool_approvals_guard",
+              ROW_BEFORE_UPDATE_DELETE_TGTYPE),
+        Guard("ai_tool_approvals", "trg_ai_tool_approvals_no_truncate", "ai_tool_approvals_guard",
+              STATEMENT_BEFORE_TRUNCATE_TGTYPE),
         Guard("payment_ledger", "trg_payment_ledger_no_update", "payment_ledger_append_only",
               APPEND_ONLY_TGTYPE),
         # A ROW guard plus a TRUNCATE guard, not one statement trigger: the table's foreign keys carry
@@ -575,6 +592,8 @@ COMMERCE = RoleModel(
         # the Weespas API's signed statement naming it — for every writer, the follower's own update included.
         Guard("shop_subscriptions", "trg_shop_subscriptions_consent_guard", "shop_subscription_consent_guard",
               1 | 2 | 4 | 16),
+        # M17-B follow-up: outside its heartbeat session a view row may only LOSE its position
+        Guard("shop_view_events", "trg_shop_view_location_guard", "shop_view_location_guard", 1 | 2 | 16),
         # H17-01 (2026-12-23; commerce/core/rls_financial.py "the delivery work tables", core/rls_acceptance.py): the
         # work row of a receipt event / an order notice is written by the database WITH the event (the AFTER INSERT
         # trigger on the event table — without it a committed event would never be delivered), and the work table's

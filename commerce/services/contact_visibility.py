@@ -169,18 +169,36 @@ def _record_confirmation(db: Session, subscription_id: str, user_uuid: str, stat
     try:
         _with_statement(db, statement)
         # only the row that was reported, and only while its notice stands (an unfollow in between: no row)
-        db.query(ShopSubscription).filter(
+        updated = db.query(ShopSubscription).filter(
             ShopSubscription.id == subscription_id, ShopSubscription.user_uuid == user_uuid,
             ShopSubscription.phone_notice_accepted_at.isnot(None),
             ShopSubscription.phone_notified_at.is_(None),
         ).update({ShopSubscription.phone_notified_at: utcnow()}, synchronize_session=False)
         db.commit()
-        return True
     except DBAPIError as exc:
         db.rollback()
+        if not _guard_refusal(exc):
+            raise                       # (follow-up 2026-12-23) a database FAILURE is not a "pending" answer
         logger.warning("contact_visibility.confirmation_refused subscription=%s sqlstate=%s", subscription_id,
                        getattr(getattr(exc, "orig", None), "pgcode", None))
         return False
+    if updated == 1:
+        return True
+    # nothing updated: either a simultaneous report confirmed it first (deterministic: confirmed) or the row is gone /
+    # its notice was not accepted (not confirmed) — read it, never assume
+    row = db.query(ShopSubscription.phone_notified_at).filter(ShopSubscription.id == subscription_id,
+                                                             ShopSubscription.user_uuid == user_uuid).first()
+    db.commit()
+    return bool(row and row[0] is not None)
+
+
+# The SQLSTATEs the consent guard and the statement verifier refuse with (core/rls_contact_visibility.py,
+# ops/db/assertions.py): an ordinary "not confirmed" — everything else is a failure and propagates (503 upstream).
+_REFUSAL_SQLSTATES = ("42501", "28000")
+
+
+def _guard_refusal(exc: DBAPIError) -> bool:
+    return getattr(getattr(exc, "orig", None), "pgcode", None) in _REFUSAL_SQLSTATES
 
 
 def _report_grant(db: Session, *, subscription_id: str, user_uuid: str, shop_id: str, shop_name: str,
@@ -363,9 +381,12 @@ def my_visibility(db: Session, user_uuid: str) -> dict:
                         ShopSubscription.phone_change_notified_at.is_(None),
                     ).update({ShopSubscription.phone_change_notified_at: utcnow()}, synchronize_session=False)
                     db.commit()
-                except DBAPIError:
+                except DBAPIError as exc:
                     db.rollback()
-                    logger.warning("contact_visibility.rule_change_record_refused")
+                    if not _guard_refusal(exc):
+                        raise
+                    logger.warning("contact_visibility.rule_change_record_refused sqlstate=%s",
+                                   getattr(getattr(exc, "orig", None), "pgcode", None))
 
     def item(s: dict) -> dict:
         return {**s["card"], "subscribed_at": s["created_at"], "notice_version": s["version"],

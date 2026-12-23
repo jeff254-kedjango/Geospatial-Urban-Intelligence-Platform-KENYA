@@ -370,7 +370,8 @@ def _viewers(db_session, shop_id, n, now, tag):
     reverse_geocode.ensure_seeded(db_session)                   # the neighbourhood rectangles (as at start-up)
     rows = [{"id": f"{tag}-{i:05d}", "shop_id": shop_id, "viewer_uuid": None, "session_id": f"{tag}-s-{i:05d}",
              "viewed_at": now - timedelta(seconds=30), "last_heartbeat_at": now - timedelta(microseconds=i),
-             "source": "storefront_page", "last_lat": -1.2921 + (i % 7) * 0.004, "last_lng": 36.8219 - (i % 5) * 0.004}
+             "source": "storefront_page", "last_lat": -1.2921 + (i % 7) * 0.004, "last_lng": 36.8219 - (i % 5) * 0.004,
+             "location_consent_basis": "shop_insights:2026-12-23"}       # (M17-B: a stored position carries its basis)
             for i in range(n)]
     db_session.execute(insert(ShopViewEvent), rows)
     db_session.commit()

@@ -8,14 +8,14 @@ engineering evidence; it is not Owner acceptance and not a real-world validation
 How to reproduce (each under the shared lock, from the repository root):
 
 ```
-flock "${PE_TEST_LOCK:-/tmp/pe-test.lock}" bash dev/audit/runner.sh commerce-postgres <log> <junit> \
+flock "${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock}" bash dev/audit/runner.sh commerce-postgres <log> <junit> \
     tests/test_h16_shop_concurrency_postgres.py tests/test_h16_money_concurrency_postgres.py \
     tests/test_h16_engagement_concurrency_postgres.py tests/test_h16_bounds.py tests/test_h16_query_budget.py
-flock "${PE_TEST_LOCK:-/tmp/pe-test.lock}" bash dev/audit/runner.sh commerce-sqlite <log> <junit> \
+flock "${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock}" bash dev/audit/runner.sh commerce-sqlite <log> <junit> \
     tests/test_h16_bounds.py tests/test_h16_query_budget.py
-flock "${PE_TEST_LOCK:-/tmp/pe-test.lock}" dev/bench/commerce-shop-load.sh <out.json> --seconds 240 [--profile]   # load
-flock "${PE_TEST_LOCK:-/tmp/pe-test.lock}" dev/bench/commerce-shop-load.sh <out.json> --seconds 600 --think 0.5   # endurance
-flock "${PE_TEST_LOCK:-/tmp/pe-test.lock}" ci/netns.sh ci/test-e2e.sh pr concurrent-checkout.e2e.cjs      # browsers
+flock "${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock}" dev/bench/commerce-shop-load.sh <out.json> --seconds 240 [--profile]   # load
+flock "${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock}" dev/bench/commerce-shop-load.sh <out.json> --seconds 600 --think 0.5   # endurance
+flock "${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock}" ci/netns.sh ci/test-e2e.sh pr concurrent-checkout.e2e.cjs      # browsers
 ```
 
 `H16_ROUNDS` (default 20) is how many times each race is repeated. The races release 6–40 threads from a barrier, each

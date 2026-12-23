@@ -189,6 +189,198 @@
    "class": "privacy",
    "status": "machine",
    "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.purpose.shop_insights.title": {
+   "text": "La wadaag aaggaaga dukaamada aad booqato",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.purpose.shop_insights.body": {
+   "text": "Marka aad eegayso dukaan, Weespas waxay u muujin kartaa dukaankaas xaafadda aad joogto (qiyaastii 1 km) — weligeed goobtaada saxda ah ma aha; magacaaga waxaa la muujiyaa sida dejintaadu oggolaato. Tani way ka duwan tahay natiijooyinka dhow.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.granted.title": {
+   "text": "{shop} hadda wuu arki karaa lambarkaaga telefoonka",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.granted.body": {
+   "text": "Waxaad iska diiwaangelisay {shop}, sidaa darteed dadka maamula waxay arki karaan lambarkaaga oo dhammaystiran. Waxaad tan ka noqon kartaa wakhti kasta: ka bax dukaanka ama xannib, mana arki doono lambarkaaga. Fur “Yaa arki kara lambarkayga” si aad mid ka mid ah u samayso.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.rule_change.title": {
+   "text": "Dukaamada aad raacdo iyo lambarkaaga telefoonka",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.rule_change.body": {
+   "text": "Isdiiwaangelinta dukaan hadda waxay u oggolaanaysaa dukaankaas inuu arko lambarkaaga. Dukaamada aad horey u raacday ma arki karaan haddii aadan oggolaan. Fur “Yaa arki kara lambarkayga” si aad u sii raacdo dukaan oo ula wadaagto lambarkaaga, ama aad u joojiso raacitaankiisa. Waxaad wakhti kasta ka bixi kartaa ama xannibi kartaa dukaan si aad tan uga noqoto.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.in_app.title": {
+   "text": "Rasiidkaaga ka yimid {shop}",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.in_app.body": {
+   "text": "Rasiidkaagu waa diyaar. Ku fur akoonkaaga Weespas.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.push.title": {
+   "text": "Rasiid ka yimid {shop}",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.push.body": {
+   "text": "Rasiidkaagu waa diyaar Weespas.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.sms.body": {
+   "text": "Weespas: rasiidkaaga {shop} waa diyaar. Gal Weespas si aad u aragto.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.whatsapp.body": {
+   "text": "Rasiidkaaga {shop} waa diyaar. Fur Weespas si aad u aragto.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.awaiting_acceptance.title": {
+   "text": "Dalab cusub ayaa kugu sugaya {shop}",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.awaiting_acceptance.body": {
+   "text": "Dukaankaagu waa xiran yahay. Aqbal dalabka ka hor {deadline} haddii kale si toos ah ayaa loo joojinayaa.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.declined.title": {
+   "text": "{shop} wuu diiday dalabkaaga",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.declined.body": {
+   "text": "Fur dalabka si aad u aragto sababta dukaanka. Alaabtiisii waa la sii daayay.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.cancelled_by_shop.title": {
+   "text": "{shop} wuu joojiyay dalabkaaga",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.cancelled_by_shop.body": {
+   "text": "Fur dalabka si aad u aragto sababta dukaanka.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.expired.title": {
+   "text": "Dalabkaaga {shop} waa la joojiyay",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.expired.body": {
+   "text": "Dukaanku wuu xirnaa mana aqbalin 5 daqiiqo gudahood, sidaa darteed dalabka si toos ah ayaa loo joojiyay.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.main": {
+   "text": "Ugu muhiimsan",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.search": {
+   "text": "Raadi",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.homes": {
+   "text": "Guryo",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.favorites": {
+   "text": "La jecel",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.saved": {
+   "text": "La kaydiyay",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.services": {
+   "text": "Adeegyo",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.login": {
+   "text": "Gal",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.signup": {
+   "text": "Isdiiwaangeli",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "settings.language.title": {
+   "text": "Luqadda",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "settings.language.help": {
+   "text": "Weespas waxay u isticmaashaa luqadda aad halkan ka doorato app-ka, fariimaha qoraalka iyo ogeysiisyada. Weligeed lagama doorto goobtaada ama shabakaddaada.",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.trade": {
+   "text": "Ganacsi",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.home_link": {
+   "text": "weespas — bogga hore",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
   }
  }
 }

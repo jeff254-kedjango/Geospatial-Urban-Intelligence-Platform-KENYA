@@ -305,6 +305,10 @@ from PE.commerce.core.rls_operations import OPERATED_SHOPS as _OPERATED_SHOPS  #
 POLICIES = POLICIES + (
     Policy("shop_subscriptions", "pe_operator_read", "SELECT", using="shop_id IN " + _OPERATED_SHOPS),
     Policy("shop_subscriptions", "pe_user_update", "UPDATE", using=f"user_uuid = {P}", check=f"user_uuid = {P}"),
+    # M17-B follow-up: a signed-in viewer clears ITS positions on every one of its view rows (the guard of
+    # core/rls_contact_visibility.py lets nothing else change through this path)
+    Policy("shop_view_events", "pe_viewer_location_clear", "UPDATE", using=f"viewer_uuid = {P}",
+           check=f"viewer_uuid = {P}"),
 )
 # … and WHICH columns the follower's own update may change, and how (hardening 2026-12-23): the policy above decides
 # whose row it is; core/rls_contact_visibility.py's guard decides that the consent record is written once, stamped by

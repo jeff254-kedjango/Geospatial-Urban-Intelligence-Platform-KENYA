@@ -115,3 +115,14 @@ migration timelines (03-2025) · Global Risk Institute Quantum Threat Timeline 2
 (vendor) · C2PA / Pixel content credentials (vendor) · EU AI Act Digital Omnibus (2nd-hand). Full URLs:
 `~/.local/share/pe-evidence/2026-12-23-hardening/M17-research/threat-landscape-sources.md`. Several 2026 figures came
 through secondary sites and are marked so; they are context, never an acceptance threshold.
+
+## 7. Follow-up — 2026-12-23 (status changes; tests NOT RUN)
+
+| ID | Change |
+|---|---|
+| AC-09 | the consent guard also refuses replay after a clear and row-scopes the rule-change notice; database failures are no longer reported as "pending" |
+| AC-17 | an enforcement runtime exists (`ops/ai_guardrails/runtime.py`) — still NOT APPLICABLE: no AI entry point |
+| AC-18 | done in the frontend and enforced by the servers per purpose (Weespas sessions; Commerce shop views via the account's choice); historical unconsented positions cleared |
+| AC-19 | agility layer with downgrade refusal (`ops/crypto/agility.py`); not yet on a consuming service |
+| AC-20 | the drift control is scheduled, covers all three databases, persists runs / events / alerts and alerts on staleness; no reviewed baseline yet (Owner) |
+| AC-02, AC-06, AC-14 | unchanged — not built (detectors, lock-out resistance, key drills) |

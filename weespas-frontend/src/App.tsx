@@ -231,9 +231,9 @@ const AppContent: React.FC = () => {
   const handleUseLocation = () => {
     const manual = manualPlace();
     if (manual) { applyPlace(manual); return; }
-    if (!isGranted()) { requestLocationConsent(); return; }
+    if (!isGranted('discovery')) { requestLocationConsent('discovery'); return; }
     void consentedPosition().then((place) => {
-      if (!place) { toast.error('Unable to access your location'); requestLocationConsent(); return; }
+      if (!place) { toast.error('Unable to access your location'); requestLocationConsent('discovery'); return; }
       applyPlace(place);
       void reportSessionGeo(place.lat, place.lng).catch(() => undefined);
     });

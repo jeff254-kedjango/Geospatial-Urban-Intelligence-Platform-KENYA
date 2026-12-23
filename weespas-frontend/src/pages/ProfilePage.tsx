@@ -13,6 +13,7 @@ import TrustedImage from '../components/ui/TrustedImage';
 import { displayPhone } from '../utils/phone';
 import './ProfilePage.css';
 import { RadarLoaderBlock } from '../components/ui/RadarLoader';
+import { LanguageSetting } from '../components/settings/LanguageSetting';
 
 // Phase 1+ profile panels are lazy-loaded so users who never open them pay
 // zero bundle cost on the main profile screen.
@@ -224,6 +225,8 @@ const ProfilePage: React.FC = () => {
         <div className="profile-section">
           <h3 className="profile-section__title">Settings</h3>
           <div className="profile-menu">
+            {/* M17-A2: the account's chosen language (also used for SMS and notifications) */}
+            <LanguageSetting />
             {hasRole(user, 'admin') && (
               <>
                 <Link to="/admin" className="profile-menu-item profile-menu-item--agent">

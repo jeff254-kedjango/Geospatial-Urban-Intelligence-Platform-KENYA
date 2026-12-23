@@ -206,6 +206,32 @@ def phone_visibility_event(payload: dict) -> Optional[str]:
     return phone_visibility_report(payload)[0]
 
 
+# M17-B follow-up: the ACCOUNT's location choice for shop_insights, asked before a position is stored. Cached per
+# person for LOCATION_CONSENT_CACHE_S (a revocation reaches Commerce within that bound even if Weespas's own clear
+# call is lost); bounded; a failed lookup is NOT cached and is answered "not granted" (fail closed).
+LOCATION_CONSENT_CACHE_S = 60.0
+_LOCATION_CONSENT: dict[str, tuple[float, Optional[str]]] = {}
+_LOCATION_CONSENT_MAX = 10_000
+
+
+def location_consent_basis(user_uuid: str, purpose: str = "shop_insights") -> Optional[str]:
+    """'shop_insights:<notice version>' when Weespas says this account chose "Allow location" for `purpose`; None
+    otherwise (also when Weespas did not answer)."""
+    import time as _t
+    now = _t.monotonic()
+    hit = _LOCATION_CONSENT.get(user_uuid)
+    if hit and now - hit[0] < LOCATION_CONSENT_CACHE_S:
+        return hit[1]
+    body = _internal_post("/location-consent/state", {"user_uuid": user_uuid, "purpose": purpose})
+    if body is None:
+        return None
+    basis = f"{purpose}:{body.get('notice_version')}" if body.get("granted") is True and body.get("notice_version") else None
+    if len(_LOCATION_CONSENT) >= _LOCATION_CONSENT_MAX:
+        _LOCATION_CONSENT.clear()
+    _LOCATION_CONSENT[user_uuid] = (now, basis)
+    return basis
+
+
 def phone_visibility_states(user_uuid: str, shop_ids: Iterable[str]) -> Optional[dict[str, dict]]:
     """The state of ONE person's grants towards ``shop_ids`` as Weespas holds them ({shop id: {"state",
     "subscription_ref"}}; a shop without a row is absent). ``None`` when Weespas did not answer."""

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-from typing import Mapping
+from typing import Mapping, Optional
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import IntegrityError
@@ -60,12 +60,17 @@ def _deadline_text(value) -> str:
     return when.astimezone(_DISPLAY_TZ).strftime("%H:%M") + " EAT"
 
 
-def render(event: Mapping) -> tuple[str, str]:
-    """(title, body) of ``event``. Reads the notice word, the shop's name and the deadline — nothing else."""
-    title, body = TEMPLATES[event["notice"]]
+def render(event: Mapping, locale: Optional[str] = None) -> tuple[str, str]:
+    """(title, body) of ``event``. Reads the notice word, the shop's name and the deadline — nothing else. M17-A4: in
+    the recipient's chosen language (services/i18n_text.py — the source text is TEMPLATES, byte for byte)."""
+    from PE.weespas.services import i18n_text
+    if event["notice"] not in TEMPLATES:
+        raise KeyError(event["notice"])
     shop = " ".join(str(event.get("shop_name") or "").split())[:channels.SHOP_NAME_MAX] or "a shop"
     deadline = _deadline_text(event.get("deadline_at"))
-    return title.format(shop=shop, deadline=deadline)[:160], body.format(shop=shop, deadline=deadline)
+    key = f"notify.order.{event['notice']}"
+    return (i18n_text.text(f"{key}.title", locale, shop=shop, deadline=deadline)[:160],
+            i18n_text.text(f"{key}.body", locale, shop=shop, deadline=deadline))
 
 
 def deliver(db: Session, user: User, event: Mapping) -> list[channels.ChannelResult]:
@@ -74,7 +79,7 @@ def deliver(db: Session, user: User, event: Mapping) -> list[channels.ChannelRes
     rest = [channels.ChannelResult(c, channels.NOT_ATTEMPTED) for c in channels.EXTERNAL]
     if db.query(Notification.id).filter(Notification.id == nid).first() is not None:
         return [channels.ChannelResult(channels.IN_APP, channels.DUPLICATE)] + rest
-    title, body = render(event)
+    title, body = render(event, getattr(user, "preferred_locale", None))
     db.add(Notification(id=nid, user_id=user.id, kind=KIND_COMMERCE_ORDER, title=title, body=body,
                         link=event.get("link")))
     try:

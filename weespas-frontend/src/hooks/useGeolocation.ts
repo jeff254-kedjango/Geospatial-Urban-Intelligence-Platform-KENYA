@@ -39,7 +39,7 @@ export function useGeolocation() {
     const manual = manualPlace();
     if (manual) { use(manual); return; }
     if (!isGranted()) {
-      if (!passive) requestLocationConsent();
+      if (!passive) requestLocationConsent('discovery');
       return;
     }
     setState((prev) => ({ ...prev, loading: true, error: null }));

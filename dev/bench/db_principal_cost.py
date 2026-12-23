@@ -8,7 +8,7 @@ DISPOSABLE PostgreSQL only: a throwaway cluster of its own (db_readiness_bench.C
 --admin-url — a NEW database on a disposable cluster somebody else started (ci/lib.sh pe_start_pg); the database and its
 prefixed roles are dropped afterwards. Never a standing database. Run under the shared lock:
 
-    flock "${PE_TEST_LOCK:-/tmp/pe-test.lock}" env PYTHONPATH=<directory that contains PE> \\
+    flock "${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock}" env PYTHONPATH=<directory that contains PE> \\
         .ci-work/venvs/commerce/bin/python dev/bench/db_principal_cost.py --out <result.json> [--runs 2000]
 
 What it reports (milliseconds; p50 / p95 / mean over --runs, ONE connection, after --warm warm-up runs):

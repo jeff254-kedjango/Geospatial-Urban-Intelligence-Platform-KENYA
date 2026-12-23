@@ -35,6 +35,12 @@ _KILIMANI = (-1.2900, 36.7870)
 _CBD = (-1.2860, 36.8220)
 
 
+def _consents(monkeypatch, allowed: set[str]) -> None:
+    """M17-B follow-up: Weespas's answer to "did this ACCOUNT allow shop_insights?" (the one HTTP call stood in for)."""
+    monkeypatch.setattr(weespas_client, "location_consent_basis",
+                        lambda uuid, purpose="shop_insights": f"{purpose}:2026-12-23" if uuid in allowed else None)
+
+
 def _mint(sub, scopes=_SELLER):
     return jwt.encode(
         {"sub": sub, "role": "user", "scope": "commerce_trade", "scopes": list(scopes),
@@ -109,6 +115,7 @@ class TestGetHydratedLiveViewers:
         _stub_bridge(monkeypatch, {
             "viewer-1": {"display_name": "Alice", "avatar_url": "https://cdn/a.png"},
         })
+        _consents(monkeypatch, {"viewer-1"})     # M17-B: this viewer's ACCOUNT chose "Allow location" (shop_insights)
         # Heartbeat as a signed-in viewer, with Kilimani coords.
         client.post(
             f"/api/v1/shops/{shop['id']}/heartbeat",
@@ -142,7 +149,9 @@ class TestGetHydratedLiveViewers:
         assert rows[0].viewer_uuid is None
         assert rows[0].avatar_url is None
         assert not hasattr(rows[0], "phone")
-        assert rows[0].area_label in ("CBD", "Central Business District", "Nairobi CBD")
+        # M17-B follow-up (2026-12-23): an anonymous viewer's position is NEVER stored — no account choice can be
+        # verified for it — so the guest has no area (before: "CBD", from a position read without any choice)
+        assert rows[0].area_label is None
 
     def test_bridge_miss_falls_back_to_guest(self, client, db_session, monkeypatch):
         """Signed-in viewer that weespas has no record for → labelled 'Guest' rather than
@@ -274,6 +283,7 @@ class TestLiveViewersEndpoint:
     def test_owner_reads_hydrated_list(self, client, db_session, monkeypatch):
         shop = _open_shop(client, "seller-a")
         _stub_bridge(monkeypatch, {"viewer-1": {"display_name": "Alice"}})
+        _consents(monkeypatch, {"viewer-1"})     # M17-B: the viewer allowed shop_insights
         client.post(
             f"/api/v1/shops/{shop['id']}/heartbeat",
             json={"session_id": "s-1", "last_lat": _KILIMANI[0], "last_lng": _KILIMANI[1]},
@@ -354,3 +364,40 @@ class TestLiveViewersEndpoint:
         body = r.json()
         assert body["items"][0]["display_name"] == "Alice" and "phone" not in body["items"][0]
         assert "+254" not in r.text
+
+
+class TestM17PositionNeedsConsent:
+    """M17-B follow-up (2026-12-23): the heartbeat stores a position only for a signed-in viewer whose account chose
+    "Allow location" for shop_insights; a refusal clears what that viewer had stored; an anonymous position is never
+    stored."""
+
+    def test_without_the_accounts_choice_no_position_is_stored_and_old_ones_are_cleared(self, client, db_session,
+                                                                                         monkeypatch):
+        from PE.commerce.models.shop_view import ShopViewEvent
+        shop = _open_shop(client, "seller-a")
+        _stub_bridge(monkeypatch, {"viewer-9": {"display_name": "Nia"}})
+        _consents(monkeypatch, {"viewer-9"})
+        client.post(f"/api/v1/shops/{shop['id']}/heartbeat", headers=_auth("viewer-9"),
+                    json={"session_id": "s-9", "last_lat": _KILIMANI[0], "last_lng": _KILIMANI[1]})
+        row = db_session.query(ShopViewEvent).filter_by(viewer_uuid="viewer-9").one()
+        assert row.last_lat is not None and row.location_consent_basis == "shop_insights:2026-12-23"
+        _consents(monkeypatch, set())                                   # the person turned it off
+        client.post(f"/api/v1/shops/{shop['id']}/heartbeat", headers=_auth("viewer-9"),
+                    json={"session_id": "s-9", "last_lat": _KILIMANI[0], "last_lng": _KILIMANI[1]})
+        db_session.expire_all()
+        row = db_session.query(ShopViewEvent).filter_by(viewer_uuid="viewer-9").one()
+        assert (row.last_lat, row.last_lng, row.location_consent_basis) == (None, None, None)
+
+    def test_the_viewer_withdraws_every_stored_position(self, client, db_session, monkeypatch):
+        from PE.commerce.models.shop_view import ShopViewEvent
+        shop = _open_shop(client, "seller-a")
+        _consents(monkeypatch, {"viewer-8"})
+        for sess in ("a", "b"):
+            client.post(f"/api/v1/shops/{shop['id']}/heartbeat", headers=_auth("viewer-8"),
+                        json={"session_id": sess, "last_lat": _KILIMANI[0], "last_lng": _KILIMANI[1]})
+        r = client.delete("/api/v1/shops/me/view-locations", headers=_auth("viewer-8"))
+        assert r.status_code == 200 and r.json() == {"cleared": 2}
+        db_session.expire_all()
+        assert {(e.last_lat, e.location_consent_basis) for e in
+                db_session.query(ShopViewEvent).filter_by(viewer_uuid="viewer-8")} == {(None, None)}
+        assert client.delete("/api/v1/shops/me/view-locations").status_code in (401, 403)

@@ -58,6 +58,12 @@ def _postgres(db_session) -> bool:
 
 @pytest.fixture
 def client(db_session, monkeypatch):
+    # M17-B follow-up (2026-12-23): a signed-in viewer's position is stored only when Weespas confirms the ACCOUNT chose
+    # "Allow location" for shop_insights — this suite is about session collisions, so every signed-in visitor here has
+    # chosen it (one stand-in for the internal call). An anonymous visitor's position is never stored (no account).
+    from PE.commerce.services import weespas_client
+    monkeypatch.setattr(weespas_client, "location_consent_basis",
+                        lambda uuid, purpose="shop_insights": f"{purpose}:2026-12-23")
     app.dependency_overrides.clear()
     geo.ensure_seeded(db_session)
     # The identity bridge to Weespas is not the subject: every signed-in viewer is an unnamed one.

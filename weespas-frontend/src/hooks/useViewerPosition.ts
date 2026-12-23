@@ -23,7 +23,7 @@ export function useViewerPosition(enabled: boolean): ViewerPositionState & { req
     // M17-B: the device only under the person's current "Allow location"; a manual area otherwise; else ask
     const manual = manualPlace();
     if (manual) { setState({ status: 'ready', position: { lat: manual.lat, lng: manual.lng } }); return; }
-    if (!isGranted()) { asked.current = true; requestLocationConsent(); setState({ status: 'denied', position: null }); return; }
+    if (!isGranted('discovery')) { asked.current = true; requestLocationConsent('discovery'); setState({ status: 'denied', position: null }); return; }
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setState({ status: 'unavailable', position: null });
       return;

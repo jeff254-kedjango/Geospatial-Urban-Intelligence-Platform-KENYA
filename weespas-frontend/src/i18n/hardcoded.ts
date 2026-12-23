@@ -6,6 +6,7 @@ export const INVENTORIED = [
   'components/layout/LanguageSelector.tsx',
   'components/location/LocationConsentDialog.tsx',
   'pages/PrivacyNoticePage.tsx',
+  'components/settings/LanguageSetting.tsx',
 ];
 
 const JSX_TEXT = />\s*([^<>{}\n]*[A-Za-z]{2,}[^<>{}\n]*)\s*</g;

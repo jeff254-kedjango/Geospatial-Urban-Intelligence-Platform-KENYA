@@ -207,6 +207,22 @@ def phone_visibility_state(body: PhoneVisibilityStateRequest, db: Session = Depe
     return {"user_uuid": body.user_uuid, "states": contact_visibility.states(db, body.user_uuid, body.shop_ids)}
 
 
+class LocationConsentStateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_uuid: str = Field(pattern=_ID)
+    purpose: str = Field(pattern="^(shop_insights)$")
+
+
+@router.post("/location-consent/state", dependencies=[Depends(require_commerce_service)])
+def location_consent_state(body: LocationConsentStateRequest, db: Session = Depends(get_db)) -> dict:
+    """M17-B follow-up: whether this ACCOUNT's current choice for `purpose` is "Allow location" — asked by Commerce
+    before it stores a signed-in viewer's position (shop_insights). Only the account's own record counts; no
+    location is in the request or the answer."""
+    from PE.weespas.services import location_consent as LC
+    return LC.granted_for_user(db, purpose=body.purpose, user_id=body.user_uuid)
+
+
 class FullSubject(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

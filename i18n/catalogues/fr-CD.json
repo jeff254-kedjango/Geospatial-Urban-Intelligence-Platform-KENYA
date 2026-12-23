@@ -189,6 +189,198 @@
    "class": "privacy",
    "status": "machine",
    "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.purpose.shop_insights.title": {
+   "text": "Partager votre zone avec les boutiques que vous visitez",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.purpose.shop_insights.body": {
+   "text": "Lorsque vous consultez une boutique, Weespas peut lui indiquer le quartier où vous êtes (arrondi à environ 1 km) — jamais votre position exacte ; votre nom n'apparaît que selon votre réglage. C'est distinct des résultats à proximité.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.granted.title": {
+   "text": "{shop} peut désormais voir votre numéro de téléphone",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.granted.body": {
+   "text": "Vous vous êtes abonné à {shop} ; les personnes qui la gèrent peuvent donc voir votre numéro complet. Vous pouvez retirer cet accès à tout moment : désabonnez-vous ou bloquez la boutique, et elle ne verra plus votre numéro. Ouvrez « Qui peut voir mon numéro » pour l'un ou l'autre.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.rule_change.title": {
+   "text": "Les boutiques que vous suivez et votre numéro de téléphone",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.phone_visibility.rule_change.body": {
+   "text": "S'abonner à une boutique lui permet désormais de voir votre numéro de téléphone. Les boutiques que vous suivez déjà ne peuvent pas le voir sans votre accord. Ouvrez « Qui peut voir mon numéro » pour continuer à suivre une boutique et lui partager votre numéro, ou pour ne plus la suivre. Vous pouvez vous désabonner ou bloquer une boutique à tout moment pour retirer cet accès.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.in_app.title": {
+   "text": "Votre reçu de {shop}",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.in_app.body": {
+   "text": "Votre reçu est prêt. Ouvrez-le dans votre compte Weespas.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.push.title": {
+   "text": "Reçu de {shop}",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.push.body": {
+   "text": "Votre reçu est prêt dans Weespas.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.sms.body": {
+   "text": "Weespas : votre reçu de {shop} est prêt. Connectez-vous à Weespas pour le voir.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.receipt.whatsapp.body": {
+   "text": "Votre reçu de {shop} est prêt. Ouvrez Weespas pour le voir.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.awaiting_acceptance.title": {
+   "text": "Nouvelle commande en attente chez {shop}",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.awaiting_acceptance.body": {
+   "text": "Votre boutique est fermée. Acceptez la commande avant {deadline}, sinon elle sera annulée automatiquement.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.declined.title": {
+   "text": "{shop} a refusé votre commande",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.declined.body": {
+   "text": "Ouvrez la commande pour voir le motif de la boutique. Son stock a été libéré.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.cancelled_by_shop.title": {
+   "text": "{shop} a annulé votre commande",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.cancelled_by_shop.body": {
+   "text": "Ouvrez la commande pour voir le motif de la boutique.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.expired.title": {
+   "text": "Votre commande chez {shop} a été annulée",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "notify.order.expired.body": {
+   "text": "La boutique était fermée et n'a pas accepté dans les 5 minutes ; la commande a donc été annulée automatiquement.",
+   "class": "financial",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.main": {
+   "text": "Principal",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.search": {
+   "text": "Rechercher",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.homes": {
+   "text": "Logements",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.favorites": {
+   "text": "Favoris",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.saved": {
+   "text": "Enregistrés",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.services": {
+   "text": "Services",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.login": {
+   "text": "Connexion",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.signup": {
+   "text": "S'inscrire",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "settings.language.title": {
+   "text": "Langue",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "settings.language.help": {
+   "text": "Weespas utilise la langue choisie ici pour l'application, les SMS et les notifications. Elle n'est jamais déduite de votre position ou de votre réseau.",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.trade": {
+   "text": "Commerce",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "nav.home_link": {
+   "text": "weespas — accueil",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
   }
  }
 }

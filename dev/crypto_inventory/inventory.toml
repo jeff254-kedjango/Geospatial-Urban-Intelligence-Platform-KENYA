@@ -302,3 +302,40 @@ match = [
   { path = "dev/seed/*.py", kind = "jwt" },
   { path = "dev/*/**", kind = "asymmetric_key" },
 ]
+
+[[use]]
+id = "CRYPTO-AGILITY"
+category = "digital_signature"
+purpose = "the agility layer (ops/crypto/agility.py): per-purpose algorithm policy, alg-bound key ring, rotation, revocation, downgrade refusal (follow-up 2026-12-23)"
+algorithm = "JWS via PyJWT for RS256 / ES256 / EdDSA / HS256; ML-DSA-65 PROTOTYPE entry (development only)"
+parameters = "per policy; exactly one preferred algorithm per purpose; symmetric and asymmetric never share a purpose"
+library = "PyJWT 2.15.1 + cryptography 50.0.2 (OpenSSL 3.5.10)"
+key_location = "callers' key rings (no key material in the module)"
+lifecycle = "kid never reused; revocation immediate; migration = a newer policy version with a dual-acceptance window; rollback = a newer version"
+quantum = "vulnerable"
+hndl = "n/a (an engine, not a use)"
+priority = "P1 — not yet wired into a consuming service (AC-17D-3 still open)"
+match = [
+  { path = "ops/crypto/agility.py", kind = "jwt" },
+  { path = "ops/crypto/agility.py", kind = "pq" },
+]
+
+[[use]]
+id = "PQ-PROTOTYPES"
+category = "key_establishment"
+purpose = "ISOLATED, NON-PRODUCTION measurements: ML-DSA-44/65/87 signatures, ML-KEM-768 and an X25519 + ML-KEM-768 HKDF combiner, a TLS 1.3 hop negotiating X25519MLKEM768 (dev/pq/prototype.py)"
+algorithm = "ML-DSA (FIPS 204), ML-KEM-768 (FIPS 203), X25519MLKEM768 (OpenSSL 3.5 TLS group); self-signed P-256 test certificates"
+parameters = "as measured; the HKDF combiner is a demonstration, NOT a standards-interoperable hybrid and never used for data"
+library = "cryptography 50.0.2 on OpenSSL 3.5.10; Python ssl"
+key_location = "generated in memory / a temporary directory per run, discarded"
+lifecycle = "per run; never imported by a service"
+quantum = "resistant"
+hndl = "n/a"
+priority = "P4 — evidence only; production adoption needs OD-45 + independent review (AC-17D-7)"
+match = [
+  { path = "dev/pq/**", kind = "pq" },
+  { path = "dev/pq/**", kind = "tls" },
+  { path = "dev/pq/**", kind = "asymmetric_key" },
+  { path = "dev/pq/**", kind = "hash" },
+  { path = "dev/pq/**", kind = "random" },
+]

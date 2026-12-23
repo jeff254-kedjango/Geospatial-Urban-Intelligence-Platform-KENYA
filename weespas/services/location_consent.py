@@ -25,6 +25,10 @@ NOTICE_VERSION = "2026-12-23"
 PRECISION = 2
 
 
+# A decision that ends (or never starts) device-location use for its purpose.
+WITHDRAWING = ("revoked", "declined", "manual")
+
+
 class ConsentError(ValueError):
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -62,11 +66,16 @@ def record(db: Session, *, purpose: str, decision: str, notice_version: str, use
     subjects = _subjects(user_id, session_id)
     if not subjects:
         raise ConsentError("no_subject", "no session")
+    if user_id and decision in WITHDRAWING:
+        # (follow-up 2026-12-23) a withdrawal by the ACCOUNT also closes every session the account has used: a session
+        # that granted while signed in (or before) must not keep that grant once it is signed out again.
+        others = [str(r[0]) for r in db.query(UserSession.id).filter(UserSession.user_id == str(user_id))]
+        subjects += [("session", sid) for sid in others if sid != str(session_id or "")]
     for kind, sid in subjects:
         db.add(LocationConsentEvent(subject_kind=kind, subject_id=sid, purpose=purpose, decision=decision,
                                     notice_version=notice_version or NOTICE_VERSION, area=area))
     deleted = 0
-    if decision in ("revoked", "declined", "manual"):
+    if decision in WITHDRAWING and purpose == "discovery":
         deleted = _delete_positions(db, user_id, session_id)
     db.commit()
     return {"purpose": purpose, "decision": decision, "notice_version": notice_version, "positions_deleted": deleted}
@@ -99,6 +108,20 @@ def current(db: Session, *, purpose: str, user_id: Optional[str], session_id: Op
                     "current_notice": NOTICE_VERSION, "granted": granted}
     return {"decision": None, "notice_version": None, "area": None, "current_notice": NOTICE_VERSION,
             "granted": False}
+
+
+def granted_for_user(db: Session, *, purpose: str, user_id: str) -> dict:
+    """The ACCOUNT's decision in force for `purpose` (the internal door: Commerce asks before it stores a signed-in
+    viewer's position for `shop_insights`). Only the account's own record counts here — a session record cannot be
+    tied to the account by another service."""
+    if purpose not in PURPOSES:
+        raise ConsentError("unknown_purpose", f"purpose must be one of {', '.join(PURPOSES)}")
+    row = (db.query(LocationConsentEvent)
+           .filter(LocationConsentEvent.subject_kind == "user", LocationConsentEvent.subject_id == str(user_id),
+                   LocationConsentEvent.purpose == purpose)
+           .order_by(LocationConsentEvent.created_at.desc(), LocationConsentEvent.id.desc()).first())
+    granted = bool(row) and row.decision == "granted" and row.notice_version == NOTICE_VERSION
+    return {"purpose": purpose, "granted": granted, "notice_version": NOTICE_VERSION if granted else None}
 
 
 def require(db: Session, *, purpose: str, user_id: Optional[str], session_id: Optional[str]) -> None:

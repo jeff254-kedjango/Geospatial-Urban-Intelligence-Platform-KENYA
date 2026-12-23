@@ -17,21 +17,25 @@ from pathlib import Path
 
 from . import model, results, sync
 
-_SESSION_LOCK = "/tmp/claude-1003/-home-valencen-src-PE/b35084b7-cd42-4dc4-8744-16841d7f9cd5/scratchpad/test.lock"  # nosec B108
-DEFAULT_LOCK = "/tmp/pe-test.lock"  # nosec B108 — an flock file, no content
+# 2026-12-23 (Owner instruction): ONE host-wide lock OUTSIDE /tmp. A session's /tmp may be a private tmpfs (sandboxed
+# sessions): a lock there excludes nobody else, and runs of different sessions overlapped until the host ran out of
+# memory. Every session of the host's user reaches this path.
+DEFAULT_LOCK = str(Path.home() / ".local" / "share" / "pe-test-coordination" / "host-wide.lock")
+# The retired default (before 2026-12-23). Kept only so that a self-test reaching for it is refused like the new one.
+_SESSION_LOCK = "/tmp/pe-test.lock"  # nosec B108 — an flock file, no content
 PROFILE_CWD = {"twin": "twin", "commerce-sqlite": "commerce", "commerce-postgres": "commerce", "weespas": "weespas",
                "weespas-postgres": "weespas", "seed": "", "plain": ""}
 SETUP_MARK = "# audit-runner: setup complete"
 
 
 def lock_path() -> str:
-    """The host's shared test lock: PE_TEST_LOCK, else /tmp/pe-test.lock (CLAUDE.md §4). Every session on the host
-    must use the same file. (While the scratch directory of the 2026-12-17 session that introduced the tool still
-    exists, its lock is used when PE_TEST_LOCK is unset — the agents of that session hold that file.)"""
+    """The host's shared test lock: PE_TEST_LOCK, else ~/.local/share/pe-test-coordination/host-wide.lock (CLAUDE.md
+    §4). Every session on the host must use the same file; its directory is created when missing."""
     env = os.environ.get("PE_TEST_LOCK", "").strip()
     if env:
         return env
-    return _SESSION_LOCK if Path(_SESSION_LOCK).parent.is_dir() else DEFAULT_LOCK
+    Path(DEFAULT_LOCK).parent.mkdir(parents=True, exist_ok=True)
+    return DEFAULT_LOCK
 
 
 HELD_ENV = "PE_TEST_LOCK_HELD"

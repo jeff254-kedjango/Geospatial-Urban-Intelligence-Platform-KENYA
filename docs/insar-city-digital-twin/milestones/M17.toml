@@ -5,7 +5,7 @@ title = "Regional Language Accessibility, Adaptive AI-Era Cybersecurity and Post
 objective = "A five initial locales with the LAN selector; B informed, explicit, revocable location choice; C threat model, compartment map, adaptive responses, containment and recovery, AI guardrails; D cryptographic inventory, algorithm / key versioning, isolated ML-KEM hybrid and ML-DSA prototypes, controlled migration."
 # 2026-12-23 (Owner direction): M16 is executed LAST; M17 starts now (07 §1 graph re-pointed in the same change).
 planning = "active"
-depends_on = ["M11", "M14", "M15"]
+depends_on = ["M10", "M12", "M13"]   # 24 §6 (corrected 2026-12-23 follow-up): receipts / notifications, shop floor + quarantine, evidence quarantine
 mentions = ["M17", "Milestone 17"]
 design_docs = [
   "docs/insar-city-digital-twin/24-m17-regional-accessibility-adaptive-security-pq-agility.md",
@@ -172,13 +172,19 @@ source = "24 §2.4"
 work_package = "A"
 class = "engineering"
 gate = "blocking"
-paths = ["weespas/services/sms_service.py", "i18n/__init__.py"]
+paths = ["weespas/services/sms_service.py", "i18n/__init__.py", "weespas/services/receipt_channels.py", "weespas/services/order_notices.py", "weespas/services/i18n_text.py"]
 [[criteria.checks]]
 id = "offline-message-language"
 type = "pytest"
 profile = "weespas"
 targets = ["weespas/tests/test_m17_location_and_locale.py"]
 threshold = "LA-2: the one-time-code SMS in the recipient's stored language; production never sends an unreviewed protected translation. LIMITATION: OTP only — notification and receipt templates are not yet catalogue messages"
+[[criteria.checks]]
+id = "server-templates"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_m17_location_and_locale.py"]
+threshold = "LA-3: receipt, order-notice and phone-visibility notifications are catalogue messages (source byte-identical), rendered in the recipient's chosen language; production never sends an unreviewed protected translation"
 
 [[criteria]]
 id = "AC-17A-8"
@@ -278,13 +284,19 @@ source = "24 §3.4"
 work_package = "B"
 class = "engineering"
 gate = "blocking"
-paths = ["weespas/services/location_consent.py"]
+paths = ["weespas/services/location_consent.py", "commerce/services/shop_views.py", "commerce/routers/shop_views.py"]
 [[criteria.checks]]
 id = "revoke-deletes"
 type = "pytest"
 profile = "weespas"
 targets = ["weespas/tests/test_m17_location_and_locale.py"]
 threshold = "LB-4 / LB-5: a revocation deletes the stored browser positions (session and every session of the account) at once and later locations are refused"
+[[criteria.checks]]
+id = "cross-service-withdrawal"
+type = "pytest"
+profile = "commerce-sqlite"
+targets = ["commerce/tests/test_live_viewers.py"]
+threshold = "TestM17PositionNeedsConsent: without the account's shop_insights choice no position is stored and earlier ones are cleared; the viewer's withdrawal clears every stored position"
 
 [[criteria]]
 id = "AC-17B-7"
@@ -374,13 +386,19 @@ source = "24 §4.4"
 work_package = "C"
 class = "engineering"
 gate = "blocking"
-paths = ["ops/ai_guardrails/**/*", "docs/insar-city-digital-twin/m17/m17-ai-guardrail-standard.md"]
+paths = ["ops/ai_guardrails/**/*", "docs/insar-city-digital-twin/m17/m17-ai-guardrail-standard.md", "ops/ai_guardrails/runtime.py"]
 [[criteria.checks]]
 id = "ai-gate"
 type = "pytest"
 profile = "plain"
 targets = ["ops/ai_guardrails/test_ai_gate.py"]
 threshold = "NOT APPLICABLE with evidence: no model SDK or call in the tree (AIG-1); the gate catches a planted one (AIG-2)"
+[[criteria.checks]]
+id = "ai-runtime"
+type = "pytest"
+profile = "plain"
+targets = ["ops/ai_guardrails/test_runtime.py"]
+threshold = "RT-1 … RT-8: default deny, no authority tools, model output never carries authority, the actor's own permission at execution, digest-bound single-use human approvals, budgets, suspension, redacted audit (the enforcement point the first AI feature must use)"
 
 [[criteria]]
 id = "AC-17C-8"
@@ -442,9 +460,13 @@ source = "24 §5.4"
 work_package = "D"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §5.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["ops/crypto/agility.py"]
+[[criteria.checks]]
+id = "agility-downgrade"
+type = "pytest"
+profile = "plain"
+targets = ["ops/crypto/test_agility.py"]
+threshold = "CA-2 / CA-4: an algorithm outside the policy (none, HS/RS confusion, a header alg not the key's, a disabled one, an accepted one after its window) is refused; audience / expiry checks unchanged (CA-1). LIMITATION: demonstrated on the agility layer — not yet on a consuming service's live path"
 
 [[criteria]]
 id = "AC-17D-5"
@@ -464,9 +486,13 @@ source = "24 §5.4"
 work_package = "D"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §5.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["ops/crypto/agility.py"]
+[[criteria.checks]]
+id = "agility-lifecycle"
+type = "pytest"
+profile = "plain"
+targets = ["ops/crypto/test_agility.py"]
+threshold = "CA-2 / CA-3: rotation (new kid signs, old verifies until revoked), immediate revocation, a migration with a dual-acceptance window and a versioned rollback. LIMITATION: no purpose of a service is migrated yet (OD-45) — engineering of the mechanism only"
 
 [[criteria]]
 id = "AC-17D-7"
@@ -506,7 +532,7 @@ source = "implementation-plan-m13-m23.md#m17-h; source 07 (Owner instruction 202
 work_package = "H17"
 class = "engineering"
 gate = "blocking"
-paths = ["ops/db/drift.py"]
+paths = ["ops/db/drift.py", "ops/db/drift.py", "weespas/services/security_scan_tasks.py", "weespas/services/security_events.py", "weespas/models/security_events.py"]
 added = "2026-12-19"
 kind = "hardening"
 [[criteria.checks]]
@@ -515,3 +541,15 @@ type = "pytest"
 profile = "commerce-postgres"
 targets = ["commerce/tests/test_m17_drift_postgres.py"]
 threshold = "DR-1 … DR-6: every database covered; clean baseline; each drift kind detected; attributable, idempotent alerts; a write-capable credential refused; a reviewed baseline update. LIMITATION: the schedule (a timer on a host) and baselines of the standing databases are the Owner's step"
+[[criteria.checks]]
+id = "drift-scheduled-and-persistent"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_m17_security_scan.py"]
+threshold = "SS-1 … SS-5: every database recorded each pass (NOT_SCANNED alerted), one alert per fingerprint, resolve / re-open, incomplete scans resolve nothing, staleness alerted, no secret stored"
+[[criteria.checks]]
+id = "security-store-guards"
+type = "pytest"
+profile = "weespas-postgres"
+targets = ["weespas/tests/postgres/test_m17_security_store.py"]
+threshold = "SM-1 … SM-4: single head; the store's append-only / alert / approval guards for every role; downgrade refused while evidence exists"

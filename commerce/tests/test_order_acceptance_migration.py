@@ -25,7 +25,9 @@ from .test_governance_migration import _dump, _shape
 BASELINE = "078105d"        # "feat(frontend): improve property discovery and add floor plan previews"
 # 2026-12-22: the notice columns of shop_subscriptions (core/database.py CONTACT_VISIBILITY_COLUMNS)
 CONTACT_VISIBILITY = {"phone_notice_version", "phone_notice_accepted_at", "phone_notice_source", "phone_notified_at",
-                      "phone_change_notified_at"}
+                      "phone_change_notified_at",
+                      # follow-up 2026-12-23: the database-stamped clearing time (replay protection)
+                      "phone_confirmation_cleared_at"}
 
 _SEED = _SQLITE_SHIM + """
     from PE.commerce.models.business import Business, BusinessIdentityEvent

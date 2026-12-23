@@ -20,7 +20,7 @@
 > **Note 2026-12-23 — M16 is executed last; M17 starts now (Owner direction, verbatim in substance):** "M16 concerns
 > making Weespas ready for production … completed as the final milestone … M16 is therefore not a prerequisite or
 > release gate for starting or implementing M17 … Do not prematurely declare Weespas production-ready as a result of
-> M17." M17 therefore depends on M11, M14 and M15 (what M16 itself was fed — [07 §1](07-milestone-dependencies-and-risk-register.md));
+> M17." M17 therefore depends on the milestones §6 names that are not M16 — **M10** (WP-C10 receipt and notification templates), **M12** (WP-C12 shop-floor location use and attachment quarantine) and **M13** (the evidence workflow's quarantine) — [07 §1](07-milestone-dependencies-and-risk-register.md) (corrected 2026-12-23 follow-up: an earlier wording said M11 / M14 / M15, which §6 does not support);
 > the parts of §6 that need the released platform, the M16 penetration test and the independent reviewers remain
 > **release gates** of M17's own criteria — they are not removed and nothing is claimed production-ready. No criterion
 > is altered by this note.

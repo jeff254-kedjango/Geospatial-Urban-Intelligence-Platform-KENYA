@@ -49,7 +49,10 @@ def registered() -> list[dict]:
 
 def test_aig1_no_ai_feature_enters_without_its_conformance_record():
     hits = scan()
-    allowed = {h for f in registered() for h in f.get("covers", [])}
+    features = registered()
+    for f in features:   # (follow-up 2026-12-23) a registration names the runtime and its conformance evidence
+        assert f.get("runtime") == "ops.ai_guardrails.runtime" and f.get("conformance_evidence"), f.get("name")
+    allowed = {h for f in features for h in f.get("covers", [])}
     assert [h for h in hits if h not in allowed] == []
 
 

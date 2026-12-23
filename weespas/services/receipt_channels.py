@@ -103,11 +103,16 @@ def _shop(name: str) -> str:
     return name or "a shop"
 
 
-def render(channel: str, event: Mapping) -> Preview:
-    """The preview of ``event`` for ``channel``. Reads ``shop_name`` and nothing else of the event."""
-    title, body = TEMPLATES[channel]
+def render(channel: str, event: Mapping, locale: Optional[str] = None) -> Preview:
+    """The preview of ``event`` for ``channel``. Reads ``shop_name`` and nothing else of the event. M17-A4: in the
+    recipient's chosen language (services/i18n_text.py — the source text is TEMPLATES, byte for byte; an empty title
+    stays empty)."""
+    from PE.weespas.services import i18n_text
+    title, _body = TEMPLATES[channel]
     shop = _shop(event.get("shop_name", ""))
-    return Preview(title=title.format(shop=shop), body=body.format(shop=shop))
+    key = f"notify.receipt.{channel}"
+    return Preview(title=i18n_text.text(f"{key}.title", locale, shop=shop) if title else "",
+                   body=i18n_text.text(f"{key}.body", locale, shop=shop))
 
 
 # ----------------------------- consent -----------------------------
@@ -221,6 +226,6 @@ def deliver(db: Session, user: User, event: Mapping, *, config: Optional[Receipt
         elif undecided or (mode == MODE_FIRST_SUCCESS and delivered_one):
             results[channel] = ChannelResult(channel, NOT_ATTEMPTED)
         else:
-            results[channel] = ADAPTERS[channel].send(db, user, render(channel, event), event)
+            results[channel] = ADAPTERS[channel].send(db, user, render(channel, event, getattr(user, "preferred_locale", None)), event)
             delivered_one = delivered_one or results[channel].status == DELIVERED
     return [results[IN_APP]] + [results[c] for c in EXTERNAL]

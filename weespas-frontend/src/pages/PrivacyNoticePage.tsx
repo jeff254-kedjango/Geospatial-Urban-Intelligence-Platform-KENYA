@@ -18,8 +18,13 @@ const PrivacyNoticePage: React.FC = () => {
       <p>{t('privacy.location.retention')}</p>
       <p>{t('location.notice.maps')}</p>
       <p>{t('security.never_ask')}</p>
-      <button type="button" className="st-btn st-btn--ghost" onClick={requestLocationConsent}>
+      <button type="button" className="st-btn st-btn--ghost" onClick={() => requestLocationConsent('discovery')}
+        data-testid="privacy-location-discovery">
         {t('location.settings.title')}: {t('location.settings.change')}
+      </button>{' '}
+      <button type="button" className="st-btn st-btn--ghost" onClick={() => requestLocationConsent('shop_insights')}
+        data-testid="privacy-location-shop-insights">
+        {t('location.purpose.shop_insights.title')}: {t('location.settings.change')}
       </button>
     </main>
   );

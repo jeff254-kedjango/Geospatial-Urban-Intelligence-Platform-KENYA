@@ -221,3 +221,78 @@ def test_cf1_the_listing_blur_survives_a_session_key_rotation(monkeypatch):
     assert [geo_fuzz.fuzz_coords(-1.2921, 36.8219, listing_id=f"L{i}") for i in range(20)] == legacy   # nothing moved
     monkeypatch.setattr(settings, "secret_key", "rotated-again-key-0000000000000000000000000")
     assert [geo_fuzz.fuzz_coords(-1.2921, 36.8219, listing_id=f"L{i}") for i in range(20)] == legacy   # rotation: none
+
+
+# ---- follow-up 2026-12-23 ------------------------------------------------------------------------------------------
+
+def test_lb8_an_account_withdrawal_closes_every_session_of_the_account(env):
+    """A session that granted while signed in keeps no grant once the ACCOUNT withdraws elsewhere — even after it is
+    signed out again (before: its session-level 'granted' row still counted)."""
+    client, db = env
+    person = _user(db)
+    phone, laptop = _session(db, person), _session(db, person)
+    _consent(client, phone, user=person)                                  # granted on the phone, signed in
+    _consent(client, laptop, decision="revoked", user=person)             # withdrawn on the laptop
+    assert _geo(client, phone).status_code == 403                         # the phone, now signed OUT: no grant left
+    assert LC.current(db, purpose="discovery", user_id=None, session_id=phone)["decision"] == "revoked"
+
+
+def test_lb9_the_account_level_answer_for_commerce_counts_only_the_accounts_own_record(env):
+    client, db = env
+    person = _user(db)
+    anon = _session(db)
+    _consent(client, anon, purpose="shop_insights")                       # a session grant, not the account's
+    assert LC.granted_for_user(db, purpose="shop_insights", user_id=person.id)["granted"] is False
+    sid = _session(db, person)
+    _consent(client, sid, purpose="shop_insights", user=person)
+    assert LC.granted_for_user(db, purpose="shop_insights", user_id=person.id) == {
+        "purpose": "shop_insights", "granted": True, "notice_version": LC.NOTICE_VERSION}
+    _consent(client, sid, purpose="shop_insights", decision="declined", user=person)
+    assert LC.granted_for_user(db, purpose="shop_insights", user_id=person.id)["granted"] is False
+    with pytest.raises(LC.ConsentError):
+        LC.granted_for_user(db, purpose="advertising", user_id=person.id)
+
+
+def test_lb10_withdrawing_shop_insights_asks_commerce_to_forget_the_positions(env, monkeypatch):
+    from PE.weespas.services import commerce_location_client as CLC
+    client, db = env
+    person = _user(db)
+    sid = _session(db, person)
+    calls = []
+    monkeypatch.setattr(CLC, "clear_view_locations", lambda uid, role, sid=None, epoch=0: calls.append(uid) or 3)
+    _consent(client, sid, purpose="shop_insights", user=person)
+    assert calls == []
+    r = _consent(client, sid, purpose="shop_insights", decision="revoked", user=person)
+    assert r.status_code == 200 and r.json()["commerce_positions_cleared"] == 3 and calls == [person.id]
+
+
+def test_la3_server_templates_are_catalogue_messages_byte_identical_in_the_source(monkeypatch):
+    """M17-A4: the receipt, order-notice and phone-visibility notifications come from the catalogue; the en-KE source
+    text IS the template (no drift), a recipient's chosen language is used, and production never sends an unreviewed
+    (protected) translation."""
+    from PE import i18n
+    from PE.weespas.services import contact_visibility as cvw, order_notices as on, receipt_channels as rc
+    src = i18n.catalogues()["en-KE"]["messages"]
+    for kind, key in cvw._I18N_KEYS.items():
+        assert (src[f"{key}.title"]["text"], src[f"{key}.body"]["text"]) == cvw.TEMPLATES[kind]
+    for channel, (title, body) in rc.TEMPLATES.items():
+        assert src[f"notify.receipt.{channel}.body"]["text"] == body
+        assert (src.get(f"notify.receipt.{channel}.title", {}).get("text", "")) == title
+    for notice, (title, body) in on.TEMPLATES.items():
+        assert (src[f"notify.order.{notice}.title"]["text"], src[f"notify.order.{notice}.body"]["text"]) == (title, body)
+    monkeypatch.setattr(settings, "app_env", "development")
+    assert cvw.render(cvw.GRANTED, "Duka A", "sw-TZ")[0] == "Duka A sasa linaweza kuona nambari yako ya simu"
+    assert rc.render(rc.SMS, {"shop_name": "Duka A"}, "fr-CD").body.startswith("Weespas : votre reçu de Duka A")
+    assert cvw.render(cvw.GRANTED, "Duka A")[0] == "Duka A can now see your phone number"
+    monkeypatch.setattr(settings, "app_env", "production")
+    assert cvw.render(cvw.GRANTED, "Duka A", "sw-TZ")[0] == "Duka A can now see your phone number"   # unreviewed
+
+
+def test_lb11_analytics_keep_the_search_centre_at_about_one_kilometre(env):
+    from decimal import Decimal
+    from PE.weespas.models.analytics import SearchLog
+    from PE.weespas.services.analytics_service import log_search
+    _client, db = env
+    log_search(db, session_id=None, latitude=-1.292066, longitude=36.821946, result_count=3)
+    row = db.query(SearchLog).one()
+    assert (Decimal(row.latitude), Decimal(row.longitude)) == (Decimal("-1.29"), Decimal("36.82"))

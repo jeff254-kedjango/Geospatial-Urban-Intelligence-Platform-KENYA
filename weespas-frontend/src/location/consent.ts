@@ -69,9 +69,10 @@ export async function recordChoice(decision: Decision, opts: { purpose?: Purpose
   }
 }
 
-/** Ask the person (opens the consent dialog). Never calls the geolocation API itself. */
-export function requestLocationConsent(): void {
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT));
+/** Ask the person (opens the consent dialog) for ONE purpose. Never calls the geolocation API itself. Every
+ *  location-consuming capability names its purpose here; a decision for one purpose never answers another. */
+export function requestLocationConsent(purpose: Purpose = 'discovery'): void {
+  window.dispatchEvent(new CustomEvent<{ purpose: Purpose }>(OPEN_EVENT, { detail: { purpose } }));
 }
 
 /** The device position — ONLY under a current grant for `purpose`; otherwise null and nothing is called. Rounded. */

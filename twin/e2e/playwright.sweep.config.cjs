@@ -1,7 +1,7 @@
 // Playwright configuration of the UX SWEEP of the Twin web client (*.sweep.cjs) — an INVESTIGATION instrument, not
 // an acceptance suite (the acceptance configuration matches *.e2e.cjs only; CI never runs this). Same throwaway stack:
 //
-//   flock "${PE_TEST_LOCK:-/tmp/pe-test.lock}" ci/netns.sh ci/test-twin-e2e.sh --web-build \
+//   flock "${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock}" ci/netns.sh ci/test-twin-e2e.sh --web-build \
 //       --config playwright.sweep.config.cjs twin.sweep.cjs
 //
 // (--web-build: the PRODUCTION bundle + the 3D view's test hook, so sizes and headers are those of a build.)

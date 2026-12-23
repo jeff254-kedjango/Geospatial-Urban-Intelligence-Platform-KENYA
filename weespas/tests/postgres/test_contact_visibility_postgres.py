@@ -28,6 +28,7 @@ from PE.ops.db import privileges as P
 from .test_privilege_separation import _boot, _drop, _env, _migrate, _run, fresh_separated  # noqa: F401
 
 REVISION, PREVIOUS = "c7d8e9f0a1b2", "b6c7d8e9f0a1"
+TREE_HEAD = "e1f2a3b4c5d6"          # 2026-12-23: M17 and its hardening follow this revision
 TABLE = "phone_visibility_grants"
 
 
@@ -69,7 +70,7 @@ def _shape(sep):
 def test_a_fresh_install_has_the_table_starts_and_complies_with_the_role_model(fresh_separated):
     sep = fresh_separated()
     with create_engine(sep.admin_url).connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == REVISION
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == TREE_HEAD
         assert P.audit(c, sep.model) == []
     cols, cons, idx, owned, rls = _shape(sep)
     assert [c[0] for c in cols] == sorted(["user_id", "party_kind", "party_id", "state", "subscription_ref",
@@ -105,7 +106,7 @@ def test_the_upgrade_carries_blocks_over_clears_the_retired_setting_and_exposes_
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
     assert _shape(upgraded) == _shape(fresh)
     with create_engine(upgraded.admin_url).connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == REVISION
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == TREE_HEAD
         assert P.audit(c, upgraded.model) == []
         # every user is still there, and nobody carries the retired setting any more
         assert c.execute(text("SELECT count(*) FROM users WHERE id = ANY(:i)"), {"i": people}).scalar() == 6
@@ -325,7 +326,7 @@ def test_the_upgrade_resolves_existing_duplicates_keeping_the_oldest_then_instal
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
     assert _backstops(upgraded) == _backstops(fresh)                      # the same four indexes as a fresh install
     with admin.connect() as c:
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == REVISION
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == TREE_HEAD
         assert P.audit(c, upgraded.model) == []
         for table, n in counts_before.items():                            # nothing was deleted
             assert c.execute(text(f"SELECT count(*) FROM {table}")).scalar() == n, table

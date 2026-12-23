@@ -61,3 +61,17 @@ role reaches only its tables), `test_tenant_isolation_postgres.py` (tenant RLS),
 pinned search_path, grants, no bypass), `weespas/tests/postgres/test_*row_security*.py`, `test_authority_coverage.py`
 (every internal route names its credential). M17-C2 adds the cross-database matrix: each runtime credential tried
 against every OTHER service's database is refused (`ops/db/tests/test_compartments.py`).
+
+## 6. Follow-up — 2026-12-23
+
+- **Inspection identities (H17):** one `<service>_drift_inspector` LOGIN role per database (`python -m PE.ops.db.drift
+  inspector-sql`): NOINHERIT, no attribute, CONNECT only, member of nothing. The scanner refuses it the moment it could
+  write, read business data, belong to a role, own an object or EXECUTE a SECURITY DEFINER function. It is the only
+  credential the scan uses in Commerce and Twin; findings are written by the Weespas WORKER into the Weespas security
+  store — no credential crosses into another service's database with write rights.
+- **New edge:** Commerce → Weespas `/internal/commerce/location-consent/state` (Commerce's existing service secret):
+  "did this ACCOUNT allow shop_insights?" — a boolean and a notice version, no location. Weespas → Commerce
+  `DELETE /shops/me/view-locations` is called AS THE PERSON (a minted Commerce token, the existing pattern), never with
+  a service-wide credential.
+- **AI:** no AI identity exists; the runtime (`ops/ai_guardrails/runtime.py`) runs a tool as the person it acts for,
+  never with a credential of its own.

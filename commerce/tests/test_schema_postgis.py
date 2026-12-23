@@ -265,6 +265,8 @@ def test_fresh_install_and_every_later_boot(new_db):
         ("shop_receipts", "trg_shop_receipts_append_only"), ("shop_receipts", "trg_shop_receipts_guard"),
         # 2026-12-23 (contact visibility at the database, core/rls_contact_visibility.py): the consent guard
         ("shop_subscriptions", "trg_shop_subscriptions_consent_guard"),
+        # 2026-12-23 (M17-B follow-up): outside its heartbeat session a view row only loses its position
+        ("shop_view_events", "trg_shop_view_location_guard"),
         ("shops", "trg_shops_business_immutable"), ("shops", "trg_shops_location_revision"),
         ("shops", "trg_shops_member_write_guard"),
         ("stock_transfers", "trg_stock_transfers_append_only"),

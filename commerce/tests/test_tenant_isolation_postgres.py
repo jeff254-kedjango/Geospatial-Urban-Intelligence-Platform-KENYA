@@ -173,10 +173,11 @@ def _seed(iso: Iso) -> dict:
             ShopSubscription(id="sub-carol-A", user_uuid=CAROL, shop_id="shop-A"),
             ShopSubscription(id="sub-dave-A", user_uuid=DAVE, shop_id="shop-A"),
             ShopSubscription(id="sub-dave-B", user_uuid=DAVE, shop_id="shop-B"),
+            # (M17-B follow-up: a stored position carries its consent basis — ck_shop_view_location_needs_basis)
             ShopViewEvent(id="view-carol", shop_id="shop-A", viewer_uuid=CAROL, session_id="sess-carol",
-                          last_lat=-1.29, last_lng=36.82),
+                          last_lat=-1.29, last_lng=36.82, location_consent_basis="shop_insights:2026-12-23"),
             ShopViewEvent(id="view-anon", shop_id="shop-B", viewer_uuid=None, session_id="sess-anon",
-                          last_lat=-1.30, last_lng=36.83),
+                          last_lat=-1.30, last_lng=36.83, location_consent_basis="shop_insights:2026-12-23"),
             BoostGrant(id="grant-A", seller_id="seller-A", target_type="listing", target_id="listing-A", tier="mtaa",
                        scope_kind="nation", started_at=now - timedelta(hours=1), expires_at=now + timedelta(hours=5),
                        business_date=date.today()),

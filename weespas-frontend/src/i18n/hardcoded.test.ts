@@ -35,6 +35,8 @@ describe('hard-coded user-visible strings (M17-A3)', () => {
       fs.writeFileSync(BASELINE, JSON.stringify(now, null, 1) + '\n');
       return;
     }
+    // (follow-up 2026-12-23) a missing baseline is a FAILURE with the remedy — never a silent pass
+    expect(fs.existsSync(BASELINE), `no baseline at ${BASELINE}: run once with UPDATE_I18N_BASELINE=1 and review it`).toBe(true);
     const base: Record<string, number> = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
     const grown = Object.entries(now).filter(([f, n]) => n > (base[f] ?? 0)).map(([f, n]) => `${f}: ${base[f] ?? 0} → ${n}`);
     expect(grown).toEqual([]);

@@ -55,3 +55,14 @@ change.)
 Precision rests on 24 §3.1 ("use coarse location when precise coordinates are unnecessary") and the purposes' needs
 (a neighbourhood label and a ~1 km nearby ring). OD-42's final wording and counsel's review stay open (AC-17B-4 is an
 external criterion).
+
+## 5. Follow-up — 2026-12-23
+
+- **L3 (shop views):** a position is stored only for a signed-in viewer whose ACCOUNT chose `shop_insights` (Weespas is
+  asked); never for an anonymous viewer; a refusal clears the viewer's stored positions; a withdrawal clears them across
+  all their rows; the database refuses a position without a consent basis (`ck_shop_view_location_needs_basis`).
+- **Historical data:** browser positions without consent were cleared — Weespas `user_sessions` (migration
+  `e1f2a3b4c5d6`, count in `privacy_cleanup_events`), Commerce `shop_view_events` (count logged on
+  `commerce.privacy_cleanup`). IP-derived rows, search logs (mixed provenance), places and every other column untouched.
+- **Search logs:** new search centres are stored at 2 decimals; historical ones are unchanged (provenance unknown).
+- **Still open:** nearby-search coordinates travel as query parameters (access logs).

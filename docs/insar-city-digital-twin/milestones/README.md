@@ -182,7 +182,7 @@ dev/audit/pe-audit import-history --all    # (re)transcribe [criteria.historical
 ```
 
 Environment: `PE_TEST_LOCK` (the host's shared flock file — every agent and developer on the host must use the
-same one; default `/tmp/pe-test.lock`), `PE_AUDIT_EVIDENCE_DIR` (default `~/.local/share/pe-evidence/<date>-audit/`; evidence goes to
+same one; default `~/.local/share/pe-test-coordination/host-wide.lock` since 2026-12-23 — never under `/tmp`), `PE_AUDIT_EVIDENCE_DIR` (default `~/.local/share/pe-evidence/<date>-audit/`; evidence goes to
 `<dir>/M<N>/<criterion>-<time>.{log,junit.xml,meta}`, new files only), `PE_AUDIT_PYTHON`.
 
 `sync` checks: the milestone file is well-formed; every source document and section anchor exists; every design

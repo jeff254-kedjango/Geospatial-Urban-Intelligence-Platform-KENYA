@@ -83,11 +83,16 @@ def _shop_label(name: Optional[str]) -> str:
     return " ".join(str(name or "").split())[:SHOP_NAME_MAX] or "A shop"
 
 
-def render(kind: str, shop_name: Optional[str]) -> tuple[str, str]:
-    """(title, body) of a notification — from the shop's name alone; never a phone number."""
-    title, body = TEMPLATES[kind]
+_I18N_KEYS = {GRANTED: "notify.phone_visibility.granted", RULE_CHANGE: "notify.phone_visibility.rule_change"}
+
+
+def render(kind: str, shop_name: Optional[str], locale: Optional[str] = None) -> tuple[str, str]:
+    """(title, body) of a notification — from the shop's name alone; never a phone number. M17-A4: in the recipient's
+    chosen language (services/i18n_text.py — the source text is TEMPLATES, byte for byte)."""
+    from PE.weespas.services import i18n_text
     shop = _shop_label(shop_name)
-    return title.format(shop=shop)[:160], body.format(shop=shop)
+    base = _I18N_KEYS[kind]
+    return i18n_text.text(f"{base}.title", locale, shop=shop)[:160], i18n_text.text(f"{base}.body", locale, shop=shop)
 
 
 def _file_notification(db: Session, user_id: str, kind: str, event_id: str, shop_name: Optional[str]) -> bool:
@@ -95,7 +100,8 @@ def _file_notification(db: Session, user_id: str, kind: str, event_id: str, shop
     nid = notification_id(event_id)
     if db.query(Notification.id).filter(Notification.id == nid).first() is not None:
         return False
-    title, body = render(kind, shop_name)
+    from PE.weespas.services import i18n_text
+    title, body = render(kind, shop_name, i18n_text.locale_of(db, user_id))
     db.add(Notification(id=nid, user_id=user_id, kind=KIND_PHONE_VISIBILITY, title=title, body=body,
                         link=VISIBILITY_SCREEN))
     return True

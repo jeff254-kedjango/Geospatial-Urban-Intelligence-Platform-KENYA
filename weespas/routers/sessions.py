@@ -65,10 +65,17 @@ class ConsentIn(BaseModel):
 def record_location_consent(body: ConsentIn, request: Request, db: Session = Depends(get_db),
                             user: Optional[User] = Depends(get_current_user_optional)):
     try:
-        return LC.record(db, purpose=body.purpose, decision=body.decision, notice_version=body.notice_version,
-                         user_id=user.id if user else None, session_id=_session_id(request), area=body.area)
+        out = LC.record(db, purpose=body.purpose, decision=body.decision, notice_version=body.notice_version,
+                        user_id=user.id if user else None, session_id=_session_id(request), area=body.area)
     except LC.ConsentError as exc:
         raise _refused(exc) from None
+    if body.purpose == "shop_insights" and body.decision in LC.WITHDRAWING and user is not None:
+        # positions stored by Commerce for this person's shop views (m17-location-data-flow.md L3) go too
+        from PE.weespas.services import commerce_location_client
+        role = user.role.value if hasattr(user.role, "value") else (user.role or "user")
+        out["commerce_positions_cleared"] = commerce_location_client.clear_view_locations(
+            user.id, role, sid=getattr(user, "_auth_sid", None), epoch=int(user.auth_epoch or 0))
+    return out
 
 
 @router.get("/location-consent")

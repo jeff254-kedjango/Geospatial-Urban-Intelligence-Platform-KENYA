@@ -406,7 +406,8 @@ def test_the_revision_follows_the_previous_one_and_the_table_is_managed():
     # verified authority (a5b6c7d8e9f0, H13-SF), then its distinct capabilities (b6c7d8e9f0a1, M13 / H13-SF), then
     # contact visibility (c7d8e9f0a1b2, Owner direction of 2026-12-22: phone_visibility_grants).
     assert following[::-1] == ["a0b1c2d3e4f5", "b0c1d2e3f4a5", "c1d2e3f4a5b6", "d2e3f4a5b6c7", "e3f4a5b6c7d8",
-                               "f4a5b6c7d8e9", "a5b6c7d8e9f0", "b6c7d8e9f0a1", "c7d8e9f0a1b2"]
+                               "f4a5b6c7d8e9", "a5b6c7d8e9f0", "b6c7d8e9f0a1", "c7d8e9f0a1b2",
+                               "d0e1f2a3b4c5", "e1f2a3b4c5d6"]       # (2026-12-23: M17 and its hardening)
     # The migration MODEL, not a count somebody has to remember to bump: one unbranched chain from one base to one
     # head, every revision file part of it (none omitted, duplicated or disconnected), no merge points.
     revisions = list(script.walk_revisions())

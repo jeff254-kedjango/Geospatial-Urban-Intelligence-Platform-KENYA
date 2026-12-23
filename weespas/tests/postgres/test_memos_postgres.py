@@ -31,7 +31,7 @@ from .test_privilege_separation import _boot, _drop, _env, _migrate, _run, fresh
 
 # MEMOS is this revision; TREE_HEAD is the head of the whole tree (the shop floor's verified authority, H13-SF,
 # follows memos).
-MEMOS, PREVIOUS, TREE_HEAD = "f4a5b6c7d8e9", "e3f4a5b6c7d8", "c7d8e9f0a1b2"
+MEMOS, PREVIOUS, TREE_HEAD = "f4a5b6c7d8e9", "e3f4a5b6c7d8", "e1f2a3b4c5d6"   # (2026-12-23: the head moved — M17)
 TABLES = ("memos", "memo_dismissals")
 
 

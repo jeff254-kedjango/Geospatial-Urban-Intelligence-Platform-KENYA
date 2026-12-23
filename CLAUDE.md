@@ -53,8 +53,10 @@ Services import each other as `PE.<service>`: run Python from the directory that
 ## 4. Running tests and keeping evidence
 
 - The host is shared. Run every test / build / browser / stack command under the shared lock:
-  `flock "${PE_TEST_LOCK:-/tmp/pe-test.lock}" <cmd>` (never wrap the lock wait in a short timeout). `PE_TEST_LOCK`
-  names the lock file every session on the host must share; when it is unset the lock is `/tmp/pe-test.lock`.
+  `flock "${PE_TEST_LOCK:-$HOME/.local/share/pe-test-coordination/host-wide.lock}" <cmd>` (never wrap the lock wait in
+  a short timeout). `PE_TEST_LOCK` names the lock file every session on the host must share; when it is unset the lock
+  is `$HOME/.local/share/pe-test-coordination/host-wide.lock` — never a path under `/tmp` (a sandboxed session's `/tmp`
+  is private, so a lock there excludes nobody; Owner instruction 2026-12-23).
   Targeted files, not full suites, unless asked. **Never wrap `dev/audit/pe-audit run` or `pe-audit selftest` in `flock`:** `run` takes the same lock itself
   (and hashes the tree after it holds it) and refuses to start under an outer `flock` on that file; `selftest`
   needs no lock (throwaway directories, its own lock file).

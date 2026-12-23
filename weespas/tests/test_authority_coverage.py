@@ -48,6 +48,8 @@ SERVICE = {("POST", f"{API}/commerce/users/lookup"),
            ("POST", "/internal/commerce/phone-visibility/events"),
            ("POST", "/internal/commerce/phone-visibility/state"),
            ("POST", "/internal/commerce/contacts"),
+           # M17-B follow-up: Commerce asks whether an ACCOUNT allowed `shop_insights` before it stores a position
+           ("POST", "/internal/commerce/location-consent/state"),
            ("GET", "/metrics")}       # the metrics scraper, by METRICS_TOKEN (core/metrics.py); off when unset
 DOCS = {"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"}
 

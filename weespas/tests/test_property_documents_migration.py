@@ -37,7 +37,9 @@ SHOP_FLOOR = "e3f4a5b6c7d8"
 MEMOS = "f4a5b6c7d8e9"
 AUTHORITY = "a5b6c7d8e9f0"
 CAPABILITIES = "b6c7d8e9f0a1"
-HEAD = "c7d8e9f0a1b2"
+CONTACT = "c7d8e9f0a1b2"
+M17 = "d0e1f2a3b4c5"
+HEAD = "e1f2a3b4c5d6"  # 2026-12-23: M17 (d0e1f2a3b4c5) and its hardening (e1f2a3b4c5d6) follow contact visibility
 MIGRATION = WEESPAS / "migrations" / "versions" / f"{REVISION}_property_documents.py"
 TABLES = ("property_documents", "property_document_events")
 
@@ -138,7 +140,9 @@ def test_the_new_revision_is_the_single_head_and_follows_the_previous_one():
     # (c1d2e3f4a5b6) follows that one, and the verified principal (the head, d2e3f4a5b6c7) follows it.
     assert script.get_heads() == [HEAD]
     assert script.get_revision(VERIFIED_PRINCIPAL).down_revision == ROW_SECURITY
-    assert script.get_revision(HEAD).down_revision == CAPABILITIES
+    assert script.get_revision(HEAD).down_revision == M17
+    assert script.get_revision(M17).down_revision == CONTACT
+    assert script.get_revision(CONTACT).down_revision == CAPABILITIES
     assert script.get_revision(CAPABILITIES).down_revision == AUTHORITY
     assert script.get_revision(AUTHORITY).down_revision == MEMOS
     assert script.get_revision(MEMOS).down_revision == SHOP_FLOOR

@@ -25,7 +25,13 @@ The guard (``shop_subscription_consent_guard``, BEFORE INSERT OR UPDATE, every w
     version. The time is the database's clock. A confirmation is never re-dated; CLEARING one (the grant is no longer
     held at Weespas — it reduces what is exposed) is allowed;
   * ``phone_change_notified_at`` (a pre-rule follower was told of the change) likewise needs a statement with
-    ``pvk`` = rule_change for the follower, is stamped by the database and never changes afterwards.
+    ``pvk`` = rule_change for the follower, is stamped by the database and never changes afterwards; it is ROW-scoped
+    (follow-up 2026-12-23): only a follow with no accepted notice, created before the statement was issued;
+  * replay (follow-up 2026-12-23): a confirmation must be issued for the CURRENT acceptance (iat not before
+    ``phone_notice_accepted_at`` − 60 s) and after the row's last clearing (``phone_confirmation_cleared_at``, stamped
+    by the database when a confirmation is cleared) — a captured statement cannot re-confirm a cleared row. (iat has
+    whole-second resolution: a statement issued in the SAME second as the clearing is accepted — the residual replay
+    window is under one second, the price of letting the immediate re-report after a clear confirm.)
 
 The statement travels in the transaction-local setting ``pe.phone_visibility_statement``. A setting is not an
 authenticator — anyone may set it — the SIGNATURE is: the private key is the Weespas API's and never enters Commerce.
@@ -48,6 +54,32 @@ NOTICE_FUNCTION = "commerce_phone_notice_version"
 # (start-up refuses a database where it is missing, disabled or firing on fewer events).
 CONTACT_VISIBILITY_GUARDS: tuple[tuple[str, str, str, int], ...] = (
     ("shop_subscriptions", GUARD_TRIGGER, GUARD_FUNCTION, 1 | 2 | 4 | 16),
+    ("shop_view_events", "trg_shop_view_location_guard", "shop_view_location_guard", 1 | 2 | 16),
+)
+
+# M17-B follow-up (2026-12-23): a signed-in viewer withdraws ITS shop-view positions across all of its view rows
+# (policy pe_viewer_location_clear, core/rls.py). Through that path ONLY the location columns may change, and only to
+# NULL: what was viewed, when and by which session never changes outside the heartbeat's own session row.
+SHOP_VIEW_LOCATION_GUARD_DDL: tuple[str, ...] = (
+    r"""
+CREATE OR REPLACE FUNCTION shop_view_location_guard() RETURNS trigger LANGUAGE plpgsql
+SET search_path = pg_catalog, public AS $fn$
+BEGIN
+    IF NEW.session_id IS NOT DISTINCT FROM commerce_view_session() THEN
+        RETURN NEW;                                   -- the heartbeat's own session row (its own policy)
+    END IF;
+    IF (to_jsonb(NEW) - 'last_lat' - 'last_lng' - 'location_consent_basis')
+       IS DISTINCT FROM (to_jsonb(OLD) - 'last_lat' - 'last_lng' - 'location_consent_basis')
+       OR NEW.last_lat IS NOT NULL OR NEW.last_lng IS NOT NULL OR NEW.location_consent_basis IS NOT NULL THEN
+        RAISE EXCEPTION 'shop views: outside its heartbeat session a view row only loses its position'
+            USING ERRCODE = '42501';
+    END IF;
+    RETURN NEW;
+END $fn$""",
+    "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_shop_view_location_guard' "
+    "AND tgrelid = 'shop_view_events'::regclass AND NOT tgisinternal) THEN "
+    "CREATE TRIGGER trg_shop_view_location_guard BEFORE UPDATE ON shop_view_events "
+    "FOR EACH ROW EXECUTE FUNCTION shop_view_location_guard(); END IF; END $$",
 )
 
 # Plain literals (no SQL is built by formatting): tests keep them equal to the constants above.
@@ -92,10 +124,18 @@ BEGIN
 
     -- the confirmation of Weespas: from NULL only, only with its signed statement naming this subscription
     IF TG_OP = 'INSERT' THEN
-        IF NEW.phone_notified_at IS NOT NULL OR NEW.phone_change_notified_at IS NOT NULL THEN
+        IF NEW.phone_notified_at IS NOT NULL OR NEW.phone_change_notified_at IS NOT NULL
+           OR NEW.phone_confirmation_cleared_at IS NOT NULL THEN
             RAISE EXCEPTION 'contact visibility: a subscription starts unconfirmed' USING ERRCODE = '42501';
         END IF;
         RETURN NEW;
+    END IF;
+    -- a confirmation that is CLEARED (Weespas no longer holds the grant) is stamped: a statement issued before that
+    -- instant can never confirm the row again (replay after a clear is refused deterministically)
+    IF OLD.phone_notified_at IS NOT NULL AND NEW.phone_notified_at IS NULL THEN
+        NEW.phone_confirmation_cleared_at := statement_timestamp();
+    ELSIF NEW.phone_confirmation_cleared_at IS DISTINCT FROM OLD.phone_confirmation_cleared_at THEN
+        RAISE EXCEPTION 'contact visibility: the clearing time is the database''s' USING ERRCODE = '42501';
     END IF;
     IF NEW.phone_notified_at IS DISTINCT FROM OLD.phone_notified_at AND NEW.phone_notified_at IS NOT NULL THEN
         IF OLD.phone_notified_at IS NOT NULL THEN
@@ -107,6 +147,13 @@ BEGIN
            OR v_claims ->> 'shp' IS DISTINCT FROM NEW.shop_id OR v_claims ->> 'ref' IS DISTINCT FROM NEW.id
            OR v_claims ->> 'nv' IS DISTINCT FROM NEW.phone_notice_version THEN
             RAISE EXCEPTION 'contact visibility: the confirmation does not name this subscription'
+                USING ERRCODE = '42501';
+        END IF;
+        -- issued for THIS acceptance (not before it, 60 s clock skew) and after any earlier clearing
+        IF to_timestamp((v_claims ->> 'iat')::numeric) < NEW.phone_notice_accepted_at - interval '60 seconds'
+           OR (OLD.phone_confirmation_cleared_at IS NOT NULL
+               AND to_timestamp((v_claims ->> 'iat')::numeric) < date_trunc('second', OLD.phone_confirmation_cleared_at)) THEN
+            RAISE EXCEPTION 'contact visibility: the confirmation predates this subscription''s current state'
                 USING ERRCODE = '42501';
         END IF;
         NEW.phone_notified_at := statement_timestamp();
@@ -122,6 +169,13 @@ BEGIN
             RAISE EXCEPTION 'contact visibility: the notice of the rule change does not name this follower'
                 USING ERRCODE = '42501';
         END IF;
+        -- (follow-up 2026-12-23) row-scoped: the notice of the rule change is for a follow that PREDATES the rule —
+        -- one with no accepted notice, created before Weespas issued the statement
+        IF NEW.phone_notice_accepted_at IS NOT NULL
+           OR NEW.created_at > to_timestamp((v_claims ->> 'iat')::numeric) + interval '60 seconds' THEN
+            RAISE EXCEPTION 'contact visibility: the notice of the rule change is for a follow from before the rule'
+                USING ERRCODE = '42501';
+        END IF;
         NEW.phone_change_notified_at := statement_timestamp();
     END IF;
     RETURN NEW;
@@ -130,4 +184,4 @@ END $fn$""",
     "AND tgrelid = 'shop_subscriptions'::regclass AND NOT tgisinternal) THEN "
     "CREATE TRIGGER trg_shop_subscriptions_consent_guard BEFORE INSERT OR UPDATE ON shop_subscriptions "
     "FOR EACH ROW EXECUTE FUNCTION shop_subscription_consent_guard(); END IF; END $$",
-)
+) + SHOP_VIEW_LOCATION_GUARD_DDL
