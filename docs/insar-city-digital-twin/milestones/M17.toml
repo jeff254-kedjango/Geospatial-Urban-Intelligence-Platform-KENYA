@@ -3,14 +3,15 @@
 id = "M17"
 title = "Regional Language Accessibility, Adaptive AI-Era Cybersecurity and Post-Quantum Cryptographic Agility"
 objective = "A five initial locales with the LAN selector; B informed, explicit, revocable location choice; C threat model, compartment map, adaptive responses, containment and recovery, AI guardrails; D cryptographic inventory, algorithm / key versioning, isolated ML-KEM hybrid and ML-DSA prototypes, controlled migration."
-planning = "defined"
-depends_on = ["M16"]
+# 2026-12-23 (Owner direction): M16 is executed LAST; M17 starts now (07 §1 graph re-pointed in the same change).
+planning = "active"
+depends_on = ["M11", "M14", "M15"]
 mentions = ["M17", "Milestone 17"]
 design_docs = [
   "docs/insar-city-digital-twin/24-m17-regional-accessibility-adaptive-security-pq-agility.md",
   "docs/product/implementation-plan-m13-m23.md",
 ]
-implementation_records = []
+implementation_records = ["docs/insar-city-digital-twin/m17/m17-implementation-record.md"]
 
 
 [[sources]]
@@ -70,9 +71,19 @@ source = "24 §2.4"
 work_package = "A"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §2.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["weespas-frontend/src/components/layout/LanguageSelector.tsx", "weespas-frontend/src/i18n/**/*", "i18n/catalogues/*.json"]
+[[criteria.checks]]
+id = "selector-component"
+type = "vitest"
+app = "weespas-frontend"
+targets = ["weespas-frontend/src/components/layout/LanguageSelector.test.tsx"]
+threshold = "exactly the five rows of §2.1 (flag, display code, language name; Amharic, never 'Ethiopian'), keyboard listbox, accessible name; all pass, 0 skipped — COMPONENT evidence only: the mobile / tablet / desktop placement and the logo pixel-unchanged visual regression need the browser check below"
+[[criteria.checks]]
+id = "browser-visual"
+type = "browser"
+profile = "weespas-e2e"
+targets = ["weespas-frontend/e2e/m17-location.e2e.cjs"]
+threshold = "real built app: the selector beside the logo (to its right, on its line) on phone / tablet / desktop; in a production build the five rows, the four unreviewed ones listed but not selectable. LIMITATION: the logo / navigation pixel-diff (visual regression) is not yet recorded"
 
 [[criteria]]
 id = "AC-17A-2"
@@ -81,9 +92,19 @@ source = "24 §2.4"
 work_package = "A"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §2.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["weespas-frontend/src/i18n/**/*", "weespas/routers/me.py", "weespas/models/user.py"]
+[[criteria.checks]]
+id = "device-and-account"
+type = "vitest"
+app = "weespas-frontend"
+targets = ["weespas-frontend/src/components/layout/LanguageSelector.test.tsx"]
+threshold = "device choice persists and sets <html lang>; an unknown stored value falls back to en-KE (never inferred); all pass"
+[[criteria.checks]]
+id = "account-api"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_m17_location_and_locale.py"]
+threshold = "LA-1: the account's choice stored only from catalogue locales, 401 without a session; all pass, 0 skipped"
 
 [[criteria]]
 id = "AC-17A-3"
@@ -92,9 +113,19 @@ source = "24 §2.4"
 work_package = "A"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §2.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["i18n/catalogues/*.json", "weespas-frontend/src/i18n/**/*"]
+[[criteria.checks]]
+id = "catalogue-completeness"
+type = "pytest"
+profile = "plain"
+targets = ["i18n/tests/test_catalogues.py"]
+threshold = "CAT-1: 0 untranslated keys, same placeholders and classes in every catalogue"
+[[criteria.checks]]
+id = "hardcoded-scan"
+type = "vitest"
+app = "weespas-frontend"
+targets = ["weespas-frontend/src/i18n/hardcoded.test.ts"]
+threshold = "0 hard-coded user-visible strings on the INVENTORIED screens; no file gains one (ratchet). LIMITATION: the inventory is the M17 tranche (selector, location dialog, privacy notice) — the rest of the product is ratcheted, not yet converted"
 
 [[criteria]]
 id = "AC-17A-4"
@@ -115,9 +146,13 @@ source = "24 §2.4"
 work_package = "A"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §2.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["i18n/**/*", "weespas-frontend/src/i18n/catalogue.ts"]
+[[criteria.checks]]
+id = "formatting-table"
+type = "pytest"
+profile = "plain"
+targets = ["i18n/tests/test_catalogues.py"]
+threshold = "CAT-5: plurals on the fixed table per locale; formatting helpers in weespas-frontend/src/i18n/catalogue.ts (Intl). Ethiopic glyph rendering on the reference clients: browser evidence still to be recorded"
 
 [[criteria]]
 id = "AC-17A-6"
@@ -137,9 +172,13 @@ source = "24 §2.4"
 work_package = "A"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §2.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["weespas/services/sms_service.py", "i18n/__init__.py"]
+[[criteria.checks]]
+id = "offline-message-language"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_m17_location_and_locale.py"]
+threshold = "LA-2: the one-time-code SMS in the recipient's stored language; production never sends an unreviewed protected translation. LIMITATION: OTP only — notification and receipt templates are not yet catalogue messages"
 
 [[criteria]]
 id = "AC-17A-8"
@@ -148,9 +187,13 @@ source = "24 §2.4"
 work_package = "A"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §2.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["i18n/**/*"]
+[[criteria.checks]]
+id = "sixth-locale"
+type = "pytest"
+profile = "plain"
+targets = ["i18n/tests/test_catalogues.py"]
+threshold = "CAT-4: a sixth locale (Kirundi) added as a catalogue file only, complete, resolvable — no code change; the pseudo-locale en-XA is itself a catalogue file"
 
 [[criteria]]
 id = "AC-17B-1"
@@ -159,9 +202,19 @@ source = "24 §3.4"
 work_package = "B"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §3.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["weespas-frontend/src/location/**/*", "weespas-frontend/src/hooks/useGeolocation.ts", "weespas-frontend/src/hooks/useViewerPosition.ts", "weespas-frontend/src/hooks/useShopHeartbeat.ts", "weespas-frontend/src/App.tsx"]
+[[criteria.checks]]
+id = "no-call-before-allow"
+type = "vitest"
+app = "weespas-frontend"
+targets = ["weespas-frontend/src/location/consent.test.tsx"]
+threshold = "0 geolocation calls on a passive mount and on a request without a choice; the dialog reads the device once only after Allow — COMPONENT evidence"
+[[criteria.checks]]
+id = "browser-instrumented"
+type = "browser"
+profile = "weespas-e2e"
+targets = ["weespas-frontend/e2e/m17-location.e2e.cjs"]
+threshold = "an instrumented navigator.geolocation, permission pre-granted and not: 0 calls on first and later loads before Allow"
 
 [[criteria]]
 id = "AC-17B-2"
@@ -204,9 +257,19 @@ source = "24 §3.4"
 work_package = "B"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §3.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["weespas/services/location_consent.py", "weespas/routers/sessions.py", "commerce/services/shop_views.py"]
+[[criteria.checks]]
+id = "coarsened-server-side"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_m17_location_and_locale.py"]
+threshold = "LB-2: stored at 2 decimals whatever the client sends"
+[[criteria.checks]]
+id = "commerce-heartbeat"
+type = "pytest"
+profile = "commerce-sqlite"
+targets = ["commerce/tests/test_shop_views.py"]
+threshold = "TestM17Coarsening: viewer positions stored at 2 decimals. LIMITATION: the log / analytics scan of a journey is still to be recorded"
 
 [[criteria]]
 id = "AC-17B-6"
@@ -215,9 +278,13 @@ source = "24 §3.4"
 work_package = "B"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §3.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["weespas/services/location_consent.py"]
+[[criteria.checks]]
+id = "revoke-deletes"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_m17_location_and_locale.py"]
+threshold = "LB-4 / LB-5: a revocation deletes the stored browser positions (session and every session of the account) at once and later locations are refused"
 
 [[criteria]]
 id = "AC-17B-7"
@@ -226,9 +293,13 @@ source = "24 §3.4"
 work_package = "B"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §3.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["weespas/routers/sessions.py"]
+[[criteria.checks]]
+id = "server-enforced"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_m17_location_and_locale.py"]
+threshold = "LB-1 / LB-3 / LB-6 / LB-7: no location accepted without a current, purpose-bound grant; manual stores an area name only. LIMITATION: the access test over the whole route inventory is still to be written"
 
 [[criteria]]
 id = "AC-17C-1"
@@ -303,9 +374,13 @@ source = "24 §4.4"
 work_package = "C"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §4.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["ops/ai_guardrails/**/*", "docs/insar-city-digital-twin/m17/m17-ai-guardrail-standard.md"]
+[[criteria.checks]]
+id = "ai-gate"
+type = "pytest"
+profile = "plain"
+targets = ["ops/ai_guardrails/test_ai_gate.py"]
+threshold = "NOT APPLICABLE with evidence: no model SDK or call in the tree (AIG-1); the gate catches a planted one (AIG-2)"
 
 [[criteria]]
 id = "AC-17C-8"
@@ -326,9 +401,13 @@ source = "24 §5.4"
 work_package = "D"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §5.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["dev/crypto_inventory/**/*"]
+[[criteria.checks]]
+id = "inventory-coverage"
+type = "pytest"
+profile = "plain"
+targets = ["dev/crypto_inventory/tests/test_inventory.py"]
+threshold = "INV-1: the scan finds 0 cryptographic call sites outside the reviewed inventory and 0 stale rows"
 
 [[criteria]]
 id = "AC-17D-2"
@@ -337,9 +416,13 @@ source = "24 §5.4"
 work_package = "D"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §5.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["dev/crypto_inventory/inventory.toml"]
+[[criteria.checks]]
+id = "assessed"
+type = "pytest"
+profile = "plain"
+targets = ["dev/crypto_inventory/tests/test_inventory.py"]
+threshold = "INV-2: every row has category, quantum exposure, HNDL relevance and priority; the four categories are separate"
 
 [[criteria]]
 id = "AC-17D-3"
@@ -423,8 +506,12 @@ source = "implementation-plan-m13-m23.md#m17-h; source 07 (Owner instruction 202
 work_package = "H17"
 class = "engineering"
 gate = "blocking"
+paths = ["ops/db/drift.py"]
 added = "2026-12-19"
 kind = "hardening"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (implementation plan, Owner assignment of 2026-12-19); disposable databases only; the check is not designed yet — wire it when the step is implemented"
+[[criteria.checks]]
+id = "drift-control"
+type = "pytest"
+profile = "commerce-postgres"
+targets = ["commerce/tests/test_m17_drift_postgres.py"]
+threshold = "DR-1 … DR-6: every database covered; clean baseline; each drift kind detected; attributable, idempotent alerts; a write-capable credential refused; a reviewed baseline update. LIMITATION: the schedule (a timer on a host) and baselines of the standing databases are the Owner's step"

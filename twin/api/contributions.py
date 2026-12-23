@@ -44,7 +44,7 @@ from PE.ops.db import privileges as P
 from PE.twin.contributions import contract as C
 from PE.twin.contributions import service as S
 
-from . import audit, config
+from . import audit, config, limits
 from .auth import Principal, contributor, reviewer
 from .errors import ApiError
 
@@ -116,7 +116,12 @@ def register(app, settings, *, engine, reading, rid, audit_fields, json_default,
             raise ApiError(415, "unsupported_media_type", "The body is the CSV file itself: Content-Type: text/csv",
                            audit={"reason": "contribution_media_type"})
         declaration = _declaration(contribution_declaration)
-        if not app.state.contributions.allow(p.subject):
+        try:   # the shared limiter reads a file under a lock: never on the event loop
+            allowed = await run_in_threadpool(app.state.contributions.allow, p.subject)
+        except limits.LimiterUnavailable:
+            raise ApiError(503, "rate_limit_unavailable", "The request limit cannot be checked; nothing was done",
+                           headers={"Retry-After": "5"}, audit={"reason": "limiter_unavailable"}) from None
+        if not allowed:
             raise ApiError(429, "rate_limited", "Too many submissions; retry later", headers={"Retry-After": "60"},
                            audit={"reason": "contribution_limit"})
         content = await request.body()              # bounded by the body limit of this path (C.MAX_BYTES)

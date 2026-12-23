@@ -26,8 +26,7 @@ const path = require('path');
 const { test, expect, devices } = require('@playwright/test');
 const h = require('./helpers.cjs');
 const {
-  DOWNSTREAM, COMMERCE, newPoint, locatedAt, commerceApi, makePerson, ok, createBusiness, signInViaUi, writeEvidence,
-} = require('./shop-ops-helpers.cjs');
+  DOWNSTREAM, COMMERCE, newPoint, locatedAt, commerceApi, makePerson, ok, createBusiness, signInViaUi, writeEvidence, consentedContext } = require('./shop-ops-helpers.cjs');
 const P = require('./perf-helpers.cjs');
 
 test.skip(!DOWNSTREAM, 'needs commerce: run with E2E_DOWNSTREAM=1 (see run-auth-e2e.sh)');
@@ -50,7 +49,7 @@ const shot = async (page, name) => {
 };
 
 async function open(browser, options, { signedIn = true, reducedMotion } = {}) {
-  const ctx = await browser.newContext({
+  const ctx = await consentedContext(browser, {
     ...options, ...locatedAt(S.visitor), ...(signedIn ? { storageState: S.state } : {}), ...(reducedMotion ? { reducedMotion } : {}),
   });
   await ctx.route(/tile\.openstreetmap\.org/, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: TILE }));

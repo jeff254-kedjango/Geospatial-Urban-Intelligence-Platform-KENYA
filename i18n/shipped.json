@@ -1,0 +1,1 @@
+{"shipped": ["en-KE"], "note": "A locale is shipped in a production build only when every protected message is human-reviewed (python -m PE.i18n.check --release). OD-40: no reviewer is named yet, so only the source locale ships; the four other locales are development translations."}

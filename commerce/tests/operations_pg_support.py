@@ -23,6 +23,7 @@ from PE.commerce.core.database import create_tables
 from PE.ops.db import assertions as A
 from PE.ops.db import privileges as P
 
+from .contact_visibility_support import weespas_api_test_key
 from .owner_decision_support import TestOwner
 from .test_schema_postgis import _admin
 from .test_tenant_isolation_postgres import Iso
@@ -41,6 +42,11 @@ def build_database(prefix: str) -> Iso:
         A.register_key(c, kid=it.signer.kid, issuer=A.ISSUER_AUTHORITY, audience=A.AUD_COMMERCE,
                        public_pem=public_pem, purposes=["tenant"], presenters=[it.role("commerce_app")],
                        max_lifetime_s=300)
+        # the stand-in Weespas API's phone-visibility key (tests/contact_visibility_support.py; profile
+        # commerce-phone-visibility): the consent guard verifies its statements (core/rls_contact_visibility.py)
+        pv, pv_pem = weespas_api_test_key()
+        A.register_key(c, kid=pv.kid, issuer=A.ISSUER_WEESPAS_API, audience=A.AUD_COMMERCE, public_pem=pv_pem,
+                       purposes=[A.PURPOSE_PHONE_VISIBILITY], presenters=[it.role("commerce_app")], max_lifetime_s=300)
         it.test_owner.register(c, it.model.migrator)
     eng.dispose()
     owner = it.engine("owner")

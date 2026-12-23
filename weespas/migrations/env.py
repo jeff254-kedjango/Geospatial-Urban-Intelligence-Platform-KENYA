@@ -78,7 +78,9 @@ MANAGED_TABLES = {"building_link", "building_link_candidate",
                   "memos", "memo_dismissals",
                   # contact visibility (c7d8e9f0a1b2, Owner direction of 2026-12-22): who may see a person's full
                   # phone number, per subscription — models/contact_visibility.py
-                  "phone_visibility_grants"}
+                  "phone_visibility_grants",
+                  # M17-B (d0e1f2a3b4c5): the person's location choices, append-only — models/location_consent.py
+                  "location_consent_events"}
 # auth_store_state / auth_revocation_workers (pre-M3 propagation) are retired: no longer mapped,
 # kept in the database (and fenced) by d7e8f9a0b1c2, and outside this set so autogenerate never
 # proposes dropping them before the contract migration does it deliberately.

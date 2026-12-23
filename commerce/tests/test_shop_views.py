@@ -243,3 +243,21 @@ class TestListViewHistory:
     def test_empty_shop_id_returns_empty(self, db_session):
         page = shop_views.list_view_history(db_session, shop_id="")
         assert page.rows == []
+
+
+class TestM17Coarsening:
+    """M17-B (2026-12-23): a viewer's position is stored at ~1.1 km whatever the client sends (the seller sees an
+    area label); a half or bogus position is still dropped."""
+
+    def test_a_precise_position_is_stored_rounded_to_two_decimals(self, db_session, shop):
+        r = shop_views.record_heartbeat(db_session, shop_id=shop.id, session_id="m17", viewer_uuid=None, now=_NOW,
+                                        last_lat=-1.292066, last_lng=36.821946)
+        assert (r.event.last_lat, r.event.last_lng) == (-1.29, 36.82)
+        again = shop_views.record_heartbeat(db_session, shop_id=shop.id, session_id="m17", viewer_uuid=None,
+                                            now=_NOW + timedelta(seconds=30), last_lat=-1.3049, last_lng=36.8051)
+        assert (again.event.last_lat, again.event.last_lng) == (-1.3, 36.81)
+
+    def test_a_half_or_bogus_position_is_dropped(self, db_session, shop):
+        r = shop_views.record_heartbeat(db_session, shop_id=shop.id, session_id="m17b", viewer_uuid=None, now=_NOW,
+                                        last_lat=float("nan"), last_lng=36.8)
+        assert (r.event.last_lat, r.event.last_lng) == (None, None)

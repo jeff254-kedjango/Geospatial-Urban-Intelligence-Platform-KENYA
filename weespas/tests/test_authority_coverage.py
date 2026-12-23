@@ -31,6 +31,8 @@ PUBLIC = {
     ("GET", f"{API}/billing/tiers"), ("POST", f"{API}/contact"),
     # analytics cookie only (no identity); M-Pesa callback (body = lookup key, re-queried)
     ("POST", f"{API}/sessions/geo"), ("POST", f"{API}/billing/mpesa/callback"),
+    # M17-B (2026-12-23): a person's location CHOICE, made before sign-in too (the session; the account when signed in)
+    ("POST", f"{API}/sessions/location-consent"), ("GET", f"{API}/sessions/location-consent"),
 }
 # Authenticate a calling SERVICE by its own secret (no user session involved).
 SERVICE = {("POST", f"{API}/commerce/users/lookup"),

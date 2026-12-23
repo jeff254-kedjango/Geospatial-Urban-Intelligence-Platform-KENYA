@@ -82,11 +82,19 @@ from typing import Iterable, Mapping, Optional, Sequence
 
 from sqlalchemy import text
 
-# The four verifier functions spell the schema name and the assertion type LITERALLY (no SQL is built by formatting);
+# The verifier functions spell the schema name and the assertion / statement types LITERALLY (no SQL is built by formatting);
 # tests/… test_the_verifier_sql_spells_the_constants keeps them equal to these constants.
 SCHEMA = "pe_auth"
+# VERSION is the assertion CONTRACT (establish / claims). Applied twin migrations (0021, 0028, 0029 — checksummed,
+# never rewritten) require exactly 1. pe_auth.statement() (2026-12-23: a signed STATEMENT of fact, verified but never
+# bound as an identity) is ADDITIVE to version 1: an install without it is a finding ("verifier function … is
+# missing") fixed by provisioning again, and meanwhile the Commerce consent guard refuses every confirmation.
 VERSION = 1
 ASSERTION_TYPE = "pe-dba+jwt"
+# A STATEMENT is not an assertion: it says that the issuer RECORDED something (e.g. Weespas recorded the phone-number
+# grant of one Commerce subscription and filed its notification), it has no presenter key and binds no principal. Its
+# own ``typ`` keeps the two apart: establish() refuses a statement, statement() refuses an assertion.
+STATEMENT_TYPE = "pe-dbs+jwt"
 
 AUD_COMMERCE = "pe-db:commerce"
 AUD_WEESPAS = "pe-db:weespas"
@@ -134,10 +142,22 @@ PROFILES: dict[str, dict] = {
                             "purposes": ("owner_decision",), "presenters": ("twin_migrator",)},
 }
 ISSUER_PROJECT_OWNER = "pe-project-owner"
+# Contact visibility (Owner direction 2026-12-22; hardening 2026-12-23): a Commerce subscription becomes "confirmed"
+# (its follower's full number may be ASKED for) only with a statement signed by the WEESPAS API — the process that
+# records the grant and files the follower's notification — naming exactly that subscription. It is the same private
+# key as the API's ``weespas-api`` registration, registered in the COMMERCE database under its own key id
+# (``<kid>.pv``): one key id = one (purpose, presenter) binding, so it confirms consent records and nothing else.
+PURPOSE_PHONE_VISIBILITY = "phone_visibility"
+PROFILES["commerce-phone-visibility"] = {
+    "service": "commerce", "issuer": ISSUER_WEESPAS_API, "audience": AUD_COMMERCE,
+    "purposes": (PURPOSE_PHONE_VISIBILITY,), "presenters": ("commerce_app",)}
+PHONE_VISIBILITY_KID_SUFFIX = ".pv"
+
 PURPOSE_OWNER_DECISION = "owner_decision"
 
 # The verifier functions a runtime role may EXECUTE (the only SECURITY DEFINER functions of pe_auth).
-DEFINER_FUNCTIONS = ("establish(text, text, text)", "claims(text)", "clear()", "key_status(text)")
+DEFINER_FUNCTIONS = ("establish(text, text, text)", "claims(text)", "clear()", "key_status(text)",
+                     "statement(text, text, text)")
 INTERNAL_FUNCTIONS = ("b64url_decode(text)", "os2ip(bytea)", "modexp65537(numeric, numeric, numeric, integer)",
                       "rs256_valid(text, bytea, numeric, numeric, integer, integer)", "issuer_key_derive()",
                       "issuer_key_guard()")
@@ -493,6 +513,86 @@ CREATE OR REPLACE FUNCTION pe_auth.clear() RETURNS void LANGUAGE sql VOLATILE SE
 SET search_path = pg_catalog, pg_temp AS $fn$
     DELETE FROM pe_auth.binding WHERE backend_pid = pg_backend_pid()
 $fn$""",
+        # A signed STATEMENT (typ pe-dbs+jwt): the same signature, key, time, issuer, audience, purpose, presenter
+        # and database checks as establish() — no presenter key, no cache, no binding: it returns the verified
+        # claims to the caller (a guard trigger), which compares them with the row it protects.
+        r"""
+CREATE OR REPLACE FUNCTION pe_auth.statement(p_statement text, p_audience text, p_purpose text) RETURNS jsonb
+LANGUAGE plpgsql STABLE SECURITY DEFINER PARALLEL RESTRICTED
+SET search_path = pg_catalog, pg_temp AS $fn$
+DECLARE
+    v_parts   text[];
+    v_header  jsonb;
+    v_claims  jsonb;
+    k         pe_auth.issuer_key%ROWTYPE;
+    v_now     numeric := extract(epoch FROM statement_timestamp());
+    v_exp     numeric;
+    v_iat     numeric;
+BEGIN
+    IF p_statement IS NULL OR length(p_statement) > 8192
+       OR p_statement !~ '^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$' THEN
+        RAISE EXCEPTION 'database statement refused: malformed' USING ERRCODE = '28000';
+    END IF;
+    IF p_audience IS NULL OR p_audience !~ '^pe-db:[a-z]{1,32}$' THEN
+        RAISE EXCEPTION 'database statement refused: unknown audience' USING ERRCODE = '28000';
+    END IF;
+    IF p_purpose IS NULL OR p_purpose !~ '^[a-z][a-z0-9_]{0,63}$' THEN
+        RAISE EXCEPTION 'database statement refused: unknown purpose' USING ERRCODE = '28000';
+    END IF;
+    v_parts := string_to_array(p_statement, '.');
+    BEGIN
+        v_header := convert_from(pe_auth.b64url_decode(v_parts[1]), 'UTF8')::jsonb;
+        v_claims := convert_from(pe_auth.b64url_decode(v_parts[2]), 'UTF8')::jsonb;
+    EXCEPTION WHEN OTHERS THEN
+        RAISE EXCEPTION 'database statement refused: malformed' USING ERRCODE = '28000';
+    END;
+    IF jsonb_typeof(v_header) <> 'object' OR jsonb_typeof(v_claims) <> 'object'
+       OR v_header ->> 'alg' IS DISTINCT FROM 'RS256' OR v_header ->> 'typ' IS DISTINCT FROM 'pe-dbs+jwt'
+       OR v_header ? 'crit' OR jsonb_typeof(v_header -> 'kid') IS DISTINCT FROM 'string' THEN
+        RAISE EXCEPTION 'database statement refused: header' USING ERRCODE = '28000';
+    END IF;
+    SELECT * INTO k FROM pe_auth.issuer_key WHERE kid = v_header ->> 'kid';
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'database statement refused: unknown key' USING ERRCODE = '28000';
+    END IF;
+    IF NOT pe_auth.rs256_valid(v_parts[1] || '.' || v_parts[2], pe_auth.b64url_decode(v_parts[3]),
+                                k.modulus, k.barrett_mu, k.modulus_digits, k.modulus_bytes) THEN
+        RAISE EXCEPTION 'database statement refused: signature' USING ERRCODE = '28000';
+    END IF;
+    IF k.revoked_at IS NOT NULL OR statement_timestamp() < k.not_before
+       OR (k.not_after IS NOT NULL AND statement_timestamp() >= k.not_after) THEN
+        RAISE EXCEPTION 'database statement refused: key not in force' USING ERRCODE = '28000';
+    END IF;
+    IF jsonb_typeof(v_claims -> 'iat') IS DISTINCT FROM 'number' OR jsonb_typeof(v_claims -> 'exp') IS DISTINCT FROM 'number'
+       OR jsonb_typeof(v_claims -> 'jti') IS DISTINCT FROM 'string' OR jsonb_typeof(v_claims -> 'pur') IS DISTINCT FROM 'string'
+       OR jsonb_typeof(v_claims -> 'iss') IS DISTINCT FROM 'string' OR jsonb_typeof(v_claims -> 'aud') IS DISTINCT FROM 'string'
+       OR length(v_claims ->> 'jti') NOT BETWEEN 16 AND 64 OR v_claims ? 'cnf'
+       OR (v_claims ? 'sub' AND (jsonb_typeof(v_claims -> 'sub') IS DISTINCT FROM 'string'
+                                 OR (v_claims ->> 'sub') !~ '^[[:graph:]]{1,255}$')) THEN
+        RAISE EXCEPTION 'database statement refused: claims' USING ERRCODE = '28000';
+    END IF;
+    v_exp := (v_claims ->> 'exp')::numeric;
+    v_iat := (v_claims ->> 'iat')::numeric;
+    IF v_exp <= v_now OR v_iat > v_now + 60 OR v_exp <= v_iat OR v_exp - v_iat > k.max_lifetime_s THEN
+        RAISE EXCEPTION 'database statement refused: expired or not yet valid' USING ERRCODE = '28000';
+    END IF;
+    IF v_claims ->> 'iss' IS DISTINCT FROM k.issuer THEN
+        RAISE EXCEPTION 'database statement refused: issuer' USING ERRCODE = '28000';
+    END IF;
+    IF v_claims ->> 'aud' IS DISTINCT FROM p_audience OR k.audience IS DISTINCT FROM p_audience THEN
+        RAISE EXCEPTION 'database statement refused: audience' USING ERRCODE = '28000';
+    END IF;
+    IF v_claims ->> 'pur' IS DISTINCT FROM p_purpose OR NOT p_purpose = ANY (k.purposes) THEN
+        RAISE EXCEPTION 'database statement refused: purpose' USING ERRCODE = '28000';
+    END IF;
+    IF NOT session_user::text = ANY (k.presenters) THEN
+        RAISE EXCEPTION 'database statement refused: presenter' USING ERRCODE = '28000';
+    END IF;
+    IF v_claims ? 'dbn' AND v_claims ->> 'dbn' IS DISTINCT FROM current_database()::text THEN
+        RAISE EXCEPTION 'database statement refused: database' USING ERRCODE = '28000';
+    END IF;
+    RETURN (v_claims - 'jti') || jsonb_build_object('kid', k.kid);
+END $fn$""",
         # readiness: the keys in force for an audience (no key material)
         r"""
 CREATE OR REPLACE FUNCTION pe_auth.key_status(p_audience text)
@@ -583,6 +683,13 @@ def installed_version(conn) -> Optional[int]:
     if not conn.execute(text("SELECT to_regprocedure(:f)"), {"f": f"{SCHEMA}.version()"}).scalar():
         return None
     return int(conn.execute(text("SELECT pe_auth.version()")).scalar())
+
+
+def missing_functions(conn) -> list[str]:
+    """The verifier functions of this release that the installed pe_auth lacks (an install of an earlier release of
+    version 1 — e.g. without ``statement`` — is completed by installing again). Catalog reads only."""
+    return [fn for fn in DEFINER_FUNCTIONS
+            if not conn.execute(text("SELECT to_regprocedure(:f) IS NOT NULL"), {"f": f"{SCHEMA}.{fn}"}).scalar()]
 
 
 def findings(conn, *, verifier: Optional[str], presenters: Sequence[str] = (), audience: Optional[str] = None,
@@ -746,6 +853,24 @@ class Signer:
             claims[k] = val
         return jwt.encode(claims, _private_key(self.private_pem), algorithm="RS256",
                           headers={"typ": ASSERTION_TYPE, "kid": self.kid})
+
+    def statement(self, *, audience: str, purpose: str, subject: Optional[str] = None, extra: Optional[dict] = None,
+                  lifetime_s: Optional[int] = None, now: Optional[float] = None) -> str:
+        """A signed STATEMENT of a fact this issuer recorded (``typ`` pe-dbs+jwt; verified by ``pe_auth.statement``):
+        no presenter key and no identity — whoever relays it can only prove what the issuer said, about exactly the
+        records its claims name, until it expires."""
+        import jwt
+        iat = int(now if now is not None else time.time())
+        claims = {"iss": self.issuer, "aud": audience, "pur": purpose, "iat": iat,
+                  "exp": iat + int(lifetime_s or self.lifetime_s), "jti": secrets.token_urlsafe(18)}
+        if subject is not None:
+            claims["sub"] = subject
+        for k, val in (extra or {}).items():
+            if k in claims or k in ("cnf", "kid"):
+                raise ValueError(f"claim {k} is reserved")
+            claims[k] = val
+        return jwt.encode(claims, _private_key(self.private_pem), algorithm="RS256",
+                          headers={"typ": STATEMENT_TYPE, "kid": self.kid})
 
 
 _KEYS: dict[str, object] = {}

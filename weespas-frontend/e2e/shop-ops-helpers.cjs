@@ -25,6 +25,24 @@ function newPoint() {
 /** Browser-context options that put a visitor at `point` (the trade page asks the browser where it is). */
 const locatedAt = (point) => ({ geolocation: { latitude: point.lat, longitude: point.lng }, permissions: ['geolocation'] });
 
+/** M17-B (2026-12-23): a browser context for a person who IS located. The app reads the device position only after the
+ *  person chose "Allow location" (src/location/consent.ts) — a browser permission alone no longer counts. So a context
+ *  that grants geolocation also records that choice on the device (discovery + shop_insights, the CURRENT notice
+ *  version) before any page script runs: the journey's precondition, stated, instead of the silent read it relied on. */
+const LOCATION_NOTICE_VERSION = '2026-12-23';     // = weespas-frontend/src/location/consent.ts NOTICE_VERSION
+async function consentedContext(browser, options = {}) {
+  const ctx = await browser.newContext(options);
+  if ((options.permissions || []).includes('geolocation')) {
+    await ctx.addInitScript((version) => {
+      for (const purpose of ['discovery', 'shop_insights']) {
+        window.localStorage.setItem(`pe.location.${purpose}`,
+          JSON.stringify({ decision: 'granted', notice_version: version, at: new Date().toISOString() }));
+      }
+    }, LOCATION_NOTICE_VERSION);
+  }
+  return ctx;
+}
+
 /** The Commerce token Weespas mints for this person's session — the same call the console makes. */
 async function commerceToken(person) {
   const api = await apiContext(person.token);
@@ -186,7 +204,7 @@ function writeEvidence(name, value) {
 const dateIn = (days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
 
 module.exports = {
-  DOWNSTREAM, COMMERCE, newPoint, locatedAt,
+  DOWNSTREAM, COMMERCE, newPoint, locatedAt, consentedContext,
   commerceToken, commerceApi, makePerson, answer, ok, createBusiness, signInViaUi, recordCommerce, settled, memberCalls,
   expectClearOfNavbar, expectNoSidewaysScroll, clickAndWait, unitsIn, allKeys, PRIVATE_KEY, writeEvidence, dateIn,
 };

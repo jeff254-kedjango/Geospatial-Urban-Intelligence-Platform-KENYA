@@ -1,0 +1,194 @@
+{
+ "meta": {
+  "locale": "so-SO",
+  "display_code": "SOM-SO",
+  "language": "Soomaali",
+  "english_name": "Somali",
+  "flag": "🇸🇴",
+  "dir": "ltr",
+  "order": 4,
+  "pseudo": false
+ },
+ "messages": {
+  "lang.selector.label": {
+   "text": "Luqadda",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "lang.selector.unreviewed": {
+   "text": "Tarjumaadda weli lama hubin",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "lang.selector.devlabel": {
+   "text": "Tarjumaad tijaabo ah — weli lama hubin",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.title": {
+   "text": "Hagaaji khibraddaada Weespas",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.body": {
+   "text": "Weespas waxay isticmaali kartaa goobta qalabkaaga si ay kuu tusto guryo, dukaamo iyo adeegyo kuu dhow oo sax ah.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.vpn": {
+   "text": "Xiriirkaaga VPN wuu shaqaynayaa. Weespas ma demin karto mana beddeli doonto.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.vpn_reveal": {
+   "text": "Hase yeeshee, marka aad oggolaato goobta qalabka, browser-kaagu wuxuu la wadaagaa Weespas goobta dhabta ah ee qalabkaaga. VPN ma qariyo goob aad si cad u dooratay inaad wadaagto.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.use": {
+   "text": "Waxaan u isticmaalnaa oo kaliya inaan ku tusno natiijooyin kuu dhow, oo lagu soo koobay qiyaastii 1 km, iyo kaliya ujeeddooyinka ku qoran Ogeysiiska Asturnaanta. Lama wadaagayo isticmaaleyaal kale ama dhinacyo saddexaad oo aan la oggolayn.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.maps": {
+   "text": "Sawirrada khariidadda waxay ka yimaadaan OpenStreetMap, oo arka cinwaanka shabakaddaada iyo aagga khariidadda aad eegayso.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.allow": {
+   "text": "Oggolow goobta",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.not_now": {
+   "text": "Hadda maya",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.manual": {
+   "text": "Gacanta ku dooro goobta",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.privacy_notice": {
+   "text": "Ogeysiiska Asturnaanta",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.manual.title": {
+   "text": "Dooro aaggaaga",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.manual.apply": {
+   "text": "Isticmaal aaggan",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.title": {
+   "text": "Goobta",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.granted": {
+   "text": "Goobta qalabka waa la oggolaaday natiijooyinka dhow.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.off": {
+   "text": "Goobta qalabka waa dansan tahay.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.manual": {
+   "text": "Waxaad dooratay {area}.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.revoke": {
+   "text": "Dami goobta qalabka",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.change": {
+   "text": "Beddel",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.revoked": {
+   "text": "Goobta qalabka waa la demiyay. Goobtaadii la kaydiyay waa la tirtiray.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.browser_blocked": {
+   "text": "Browser-kaagu wuu xannibay goobta. Waxaad dooran kartaa aag beddelkeeda.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "security.otp.sms": {
+   "text": "Koodhkaaga Weespas waa {code}. Wuxuu dhacayaa {minutes, plural, one {# daqiiqo} other {# daqiiqo}} kadib. Weespas weligeed kuma weydiin doonto koodhkan.",
+   "class": "security",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "security.never_ask": {
+   "text": "Weespas weligeed kuma weydiin doonto PIN-kaaga, furahaaga ama koodh hal mar ah.",
+   "class": "security",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "search.results.count": {
+   "text": "{count, plural, one {# natiijo} other {# natiijo}}",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.title": {
+   "text": "Ogeysiiska Asturnaanta",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.location.heading": {
+   "text": "Goobtaada",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.location.retention": {
+   "text": "Goobta qalabka aad wadaagto waxaa lagu kaydiyaa fadhiga baaritaankaaga, iyadoo lagu soo koobay qiyaastii 1 km. Marka aad damiso goobta qalabka, waa la tirtiraa. Goob laga qiyaasay cinwaanka shabakaddaada (tan VPN haddii aad isticmaasho) weligeed looma muujiyo goobtaada.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.pending_full": {
+   "text": "Boggan wuxuu sharxayaa sida Weespas maanta u isticmaasho goobta. Ogeysiiska Asturnaanta oo dhammaystiran waa la dhammaystirayaa.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  }
+ }
+}

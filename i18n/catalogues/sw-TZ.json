@@ -1,0 +1,194 @@
+{
+ "meta": {
+  "locale": "sw-TZ",
+  "display_code": "SWA-TZ",
+  "language": "Kiswahili",
+  "english_name": "Swahili",
+  "flag": "🇹🇿",
+  "dir": "ltr",
+  "order": 2,
+  "pseudo": false
+ },
+ "messages": {
+  "lang.selector.label": {
+   "text": "Lugha",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "lang.selector.unreviewed": {
+   "text": "Tafsiri bado haijakaguliwa",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "lang.selector.devlabel": {
+   "text": "Tafsiri ya majaribio — bado haijakaguliwa",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.title": {
+   "text": "Boresha matumizi yako ya Weespas",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.body": {
+   "text": "Weespas inaweza kutumia mahali kifaa chako kilipo ili kukuonyesha kwa usahihi zaidi nyumba, maduka na huduma zilizo karibu.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.vpn": {
+   "text": "Muunganisho wako wa VPN unaendelea kuwa hai. Weespas haitauzima wala kuubadilisha.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.vpn_reveal": {
+   "text": "Hata hivyo, ukiruhusu mahali pa kifaa, kivinjari chako kinashiriki mahali halisi pa kifaa chako na Weespas. VPN haifichi mahali unapochagua kushiriki waziwazi.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.use": {
+   "text": "Tunaitumia tu kuonyesha matokeo yaliyo karibu nawe, ikiwa imekadiriwa kwa takriban kilomita 1, na kwa madhumuni yaliyoelezwa katika Taarifa yetu ya Faragha pekee. Haishirikiwi na watumiaji wengine wala watu wengine wasioidhinishwa.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.maps": {
+   "text": "Picha za ramani zinatoka OpenStreetMap, ambayo inaona anwani ya mtandao wako na eneo la ramani unaloliangalia.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.allow": {
+   "text": "Ruhusu mahali",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.not_now": {
+   "text": "Si sasa",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.manual": {
+   "text": "Chagua mahali mwenyewe",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.privacy_notice": {
+   "text": "Taarifa ya Faragha",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.manual.title": {
+   "text": "Chagua eneo lako",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.manual.apply": {
+   "text": "Tumia eneo hili",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.title": {
+   "text": "Mahali",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.granted": {
+   "text": "Mahali pa kifaa pameruhusiwa kwa matokeo ya karibu.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.off": {
+   "text": "Mahali pa kifaa pamezimwa.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.manual": {
+   "text": "Ulichagua {area}.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.revoke": {
+   "text": "Zima mahali pa kifaa",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.change": {
+   "text": "Badilisha",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.revoked": {
+   "text": "Mahali pa kifaa pamezimwa. Mahali palipohifadhiwa pamefutwa.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.browser_blocked": {
+   "text": "Kivinjari chako kimezuia mahali. Unaweza kuchagua eneo badala yake.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "security.otp.sms": {
+   "text": "Nambari yako ya Weespas ni {code}. Inaisha baada ya {minutes, plural, one {dakika #} other {dakika #}}. Weespas haitakuuliza nambari hii kamwe.",
+   "class": "security",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "security.never_ask": {
+   "text": "Weespas haitakuuliza kamwe PIN, nenosiri au nambari ya mara moja.",
+   "class": "security",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "search.results.count": {
+   "text": "{count, plural, one {tokeo #} other {matokeo #}}",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.title": {
+   "text": "Taarifa ya Faragha",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.location.heading": {
+   "text": "Mahali ulipo",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.location.retention": {
+   "text": "Mahali pa kifaa unapopashiriki huhifadhiwa pamoja na kipindi chako cha kuvinjari, pakikadiriwa kwa takriban kilomita 1. Ukizima mahali pa kifaa, hufutwa. Mahali panapokadiriwa kutoka anwani ya mtandao wako (ambayo, ukitumia VPN, ni ya VPN) hapaonyeshwi kamwe kama mahali ulipo.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.pending_full": {
+   "text": "Ukurasa huu unaeleza jinsi Weespas inavyotumia mahali kwa sasa. Taarifa kamili ya Faragha inakamilishwa.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  }
+ }
+}

@@ -56,7 +56,9 @@ _PRODUCT_ID = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 HOOK_ACTIONS = ("sleep", "allocate", "exit", "env", "conversion_failed", "write", "probe", "fork", "burn", "spill",
                 "stderr")
 SANDBOX_KEYS = ("mode", "user_namespace", "network_namespace", "pid_namespace", "mount_namespace", "filesystem_view",
-                "no_new_privs", "capabilities_dropped", "seccomp", "rlimits", "complete", "missing")
+                "no_new_privs", "capabilities_dropped", "seccomp", "seccomp_verified", "architecture", "rlimits",
+                "complete", "missing")
+_ARCH = re.compile(r"^[A-Za-z0-9_.-]{1,30}/(32|64)$")
 
 
 class ProtocolError(Exception):
@@ -415,6 +417,9 @@ def check_sandbox(v) -> dict:
         elif k == "seccomp":
             if v[k] not in (True, False, "unsupported_architecture"):
                 _fail("the sandbox report: seccomp state")
+        elif k == "architecture":
+            if not isinstance(v[k], str) or not _ARCH.match(v[k]):
+                _fail("the sandbox report: architecture")
         elif not isinstance(v[k], bool):
             _fail("the sandbox report: a state is not a boolean")
     return v

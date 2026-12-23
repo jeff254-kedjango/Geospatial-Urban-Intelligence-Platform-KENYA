@@ -28,7 +28,8 @@ def test_fresh_empty_cluster_becomes_fully_ready_and_a_rerun_changes_nothing(clu
                  "register assertion key test-authority-1 (commerce-tenant)",
                  "register assertion key test-authority-1.review (commerce-review)",
                  "register assertion key test-authority-1 (twin-session)",
-                 "register assertion key test-weespas-api-1 (weespas-api)"):
+                 "register assertion key test-weespas-api-1 (weespas-api)",
+                 "register assertion key test-weespas-api-1.pv (commerce-phone-visibility)"):
         assert step in out, f"missing step {step!r}\n{show(r)}"
     assert "RESULT: READY" in out and "FAILED" not in out
     assert set(c.databases()) == {"postgres", "twin", "commerce", "weespas"}

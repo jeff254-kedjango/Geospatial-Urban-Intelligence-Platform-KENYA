@@ -108,6 +108,10 @@ class User(Base):
     shop_presence_visibility = Column(String(16), nullable=False, default="pseudonymous",
                                       server_default="pseudonymous")
     share_phone_with_shops = Column(Boolean, nullable=False, default=False, server_default="false")
+    # M17-A (d0e1f2a3b4c5): the language this person CHOSE (a catalogue locale, e.g. 'sw-TZ'); NULL = never chosen —
+    # the platform default (en-KE). Never derived from IP, location or nationality. Messages sent while the person is
+    # offline (OTP, security notices, receipts) use it.
+    preferred_locale = Column(String(16), nullable=True)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

@@ -25,8 +25,7 @@ const { execFileSync } = require('child_process');
 const { test, expect, devices, chromium } = require('@playwright/test');
 const h = require('./helpers.cjs');
 const {
-  DOWNSTREAM, newPoint, locatedAt, commerceApi, makePerson, ok, createBusiness, signInViaUi, writeEvidence,
-} = require('./shop-ops-helpers.cjs');
+  DOWNSTREAM, newPoint, locatedAt, commerceApi, makePerson, ok, createBusiness, signInViaUi, writeEvidence, consentedContext } = require('./shop-ops-helpers.cjs');
 const P = require('./perf-helpers.cjs');
 
 test.skip(!DOWNSTREAM, 'needs commerce: run with E2E_DOWNSTREAM=1 (see run-auth-e2e.sh)');
@@ -74,7 +73,7 @@ async function whenVisible(page, selector, timeout = 90_000) {
 }
 
 async function open(browser, profile, dist) {
-  const ctx = await browser.newContext({ ...profile.options, ...locatedAt(S.point), storageState: S.state });
+  const ctx = await consentedContext(browser, { ...profile.options, ...locatedAt(S.point), storageState: S.state });
   await ctx.route(/tile\.openstreetmap\.org/, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: TILE }));
   await serveFrom(ctx, dist);
   const page = await ctx.newPage();

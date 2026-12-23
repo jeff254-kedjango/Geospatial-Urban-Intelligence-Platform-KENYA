@@ -24,6 +24,7 @@
 // Fetch failures are swallowed: a lost heartbeat is not worth interrupting a browsing visitor.
 import { useEffect, useRef, useState } from 'react';
 import { postShopHeartbeat, type CommerceSession, type HeartbeatBodyExtras } from '../api/commerce';
+import { coarsen, isGranted } from '../location/consent';
 
 /** localStorage key holding the browser's stable session id. Not identifying — the server
  *  treats it as an opaque bucketing token. */
@@ -112,6 +113,9 @@ export function useShopHeartbeat({
   // path, not a bug.
   useEffect(() => {
     if (!shopId || !commerceUrl) return;
+    // M17-B (2026-12-23): the seller's "where viewers are" is its own purpose (`shop_insights`). Without the person's
+    // grant for it, NO position is read and none is sent — the heartbeat still counts the view.
+    if (!isGranted('shop_insights')) return;
     if (typeof navigator === 'undefined' || !navigator.geolocation) return;
     if (coords !== null) return;
     let cancelled = false;
@@ -121,7 +125,7 @@ export function useShopHeartbeat({
           if (cancelled) return;
           const { latitude, longitude } = pos.coords;
           if (typeof latitude === 'number' && typeof longitude === 'number') {
-            setCoords({ lat: latitude, lng: longitude });
+            setCoords({ lat: coarsen(latitude), lng: coarsen(longitude) });   // ~1 km: an area label needs no more
           }
         },
         () => { /* denied / timeout / position unavailable → stay null, seller sees no area */ },

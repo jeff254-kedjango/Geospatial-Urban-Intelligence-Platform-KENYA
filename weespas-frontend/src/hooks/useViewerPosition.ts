@@ -6,6 +6,7 @@
 // computed on the device (utils/geo.ts).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LatLng } from '../utils/geo';
+import { isGranted, manualPlace, requestLocationConsent } from '../location/consent';
 
 export type ViewerPositionState =
   | { status: 'idle' | 'locating'; position: null }
@@ -19,6 +20,10 @@ export function useViewerPosition(enabled: boolean): ViewerPositionState & { req
   const asked = useRef(false);
 
   const request = useCallback(() => {
+    // M17-B: the device only under the person's current "Allow location"; a manual area otherwise; else ask
+    const manual = manualPlace();
+    if (manual) { setState({ status: 'ready', position: { lat: manual.lat, lng: manual.lng } }); return; }
+    if (!isGranted()) { asked.current = true; requestLocationConsent(); setState({ status: 'denied', position: null }); return; }
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setState({ status: 'unavailable', position: null });
       return;
@@ -38,7 +43,8 @@ export function useViewerPosition(enabled: boolean): ViewerPositionState & { req
     const perms = typeof navigator !== 'undefined' ? navigator.permissions : undefined;
     if (!perms?.query) return undefined;
     perms.query({ name: 'geolocation' as PermissionName }).then((p) => {
-      if (!cancelled && p.state === 'granted' && !asked.current) request();
+      // (2026-12-23) a browser permission alone is not the person's choice: also our own "Allow location"
+      if (!cancelled && p.state === 'granted' && isGranted() && !asked.current) request();
     }).catch(() => undefined);
     return () => { cancelled = true; };
   }, [request]);

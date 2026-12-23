@@ -1,5 +1,5 @@
 from sqlalchemy import (
-    Column, String, Float, DateTime, Boolean, Integer, Text, Enum, 
+    Column, String, Float, DateTime, Boolean, Integer, Text, Enum,
     ForeignKey, Index, UniqueConstraint, DECIMAL, Numeric, text
 )
 from sqlalchemy.orm import relationship
@@ -178,27 +178,27 @@ class Property(Base):
 
     # Primary Key: UUID for distributed systems and scalability
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()), index=True)
-    
+
     # Basic Details
     title = Column(String(255), nullable=False, index=True)
     description = Column(Text, nullable=True)
-    
+
     # Pricing & Currency
     price = Column(DECIMAL(15, 2), nullable=False, index=True)  # Indexed for sorting/filtering
     currency = Column(String(3), default="KES", index=True)
-    
+
     # Property Type & Status
     listing_type = Column(Enum(PropertyListingType), nullable=False, index=True)
     category_id = Column(String, ForeignKey("property_categories.id", ondelete="RESTRICT"), nullable=False, index=True)
-    
+
     # Property Attributes
     is_engineer_certified = Column(Boolean, default=False, index=True)  # Trust signal & ranking
     is_featured = Column(Boolean, default=False, index=True)
     is_active = Column(Boolean, default=True, index=True)
-    
+
     # Agent Information
     agent_id = Column(String, ForeignKey("agents.id", ondelete="SET NULL"), nullable=True, index=True)
-    
+
     # Additional Details
     bedrooms = Column(Integer, nullable=True, index=True)
     bathrooms = Column(Integer, nullable=True, index=True)
@@ -206,7 +206,7 @@ class Property(Base):
     size_numeric = Column(Float, nullable=True, index=True)  # for sorting
     parking_spaces = Column(Integer, nullable=True)
     year_built = Column(Integer, nullable=True)
-    
+
     # InSAR footprint verification (resolved in the background after upload).
     # String (not a PG enum) to match BuildingLink.match_method and avoid an
     # enum-type migration on the live DB. Defaults to 'pending' so a freshly
@@ -228,14 +228,14 @@ class Property(Base):
     expires_at = Column(DateTime(timezone=True), nullable=True, index=True)  # for listing expiration
     # When a featured promotion expires. NULL means no expiry / not currently promoted.
     featured_expires_at = Column(DateTime(timezone=True), nullable=True, index=True)
-    
+
     # Relationships
     category = relationship("PropertyCategory", back_populates="properties")
     agent = relationship("Agent", back_populates="properties")
     address = relationship("Address", back_populates="property", uselist=False, cascade="all, delete-orphan")
     images = relationship("PropertyImage", back_populates="property", cascade="all, delete-orphan", lazy="joined")
     videos = relationship("PropertyVideo", back_populates="property", cascade="all, delete-orphan", lazy="joined")
-    
+
     # Optimization: Composite indexes for common queries
     __table_args__ = (
         Index('idx_listing_type_price', 'listing_type', 'price'),  # for rent/sale + price filter

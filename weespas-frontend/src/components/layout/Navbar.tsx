@@ -15,6 +15,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useFavorites } from '../../hooks/useFavorites';
 import { useRoleApplicationBadge } from '../../hooks/useRoleApplicationBadge';
 import Icon from '../ui/Icon';
+import { LanguageSelector } from './LanguageSelector';
 import MegaMenu from './MegaMenu';
 import NavbarSearch from './NavbarSearch';
 import NotificationBell from './NotificationBell';
@@ -132,6 +133,8 @@ const Navbar: React.FC = () => {
               <Icon name="crosshair" />
             </span>
           </Link>
+          {/* M17-A2: the LAN selector beside the logo (its own box: the logo's artwork and size are unchanged) */}
+          <LanguageSelector />
 
           <div className="navbar__links">
             {/* Inline unified search box (Properties + Trade). Results drop as a list under the box;

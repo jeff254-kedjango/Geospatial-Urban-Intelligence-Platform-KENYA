@@ -911,3 +911,28 @@ def _clear_pending(user: User) -> None:
     user.pending_contact_otp_hash = None
     user.pending_contact_expires_at = None
     user.pending_contact_kind = None
+
+
+# ---- M17-A2: the language this person chose (stored on the account after sign-in) -----------------------------------
+class LocaleRequest(BaseModel):
+    locale: str = Field(..., min_length=2, max_length=16, pattern=r"^[a-z]{2,3}-[A-Z]{2}$")
+
+
+@router.get("/locale", summary="The language this account chose (null: never chosen — the default en-KE)")
+def get_locale(current_user: User = Depends(get_current_user)):
+    return {"locale": current_user.preferred_locale}
+
+
+@router.put("/locale", summary="Store the language this person chose (a catalogue locale; never inferred)")
+def set_locale(body: LocaleRequest = Body(...), current_user: User = Depends(get_current_user),
+               db: Session = Depends(get_db)):
+    from PE import i18n
+    cats = i18n.catalogues()
+    production = (settings.app_env or "").strip().lower() not in {"development", "test"}
+    if body.locale not in cats or (production and cats[body.locale]["meta"].get("pseudo")):
+        raise HTTPException(status_code=422, detail={"code": "unknown_locale",
+                                                     "message": f"choose one of {', '.join(sorted(cats))}"})
+    db.query(User).filter(User.id == current_user.id).update({"preferred_locale": body.locale},
+                                                            synchronize_session=False)
+    db.commit()
+    return {"locale": body.locale}

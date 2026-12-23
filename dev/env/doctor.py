@@ -27,7 +27,7 @@ from PE.dev.env import config as C
 
 UPGRADE = str(C.PE_ROOT / "dev" / "env" / "upgrade.sh")
 PROFILES_NOTE = ("commerce-tenant + commerce-review (the session authority's key), twin-session (the same key), "
-                 "weespas-api, weespas-worker")
+                 "weespas-api + commerce-phone-visibility (the API's key), weespas-worker")
 
 
 def run_probe(cfg: C.Config, svc: C.Service, url: Optional[str], *, as_migration: bool = False,

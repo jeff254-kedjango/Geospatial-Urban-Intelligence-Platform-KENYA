@@ -32,8 +32,7 @@ const { test, expect, devices } = require('@playwright/test');
 const { apiContext, OUTPUT_ROOT } = require('./helpers.cjs');
 const {
   DOWNSTREAM, COMMERCE, newPoint, locatedAt, commerceApi, makePerson, answer, ok, createBusiness, signInViaUi,
-  expectNoSidewaysScroll, writeEvidence,
-} = require('./shop-ops-helpers.cjs');
+  expectNoSidewaysScroll, writeEvidence, consentedContext } = require('./shop-ops-helpers.cjs');
 
 test.skip(!DOWNSTREAM, 'needs commerce: run with E2E_DOWNSTREAM=1 (see run-auth-e2e.sh)');
 test.describe.configure({ mode: 'serial' });
@@ -270,7 +269,7 @@ test('T the seller’s order screens show the buyer’s name and the masked numb
 // ---- S: subscribing → the notice → the notification → the full number ----------------------------------------------
 
 test('S Follow opens the notice (keyboard: trapped, Escape subscribes to nothing); confirming notifies the customer and shows the shop the full number', async ({ browser }) => {
-  S.customerContext = await browser.newContext({ ...locatedAt(S.point) });
+  S.customerContext = await consentedContext(browser, { ...locatedAt(S.point) });
   S.customerLog = [];
   const page = await S.customerContext.newPage();
   S.customerPage = page;
@@ -492,7 +491,7 @@ test('E a subscription made before the rule shows the shop nothing until its fol
   expect(before.json.subscriber_count).toBeGreaterThanOrEqual(1);
   expect(leaks(before.text, S.old.phone)).toEqual([]);
 
-  S.oldContext = await browser.newContext({ ...locatedAt(S.point) });
+  S.oldContext = await consentedContext(browser, { ...locatedAt(S.point) });
   const page = await S.oldContext.newPage();
   watch(page, 'old', []);
   await signInViaUi(page, S.old);
@@ -558,7 +557,7 @@ test('L the new screens at phone / tablet / desktop in both themes: nothing scro
     for (const [name, options] of VIEWPORTS) {
       const tag = `${name}-${theme}`;
       // the follower ("old": one shop can see the number) — who can see my number, and the notice on another shop
-      const ctx = await browser.newContext({ ...options, ...locatedAt(S.point), storageState: oldState });
+      const ctx = await consentedContext(browser, { ...options, ...locatedAt(S.point), storageState: oldState });
       if (theme === 'sunset') await ctx.addInitScript(() => { try { window.localStorage.setItem('weespas_theme', 'sunset'); } catch { /* */ } });
       const page = await ctx.newPage();
       watch(page, `old-${tag}`, []);

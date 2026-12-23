@@ -23,6 +23,7 @@ house-number-level street string.
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import os
 
@@ -35,12 +36,28 @@ FUZZ_RADIUS_M: float = float(os.environ.get("BILLING_FUZZ_RADIUS_M", "1000"))
 
 # Metres per degree of latitude (≈ constant). Longitude is scaled by cos(lat).
 _M_PER_DEG_LAT = 111_320.0
+_warned = False
+
+
+def fuzz_secret() -> str:
+    """The secret of the blur. M17 (CF-1, 2026-12-23): a DEDICATED secret (GEO_FUZZ_SECRET), never the session-signing
+    key — rotating SECRET_KEY used to move every blurred marker, and an observer who kept the markers from before and
+    after a rotation could intersect the two blobs to narrow the true point. Migration without moving anything: set
+    GEO_FUZZ_SECRET to the CURRENT SECRET_KEY once (same construction ⇒ the same offsets); from then on SECRET_KEY
+    rotates freely. Unset: the legacy derivation (SECRET_KEY), with a warning in production."""
+    global _warned
+    if not settings.geo_fuzz_secret and not _warned and (settings.app_env or "").strip().lower() not in {"development", "test"}:
+        _warned = True
+        logging.getLogger(__name__).warning(
+            "geo_fuzz: GEO_FUZZ_SECRET is not set — the listing blur is keyed on SECRET_KEY, so rotating SECRET_KEY "
+            "would move every blurred marker. Set GEO_FUZZ_SECRET to the current SECRET_KEY value once.")
+    return settings.geo_fuzz_secret or settings.secret_key
 
 
 def _seed(listing_id: str) -> int:
-    """A stable 64-bit seed for this listing, salted with the app secret so the
+    """A stable 64-bit seed for this listing, salted with the fuzz secret so the
     exact offset isn't reproducible by an outsider who only knows the id."""
-    h = hashlib.sha256(f"{settings.secret_key}:{listing_id}".encode()).digest()
+    h = hashlib.sha256(f"{fuzz_secret()}:{listing_id}".encode()).digest()
     return int.from_bytes(h[:8], "big")
 
 

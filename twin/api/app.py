@@ -399,8 +399,13 @@ def create_app(env=None, *, read_engine=None, review_engine=None, authority=None
         settings, read_engine, review_engine, authority)
     # per-process backstops (limits.py says what they are not) and the budgeted log of refusals (audit.py)
     app.state.auth_failures = limits.WindowLimit(settings.auth_failures_per_minute)
-    app.state.decisions = limits.WindowLimit(settings.decisions_per_minute)
-    app.state.contributions = limits.WindowLimit(settings.contributions_per_minute)
+    # per-SUBJECT write quotas: host-wide when TWIN_API_LIMIT_DIR is set (limits.subject_limit — 2026-12-23: these two
+    # were per process, so N API processes allowed N times the quota; M13-H18's class, beyond the M13 routes)
+    try:
+        app.state.decisions = limits.subject_limit(env, "twin.decisions", settings.decisions_per_minute)
+        app.state.contributions = limits.subject_limit(env, "twin.contributions", settings.contributions_per_minute)
+    except limits.LimiterUnavailable as exc:
+        raise twin_db.ConfigurationError(f"TWIN_API_LIMIT_DIR: {exc}") from None
     app.state.contribution_engine = contribution_engine
     app.state.denials = audit.DenialLog()
 
@@ -1068,7 +1073,13 @@ def create_app(env=None, *, read_engine=None, review_engine=None, authority=None
         if not p.db_assertion:
             raise ApiError(503, "authorization_unavailable", "Authentication is temporarily unavailable",
                            headers={"Retry-After": "2"}, audit={"reason": "no_database_assertion", "proposal_uid": proposal_uid})
-        if not app.state.decisions.allow(p.subject):
+        try:
+            allowed = app.state.decisions.allow(p.subject)
+        except limits.LimiterUnavailable:
+            raise ApiError(503, "rate_limit_unavailable", "The request limit cannot be checked; nothing was done",
+                           headers={"Retry-After": "5"}, audit={"reason": "limiter_unavailable",
+                                                                "proposal_uid": proposal_uid}) from None
+        if not allowed:
             raise ApiError(429, "rate_limited", "Too many decision requests; retry later", headers={"Retry-After": "60"},
                            audit={"reason": "decision_limit", "proposal_uid": proposal_uid})
         try:

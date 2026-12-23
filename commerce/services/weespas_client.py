@@ -146,7 +146,7 @@ def _internal_post(path: str, payload: dict) -> Optional[dict]:
     secret = settings.weespas_introspection_secret
     if not secret:
         return None
-    base = (settings.weespas_authority_url or settings.weespas_url or "").rstrip("/")
+    base = settings.weespas_internal_base
     try:
         r = httpx.post(base + _INTERNAL + path, json=payload, headers={"X-Service-Secret": secret},
                        timeout=settings.weespas_lookup_timeout_s)
@@ -188,13 +188,22 @@ def contacts(shop_id: str, *, masked: Iterable[str] = (), full: Iterable[tuple[s
     return out
 
 
-def phone_visibility_event(payload: dict) -> Optional[str]:
+def phone_visibility_report(payload: dict) -> tuple[Optional[str], Optional[str]]:
     """Report a subscription's notice (``granted``), its end (``withdrawn``) or the rule change to Weespas. Returns
-    Weespas's status word (``granted`` / ``blocked`` / ``withdrawn`` / ``noted`` / ``recipient-unknown``) or ``None``
-    when it did not answer."""
+    (Weespas's status word — ``granted`` / ``blocked`` / ``withdrawn`` / ``noted`` / ``superseded`` /
+    ``recipient-unknown`` — or None when it did not answer; Weespas's SIGNED STATEMENT of what it recorded, for
+    ``granted`` / ``noted``, or None). The statement is what this database requires to record the confirmation
+    (core/rls_contact_visibility.py); this process cannot make one."""
     body = _internal_post("/phone-visibility/events", payload)
     status = body.get("status") if body else None
-    return status if isinstance(status, str) else None
+    statement = body.get("statement") if body else None
+    return (status if isinstance(status, str) else None,
+            statement if isinstance(statement, str) and 0 < len(statement) <= 8192 else None)
+
+
+def phone_visibility_event(payload: dict) -> Optional[str]:
+    """``phone_visibility_report`` without the statement (an event whose answer records nothing: a withdrawal)."""
+    return phone_visibility_report(payload)[0]
 
 
 def phone_visibility_states(user_uuid: str, shop_ids: Iterable[str]) -> Optional[dict[str, dict]]:

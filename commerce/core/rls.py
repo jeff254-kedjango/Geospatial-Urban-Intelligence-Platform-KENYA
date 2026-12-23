@@ -306,6 +306,10 @@ POLICIES = POLICIES + (
     Policy("shop_subscriptions", "pe_operator_read", "SELECT", using="shop_id IN " + _OPERATED_SHOPS),
     Policy("shop_subscriptions", "pe_user_update", "UPDATE", using=f"user_uuid = {P}", check=f"user_uuid = {P}"),
 )
+# … and WHICH columns the follower's own update may change, and how (hardening 2026-12-23): the policy above decides
+# whose row it is; core/rls_contact_visibility.py's guard decides that the consent record is written once, stamped by
+# the database, and confirmed only with Weespas's signed statement naming the subscription.
+from PE.commerce.core.rls_contact_visibility import CONTACT_VISIBILITY_GUARD_DDL  # noqa: E402
 
 # --- orders to money (M10 / WP-C10): financial records, delegations, receipts, the receipt outbox —
 # core/rls_financial.py (literal SQL; every table append-only; the Owner reads and writes none; Staff write only under
@@ -539,11 +543,12 @@ def _ensure_verifier(conn, model, roles: dict) -> None:
     model): ``provision`` installs it with the superuser credential — its absence is an error here, never a fallback.
     A development single-role stack: installed now, owned by the connecting role."""
     from PE.ops.db import assertions
-    if assertions.installed_version(conn) == assertions.VERSION:
+    if assertions.installed_version(conn) == assertions.VERSION and not assertions.missing_functions(conn):
         return
     if model is not None:
-        raise RuntimeError("the database assertion verifier (schema pe_auth) is not installed or outdated: "
-                           "provision the role model first (python -m PE.ops.db provision --service commerce)")
+        raise RuntimeError("the database assertion verifier (schema pe_auth) is not installed, outdated or incomplete "
+                           f"(missing: {', '.join(assertions.missing_functions(conn)) or 'all'}): provision the role "
+                           "model first (python -m PE.ops.db provision --service commerce)")
     assertions.install_for_development(conn, presenters=[r for r in roles.values() if r])
 
 
@@ -561,7 +566,7 @@ def install(conn, model=None) -> dict:
     for name, query in VIEWS.items():
         conn.execute(text(f"CREATE OR REPLACE VIEW {name} AS {query}"))  # nosec B608  # constants, quoted names
     for stmt in (*GUARD_DDL, *REVIEW_GUARD_DDL, *GOVERNANCE_GUARD_DDL, *OPERATIONS_GUARD_DDL, *FINANCIAL_GUARD_DDL,
-                 *DEVELOPMENT_GUARD_DDL, *ACCEPTANCE_GUARD_DDL, *MODERATION_GUARD_DDL):
+                 *DEVELOPMENT_GUARD_DDL, *ACCEPTANCE_GUARD_DDL, *MODERATION_GUARD_DDL, *CONTACT_VISIBILITY_GUARD_DDL):
         conn.execute(text(stmt))
     changed = 0
     for table in TABLES:

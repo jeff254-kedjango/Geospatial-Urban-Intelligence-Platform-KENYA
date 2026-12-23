@@ -400,6 +400,8 @@ def test_cv_d3_the_upgrade_of_a_database_that_predates_the_rule_keeps_every_foll
             shop_id = shop(client, OWNER, "CV Upgrade Branch", business_id, lat=-1.292, lng=36.8219)["id"]
         fans = [_fan(weespas) for _ in range(3)]
         with owner.begin() as c:                              # back to the schema before the rule …
+            # (2026-12-23: the consent guard of core/rls_contact_visibility.py did not exist before the rule either)
+            c.execute(text("DROP TRIGGER IF EXISTS trg_shop_subscriptions_consent_guard ON shop_subscriptions"))
             for policy in ("pe_operator_read", "pe_user_update"):
                 c.execute(text(f"DROP POLICY IF EXISTS {policy} ON shop_subscriptions"))
             for constraint in ("ck_shop_sub_notice_whole", "ck_shop_sub_notified_needs_notice"):
@@ -417,6 +419,8 @@ def test_cv_d3_the_upgrade_of_a_database_that_predates_the_rule_keeps_every_foll
         assert {r[0] for r in rows(it, "SELECT conname FROM pg_constraint WHERE conrelid = "
                                        "'shop_subscriptions'::regclass AND contype = 'c'")} >= {
             "ck_shop_sub_notice_whole", "ck_shop_sub_notified_needs_notice"}
+        assert rows(it, "SELECT tgenabled FROM pg_trigger WHERE tgname = 'trg_shop_subscriptions_consent_guard' "
+                        "AND tgrelid = 'shop_subscriptions'::regclass") == [("O",)]      # the upgrade installs it
         # (pe_owner_all: the migration owner's own policy, which core/rls.py installs on every table)
         assert {r[0] for r in rows(it, "SELECT polname FROM pg_policy WHERE polrelid = "
                                        "'shop_subscriptions'::regclass")} == {

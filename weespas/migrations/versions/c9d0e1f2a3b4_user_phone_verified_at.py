@@ -92,6 +92,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # 2026-12-23: never destroy data by accident (weespas/migrations/data_guard.py)
+    from PE.weespas.migrations.data_guard import refuse_data_loss
+    refuse_data_loss('c9d0e1f2a3b4', tables=(), columns=(('users', 'phone_verified_at'),))
     # Removes exactly the column this migration added. The scrubbed codes were
     # five-minute secrets and are intentionally not restorable.
     op.drop_column('users', 'phone_verified_at')

@@ -19,8 +19,7 @@ const crypto = require('crypto');
 const { test, expect } = require('@playwright/test');
 const {
   DOWNSTREAM, newPoint, locatedAt, commerceApi, makePerson, ok, createBusiness, signInViaUi, expectNoSidewaysScroll,
-  writeEvidence,
-} = require('./shop-ops-helpers.cjs');
+  writeEvidence, consentedContext } = require('./shop-ops-helpers.cjs');
 
 test.skip(!DOWNSTREAM, 'needs commerce: run with E2E_DOWNSTREAM=1 (see run-auth-e2e.sh)');
 test.describe.configure({ mode: 'serial' });
@@ -68,7 +67,7 @@ test('(1)+(2) a closed shop: the customer\'s order waits with a countdown; the o
   S.ownerContext = await browser.newContext();
   const ownerPage = await S.ownerContext.newPage();
   await signInViaUi(ownerPage, S.owner);
-  S.customerContext = await browser.newContext(locatedAt(S.point));
+  S.customerContext = await consentedContext(browser, locatedAt(S.point));
   const page = S.customerPage = await S.customerContext.newPage();
   await signInViaUi(page, S.customer);
 

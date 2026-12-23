@@ -190,6 +190,12 @@ class Settings(BaseSettings):
     #                                 with no weespas; tokens are then NOT revocable here.
     weespas_introspection_secret: str = ""
     weespas_authority_url: str = ""
+    # Where Weespas's INTERNAL Commerce door is (/internal/commerce/*: receipts, order notices, contacts, phone
+    # visibility — weespas/routers/internal_commerce.py). That door is served by the Weespas API, NOT by a separately
+    # run session authority (weespas/authority_app.py serves /internal/auth only). Empty = weespas_authority_url, then
+    # weespas_url (one process serves both, as in every development stack). Production refuses a separate authority
+    # without it: every receipt, order notice and contact lookup would go to a process that does not serve them.
+    weespas_internal_url: str = ""
     session_authority_mode: str = "required"
     session_authority_connect_timeout_s: float = 0.5
     session_authority_timeout_s: float = 1.5
@@ -585,6 +591,13 @@ class Settings(BaseSettings):
                 "of 2026-12-20); only a test or development stack may shorten it. Refusing to start.")
         if int(self.closed_shop_acceptance_seconds) < 1:
             raise ValueError("CLOSED_SHOP_ACCEPTANCE_SECONDS must be at least 1")
+        if (self.is_production() and (self.weespas_authority_url or "").strip()
+                and not (self.weespas_internal_url or "").strip()
+                and (self.weespas_authority_url or "").rstrip("/") != (self.weespas_url or "").rstrip("/")):
+            raise ValueError(
+                "WEESPAS_AUTHORITY_URL names a separate session-authority process, which serves /internal/auth only: "
+                "set WEESPAS_INTERNAL_URL to the Weespas API's internal address for the /internal/commerce door "
+                "(receipts, order notices, contacts, phone visibility). Refusing to start.")
         from PE.ops.db.connection_security import link_policy
         for name in ("database_url", "commerce_sweeper_database_url", "commerce_references_database_url",
                      "commerce_staff_database_url", "commerce_ranking_database_url",
@@ -602,6 +615,11 @@ class Settings(BaseSettings):
     @property
     def session_authority_required(self) -> bool:
         return (self.session_authority_mode or "").strip().lower() != "disabled"
+
+    @property
+    def weespas_internal_base(self) -> str:
+        """The base of Weespas's /internal/commerce door (see ``weespas_internal_url``)."""
+        return (self.weespas_internal_url or self.weespas_authority_url or self.weespas_url or "").rstrip("/")
 
     @property
     def session_authority_introspect_url(self) -> str:

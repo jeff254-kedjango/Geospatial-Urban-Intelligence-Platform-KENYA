@@ -8,7 +8,7 @@
 //   memory: 50 in-application navigations; 5 minutes on the /trade feed (scrolling) — heap, DOM nodes, listeners
 const { test } = require('@playwright/test');
 const h = require('./helpers.cjs');
-const { DOWNSTREAM, COMMERCE, locatedAt } = require('./shop-ops-helpers.cjs');
+const { DOWNSTREAM, COMMERCE, locatedAt, consentedContext } = require('./shop-ops-helpers.cjs');
 const World = require('./sweep-world.cjs');
 const S = require('./sweep-probes.cjs');
 
@@ -32,7 +32,7 @@ const routes = () => [
 
 async function coldLoad(browser, role, route, profile, coverage) {
   const state = await World.stateFor(browser, W, role);
-  const ctx = await browser.newContext({ ...S.VIEWPORTS[profile.vp], ...locatedAt(W.point), ...(state ? { storageState: state } : {}) });
+  const ctx = await consentedContext(browser, { ...S.VIEWPORTS[profile.vp], ...locatedAt(W.point), ...(state ? { storageState: state } : {}) });
   await ctx.route(/tile\.openstreetmap\.org/, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: S.TILE }));
   const page = await ctx.newPage();
   await page.addInitScript(S.P.installObservers);
@@ -103,7 +103,7 @@ test('perf: every key route, cold, desktop and a slowed phone', async ({ browser
 
 test('perf: memory — 50 in-application navigations, then 5 minutes on the /trade feed', async ({ browser }) => {
   const state = await World.stateFor(browser, W, 'customer');
-  const ctx = await browser.newContext({ ...S.VIEWPORTS.d1280, ...locatedAt(W.point), storageState: state });
+  const ctx = await consentedContext(browser, { ...S.VIEWPORTS.d1280, ...locatedAt(W.point), storageState: state });
   await ctx.route(/tile\.openstreetmap\.org/, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: S.TILE }));
   const page = await ctx.newPage();
   const log = S.listen(page, [h.WEB, h.API.replace(/\/api\/v1\/?$/, ''), COMMERCE]);

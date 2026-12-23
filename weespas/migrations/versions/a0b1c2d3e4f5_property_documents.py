@@ -106,6 +106,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # 2026-12-23: never destroy data by accident (weespas/migrations/data_guard.py)
+    from PE.weespas.migrations.data_guard import refuse_data_loss
+    refuse_data_loss('a0b1c2d3e4f5', tables=('property_document_events', 'property_documents'), columns=())
     op.drop_index('ix_property_document_events_document_effective',
                   table_name='property_document_events')
     op.drop_index('ix_property_document_events_document_id',

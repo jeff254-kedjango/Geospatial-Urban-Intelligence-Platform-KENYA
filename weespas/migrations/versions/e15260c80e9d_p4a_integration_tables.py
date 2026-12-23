@@ -114,6 +114,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # 2026-12-23: never destroy data by accident (weespas/migrations/data_guard.py)
+    from PE.weespas.migrations.data_guard import refuse_data_loss
+    refuse_data_loss('e15260c80e9d', tables=('structural_flag', 'building_link', 'notification_audit'), columns=())
     """Downgrade schema."""
     # Drop the append-only guard first (the trigger would otherwise block the
     # implicit cleanup and confuse a re-run); the function is dropped after.

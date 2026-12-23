@@ -54,6 +54,7 @@ const DiscoverPage = lazy(() => import('./pages/DiscoverPage'));
 const MyShopOrdersPage = lazy(() => import('./pages/MyShopOrdersPage'));
 // Contact visibility (2026-12-22): "Who can see my number", and the one-time prompt for older subscriptions.
 const PhoneVisibilityPage = lazy(() => import('./pages/PhoneVisibilityPage'));
+const PrivacyNoticePage = lazy(() => import('./pages/PrivacyNoticePage'));
 const PhoneVisibilityPrompt = lazy(() => import('./components/trade/follow/PhoneVisibilityPrompt'));
 // M13 / WP-C13 (AC-C13-2): the parties' review-moderation cases and disputes
 const ReviewModerationPage = lazy(() => import('./pages/ReviewModerationPage'));
@@ -78,6 +79,11 @@ const DeferredFloatingCart: React.FC = () => (useAfterIdle(3000) ? <Suspense fal
 // the two families — no route ordering ambiguity, no shadow matches.
 const ShopPage = lazy(() => import('./pages/ShopPage'));
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { I18nProvider } from './i18n/I18nProvider';
+import { LocationConsentDialog } from './components/location/LocationConsentDialog';
+import {
+  RESULT_EVENT as LOCATION_RESULT, consentedPosition, isGranted, manualPlace, requestLocationConsent, type Place,
+} from './location/consent';
 import { ToastProvider, useToast } from './context/ToastContext';
 import { RevealProvider, useReveal } from './context/RevealContext';
 import ThemeProvider from './theme/ThemeProvider';
@@ -124,26 +130,9 @@ const AppContent: React.FC = () => {
   // deep link over it. Before 2026-12-20 every page — a storefront included — fetched both on load.
   const onHome = pathname === '/' || /^\/properties\/[^/]+$/.test(pathname);
 
-  // Report browser geolocation once per session for analytics (silent — only if already granted).
-  useEffect(() => {
-    if (sessionStorage.getItem('weespas_geo_reported')) return;
-    if (!('permissions' in navigator) || !navigator.geolocation) return;
-    navigator.permissions
-      .query({ name: 'geolocation' as PermissionName })
-      .then((status) => {
-        if (status.state !== 'granted') return;
-        navigator.geolocation.getCurrentPosition(
-          (position) => {
-            reportSessionGeo(position.coords.latitude, position.coords.longitude)
-              .then(() => sessionStorage.setItem('weespas_geo_reported', '1'))
-              .catch(() => { /* best-effort */ });
-          },
-          () => { /* user revoked or timeout — IP fallback handles it */ },
-          { timeout: 5000, maximumAge: 1000 * 60 * 60 },
-        );
-      })
-      .catch(() => { /* permissions API unavailable */ });
-  }, []);
+  // M17-B (2026-12-23): the silent on-load read of the device location ("report once per session for analytics, if the
+  // browser permission was already granted") is REMOVED — 24 §3.1: never on page load; only after "Allow location"
+  // (location/consent.ts). A location for nearby results is asked for by the person's own action below.
 
   // Deep-link support: a verification notification (and any shared/bookmarked link) points at
   // `/properties/:id` (optionally `?confirm=1`). The property view is a panel over the home
@@ -230,28 +219,30 @@ const AppContent: React.FC = () => {
     }, 100);
   };
 
+  // "Use my location" (M17-B): under a current "Allow" the device position, rounded to ~1 km; a manual area's centre;
+  // otherwise the consent dialog — whose answer arrives as a location/consent RESULT_EVENT (below).
+  const applyPlace = useCallback((place: Place) => {
+    const updatedFilters = { ...filters, latitude: place.lat, longitude: place.lng };
+    setFilters(updatedFilters);
+    setSearchApplied(true);
+    setNearbyQuery({ ...updatedFilters, skip: 0, limit: 20 });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters]);
   const handleUseLocation = () => {
-    if (!navigator.geolocation) return;
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const lat = Number(position.coords.latitude.toFixed(4));
-        const lng = Number(position.coords.longitude.toFixed(4));
-        const updatedFilters = { ...filters, latitude: lat, longitude: lng };
-        setFilters(updatedFilters);
-        setSearchApplied(true);
-        setNearbyQuery({ ...updatedFilters, skip: 0, limit: 20 });
-        toast.success('Location access granted');
-        reportSessionGeo(position.coords.latitude, position.coords.longitude)
-          .then(() => sessionStorage.setItem('weespas_geo_reported', '1'))
-          .catch(() => { /* best-effort */ });
-      },
-      (error) => {
-        console.error(error);
-        toast.error('Unable to access your location');
-      }
-    );
+    const manual = manualPlace();
+    if (manual) { applyPlace(manual); return; }
+    if (!isGranted()) { requestLocationConsent(); return; }
+    void consentedPosition().then((place) => {
+      if (!place) { toast.error('Unable to access your location'); requestLocationConsent(); return; }
+      applyPlace(place);
+      void reportSessionGeo(place.lat, place.lng).catch(() => undefined);
+    });
   };
+  useEffect(() => {
+    const onPlace = (e: Event) => applyPlace((e as CustomEvent<Place>).detail);
+    window.addEventListener(LOCATION_RESULT, onPlace);
+    return () => window.removeEventListener(LOCATION_RESULT, onPlace);
+  }, [applyPlace]);
 
   const handleSortChange = (sort_by: PropertyFilterParams['sort_by'], sort_order: PropertyFilterParams['sort_order']) => {
     const updated = { ...filters, sort_by, sort_order };
@@ -454,6 +445,7 @@ const AppContent: React.FC = () => {
         {/* The former basket page: resolves to the shop's ONE storefront (/shop/…?branch=<shop id>). */}
         <Route path="/trade/shops/:shopId" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><ShopByIdRedirect /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/trade/discover" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><DiscoverPage /></Suspense></SessionGate></RouteErrorBoundary>} />
+        <Route path="/privacy" element={<RouteErrorBoundary><Suspense fallback={<RouteLoader />}><PrivacyNoticePage /></Suspense></RouteErrorBoundary>} />
         <Route path="/account/phone-visibility" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><PhoneVisibilityPage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/trade/orders" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><MyShopOrdersPage /></Suspense></SessionGate></RouteErrorBoundary>} />
         <Route path="/trade/reviews/moderation" element={<RouteErrorBoundary><SessionGate fallback={<RouteLoader />}><Suspense fallback={<RouteLoader />}><ReviewModerationPage /></Suspense></SessionGate></RouteErrorBoundary>} />
@@ -529,12 +521,19 @@ const AppContent: React.FC = () => {
   );
 };
 
+// M17-A2: the language provider reads the signed-in token (the account's chosen language follows the person).
+const I18nFromAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { token } = useAuth();
+  return <I18nProvider token={token}>{children}</I18nProvider>;
+};
+
 const App: React.FC = () => {
   return (
     <ThemeProvider>
       <Router>
         <ScrollToTop />
         <AuthProvider>
+          <I18nFromAuth>
           <ToastProvider>
             <RevealProvider>
               <ShopFloorProvider>
@@ -546,7 +545,9 @@ const App: React.FC = () => {
               <ToastContainer />
               <SoftGate />
             </RevealProvider>
+            <LocationConsentDialog />
           </ToastProvider>
+          </I18nFromAuth>
         </AuthProvider>
       </Router>
     </ThemeProvider>

@@ -570,6 +570,11 @@ COMMERCE = RoleModel(
         Guard("review_disputes", "trg_review_disputes_guard", "review_dispute_guard", ROW_BEFORE_UPDATE_DELETE_TGTYPE),
         Guard("review_disputes", "trg_review_disputes_no_truncate", "commerce_append_only",
               STATEMENT_BEFORE_TRUNCATE_TGTYPE),
+        # Contact visibility (hardening 2026-12-23; commerce/core/rls_contact_visibility.py): what a subscription is
+        # never changes; its notice is written once (the current text, the database's clock); its confirmation needs
+        # the Weespas API's signed statement naming it — for every writer, the follower's own update included.
+        Guard("shop_subscriptions", "trg_shop_subscriptions_consent_guard", "shop_subscription_consent_guard",
+              1 | 2 | 4 | 16),
         # H17-01 (2026-12-23; commerce/core/rls_financial.py "the delivery work tables", core/rls_acceptance.py): the
         # work row of a receipt event / an order notice is written by the database WITH the event (the AFTER INSERT
         # trigger on the event table — without it a committed event would never be delivered), and the work table's

@@ -10,6 +10,12 @@ loaded from its file (it has no dependency), so a number is never masked by a se
 and the real grants table are exercised by weespas/tests/test_contact_visibility.py; both services together by the
 browser journey weespas-frontend/e2e/contact-visibility.e2e.cjs.
 
+Weespas's SIGNED STATEMENT (hardening 2026-12-23): a ``granted`` / ``noted`` answer carries the statement the real
+door signs with the Weespas API key (weespas/core/db_assertions.py ``phone_visibility_statement``), made here with ONE
+test key per process (``weespas_api_test_key``) whose public half tests/operations_pg_support.py registers in every
+disposable database it builds — so on PostgreSQL the consent guard verifies a real signature. ``statements = False``
+stands in for a Weespas that answers without one (an older release, a process without the key).
+
 Synthetic people only.
 """
 from __future__ import annotations
@@ -27,6 +33,25 @@ mask_for_shop = masking.mask_for_shop
 
 ACTIVE, WITHDRAWN, BLOCKED = "active", "withdrawn", "blocked"
 
+_TEST_KEY: list = []
+
+
+def weespas_api_test_key():
+    """(Signer, public PEM) of the stand-in Weespas API's phone-visibility key — one per test process."""
+    if not _TEST_KEY:
+        from PE.ops.db import assertions as A
+        _TEST_KEY.extend(A.generate_signer("test-weespas-api" + A.PHONE_VISIBILITY_KID_SUFFIX, A.ISSUER_WEESPAS_API,
+                                           lifetime_s=120, bits=2048))
+    return _TEST_KEY[0], _TEST_KEY[1]
+
+
+def statement(kind: str, user: str, **claims) -> str:
+    """What the real door returns with ``granted`` / ``noted`` (weespas/core/db_assertions.py)."""
+    from PE.ops.db import assertions as A
+    signer, _ = weespas_api_test_key()
+    return signer.statement(audience=A.AUD_COMMERCE, purpose=A.PURPOSE_PHONE_VISIBILITY, subject=user,
+                            extra={"pvk": kind, **claims})
+
 
 class FakeWeespas:
     def __init__(self):
@@ -36,6 +61,7 @@ class FakeWeespas:
         self.calls: list[tuple[str, dict]] = []
         self.down = False                                # True: Weespas does not answer
         self.down_paths: set[str] = set()                # … for these paths only
+        self.statements = True                           # False: answers carry no signed statement
         self._lock = threading.Lock()
 
     # ---- the suite's own handles (what a person does IN Weespas) ----
@@ -95,7 +121,7 @@ class FakeWeespas:
             if user not in self.users:
                 return {"event_id": e["event_id"], "status": "recipient-unknown"}
             self._notify(user, kind, e["event_id"], None)
-            return {"event_id": e["event_id"], "status": "noted"}
+            return self._signed({"event_id": e["event_id"], "status": "noted"}, "rule_change", user)
         key = (user, e["shop_id"])
         row = self.grants.get(key)
         if kind == "granted":
@@ -110,11 +136,17 @@ class FakeWeespas:
             self.grants[key] = {"state": ACTIVE, "ref": e["subscription_ref"], "version": e["notice_version"],
                                 "accepted_at": e["accepted_at"]}
             self._notify(user, kind, e["event_id"], e.get("shop_name"))
-            return {"event_id": e["event_id"], "status": "granted"}
+            return self._signed({"event_id": e["event_id"], "status": "granted"}, "granted", user,
+                                shp=e["shop_id"], ref=e["subscription_ref"], nv=e["notice_version"])
         assert kind == "withdrawn", e
         if row is not None and row["state"] == ACTIVE and e.get("subscription_ref") in (None, row["ref"]):
             row["state"] = WITHDRAWN
         return {"event_id": e["event_id"], "status": "withdrawn"}
+
+    def _signed(self, answer: dict, kind: str, user: str, **claims) -> dict:
+        if self.statements:
+            answer["statement"] = statement(kind, user, **claims)
+        return answer
 
     def _state(self, body: dict) -> dict:
         assert set(body) == {"user_uuid", "shop_ids"} and 1 <= len(body["shop_ids"]) <= 200, body

@@ -230,3 +230,14 @@ the privacy requirement (what exists in the code), in this record's vocabulary.
 Implemented in the change that introduced this record (2026-12-01): PRIV-DWL-02 at the database level (migration
 `0012`), the dwelling access matrix and its latency baseline (PRIV-DWL-01), and the validation gate on rainfall crops
 (PRIV-CONTRIB-03). Everything else above is the state that was found, recorded so that it is fixed where it belongs.
+
+## Reconciliation — 2026-12-23: the Owner's contact rule and its database boundary
+
+The rows PRIV-SHOP-07 and PRIV-M12-03 above describe the rule of 2026-12-17 / 2026-12-22 (an account-wide setting,
+default off) and are kept as the record of that time. **They are superseded** by the Owner's direction of 2026-12-22
+(owner-decision register, [Update — 2026-12-23](../insar-city-digital-twin/m5-2/owner-decision-register.md#update-2026-12-23-hardening-and-m17-start)):
+
+| ID | Requirement now | Where it is enforced | Evidence | Status |
+|---|---|---|---|---|
+| PRIV-SHOP-07 (2026-12-23) | A BUYER's name and a PARTIAL number reach the people of the shop who read its orders; a SUBSCRIBER's FULL number reaches the shop's authorised members only after the person accepted the notice with this subscription and Weespas recorded the grant and notified them; unfollow or block withdraws it at once | Weespas, at the source: `weespas/services/contact_visibility.py` (the grant of exactly that subscription must be active), `phone_masking.py` (one masking function). Commerce: `services/contact_visibility.py`. **The database (new):** `commerce/core/rls_contact_visibility.py` — the consent record is written once, stamped by the database, and confirmed only with the Weespas API's signed statement naming the subscription; the follower's own runtime transaction cannot forge, back-date, re-version or move it | Commerce `test_consent_guard_postgres.py` 10/10 (PostgreSQL, `commerce_app`; CG-0 reproduces the forgery with the guard disabled), `test_contact_visibility*.py`; Weespas `test_contact_visibility.py` incl. CVW-10 (77/77 with neighbours) — `~/.local/share/pe-evidence/2026-12-23-hardening/T1-consent/` | IMPLEMENTED (Owner direction 2026-12-22); browser journey `contact-visibility.e2e.cjs` re-run in the 2026-12-23 suite chain |
+| PRIV-M12-03 (2026-12-23) | Browsing, presence and a conversation disclose no number; a FOLLOW discloses the full number only under PRIV-SHOP-07 above | as PRIV-SHOP-07 | as PRIV-SHOP-07 | IMPLEMENTED (superseded wording) |

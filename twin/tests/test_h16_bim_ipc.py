@@ -34,7 +34,8 @@ PRELUDE = textwrap.dedent('''
     STAGES = %(stages)r
     SANDBOX = {"mode": "preferred", "user_namespace": False, "network_namespace": False, "pid_namespace": False,
                "mount_namespace": False, "filesystem_view": False, "no_new_privs": False, "capabilities_dropped": False,
-               "seccomp": False, "rlimits": False, "complete": False, "missing": ["a fake worker"]}
+               "seccomp": False, "seccomp_verified": False, "architecture": "x86_64/64",
+               "rlimits": False, "complete": False, "missing": ["a fake worker"]}
 
     def raw(w, data):
         view = memoryview(data)

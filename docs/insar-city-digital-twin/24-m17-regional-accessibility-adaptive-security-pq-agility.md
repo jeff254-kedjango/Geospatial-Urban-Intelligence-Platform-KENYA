@@ -17,6 +17,14 @@
 > workstream, work package, dependency or acceptance criterion (AC-17A … AC-17D) is altered, and nothing of M18 – M23
 > is moved into M17. See [§12](#12-relation-to-m18--m23-added-2026-12-17).
 
+> **Note 2026-12-23 — M16 is executed last; M17 starts now (Owner direction, verbatim in substance):** "M16 concerns
+> making Weespas ready for production … completed as the final milestone … M16 is therefore not a prerequisite or
+> release gate for starting or implementing M17 … Do not prematurely declare Weespas production-ready as a result of
+> M17." M17 therefore depends on M11, M14 and M15 (what M16 itself was fed — [07 §1](07-milestone-dependencies-and-risk-register.md));
+> the parts of §6 that need the released platform, the M16 penetration test and the independent reviewers remain
+> **release gates** of M17's own criteria — they are not removed and nothing is claimed production-ready. No criterion
+> is altered by this note.
+
 ## 0. How to read this document
 
 Three kinds of statement are kept apart, as in [15 §0.1](15-commerce-development-plan-m7-m13.md#01-three-kinds-of-statement--kept-apart-throughout):

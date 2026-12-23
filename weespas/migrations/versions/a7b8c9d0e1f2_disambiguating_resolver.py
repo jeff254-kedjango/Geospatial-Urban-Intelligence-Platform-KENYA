@@ -76,6 +76,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # 2026-12-23: never destroy data by accident (weespas/migrations/data_guard.py)
+    from PE.weespas.migrations.data_guard import refuse_data_loss
+    refuse_data_loss('a7b8c9d0e1f2', tables=('building_link_candidate',), columns=(('building_link', 'candidate_count'), ('building_link', 'confirmed_by_agent')))
     op.drop_index('idx_building_link_candidate_listing_rank',
                   table_name='building_link_candidate')
     op.drop_index('ix_building_link_candidate_listing_id',

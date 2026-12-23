@@ -273,6 +273,9 @@ if [ "$DOWNSTREAM" = "1" ]; then
     && env PE_DB_ADMIN_URL="postgresql+psycopg2://weespas_e2e@127.0.0.1:$PG_PORT/commerce_e2e" \
       "$COMMERCE_PY" -m PE.ops.db assertion-key-register --service commerce --database commerce_e2e \
       --profile commerce-tenant --kid e2e-authority --public-key "$RUN_DIR/keys/authority.pub.pem" \
+    && env PE_DB_ADMIN_URL="postgresql+psycopg2://weespas_e2e@127.0.0.1:$PG_PORT/commerce_e2e" \
+      "$COMMERCE_PY" -m PE.ops.db assertion-key-register --service commerce --database commerce_e2e \
+      --profile commerce-phone-visibility --kid e2e-weespas-api.pv --public-key "$RUN_DIR/keys/weespas-api.pub.pem" \
     && env COMMERCE_ENV=development DATABASE_URL="postgresql+psycopg2://commerce_app@127.0.0.1:$PG_PORT/commerce_e2e" \
       COMMERCE_MIGRATION_DATABASE_URL="postgresql+psycopg2://commerce_migrator@127.0.0.1:$PG_PORT/commerce_e2e" \
       COMMERCE_MIGRATION_SET_ROLE=commerce_owner "$COMMERCE_PY" -m PE.commerce.scripts.db_migrate apply ) \

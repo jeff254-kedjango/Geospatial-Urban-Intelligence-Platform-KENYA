@@ -73,6 +73,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # 2026-12-23: never destroy data by accident (weespas/migrations/data_guard.py)
+    from PE.weespas.migrations.data_guard import refuse_data_loss
+    refuse_data_loss('f4a5b6c7d8e9', tables=('memo_dismissals', 'memos'), columns=())
     bind = op.get_bind()
     if bind.dialect.name != "postgresql":
         return

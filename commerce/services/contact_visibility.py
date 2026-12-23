@@ -42,11 +42,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Iterable, Optional
 
-from sqlalchemy import and_, or_, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import and_, or_, select, text
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from PE.commerce.core.database import utcnow
+from PE.commerce.core.rls_contact_visibility import STATEMENT_SETTING
 from PE.commerce.models import aggregates
 from PE.commerce.models.seller import Shop, ShopSubscription
 from PE.commerce.services import weespas_client
@@ -146,17 +147,27 @@ def _event_id(kind: str, subscription_id: str) -> str:
     return f"pv-{kind}:{subscription_id}"
 
 
-def _report_grant(db: Session, *, subscription_id: str, user_uuid: str, shop_id: str, shop_name: str,
-                  notice_version: str, accepted_at: datetime) -> Optional[str]:
-    """Tell Weespas of the accepted notice of ONE subscription and record its confirmation. Returns Weespas's status
-    (None: it did not answer — the subscription stays ``pending-notification`` and exposes nothing). ``blocked``: the
-    person blocks this shop — the subscription is removed."""
-    status = weespas_client.phone_visibility_event({
-        "event": "commerce.phone_visibility", "kind": "granted",
-        "event_id": _event_id("grant", subscription_id), "user_uuid": user_uuid, "shop_id": shop_id,
-        "shop_name": (shop_name or "")[:120], "subscription_ref": subscription_id,
-        "notice_version": notice_version, "accepted_at": accepted_at.isoformat()})
-    if status == "granted":
+# Weespas said ``granted`` but its confirmation could not be recorded here (no signed statement, or the database
+# refused it): the subscription stays pending and exposes nothing; the next read of the follower retries.
+UNCONFIRMED = "unconfirmed"
+
+
+def _with_statement(db: Session, statement: str) -> None:
+    """Carry Weespas's signed statement in THIS transaction (PostgreSQL: the consent guard verifies it —
+    core/rls_contact_visibility.py). Transaction-local: gone at the commit / rollback."""
+    if db.get_bind().dialect.name == "postgresql":
+        db.execute(text("SELECT set_config(:n, :v, true)"), {"n": STATEMENT_SETTING, "v": statement})
+
+
+def _record_confirmation(db: Session, subscription_id: str, user_uuid: str, statement: Optional[str]) -> bool:
+    """Record Weespas's confirmation of ONE subscription — only with its signed statement (no statement: nothing is
+    recorded). The database stamps the time and checks that the statement names this very row; a refusal leaves the
+    subscription pending (never an error for the follower: its follow stands, it is just not confirmed yet)."""
+    if not statement:
+        logger.warning("contact_visibility.confirmation_without_statement subscription=%s", subscription_id)
+        return False
+    try:
+        _with_statement(db, statement)
         # only the row that was reported, and only while its notice stands (an unfollow in between: no row)
         db.query(ShopSubscription).filter(
             ShopSubscription.id == subscription_id, ShopSubscription.user_uuid == user_uuid,
@@ -164,6 +175,28 @@ def _report_grant(db: Session, *, subscription_id: str, user_uuid: str, shop_id:
             ShopSubscription.phone_notified_at.is_(None),
         ).update({ShopSubscription.phone_notified_at: utcnow()}, synchronize_session=False)
         db.commit()
+        return True
+    except DBAPIError as exc:
+        db.rollback()
+        logger.warning("contact_visibility.confirmation_refused subscription=%s sqlstate=%s", subscription_id,
+                       getattr(getattr(exc, "orig", None), "pgcode", None))
+        return False
+
+
+def _report_grant(db: Session, *, subscription_id: str, user_uuid: str, shop_id: str, shop_name: str,
+                  notice_version: str, accepted_at: datetime) -> Optional[str]:
+    """Tell Weespas of the accepted notice of ONE subscription and record its confirmation. Returns Weespas's status
+    (None: it did not answer — the subscription stays ``pending-notification`` and exposes nothing; ``unconfirmed``:
+    it answered ``granted`` but its confirmation could not be recorded — likewise pending). ``blocked``: the person
+    blocks this shop — the subscription is removed."""
+    status, statement = weespas_client.phone_visibility_report({
+        "event": "commerce.phone_visibility", "kind": "granted",
+        "event_id": _event_id("grant", subscription_id), "user_uuid": user_uuid, "shop_id": shop_id,
+        "shop_name": (shop_name or "")[:120], "subscription_ref": subscription_id,
+        "notice_version": notice_version, "accepted_at": accepted_at.isoformat()})
+    if status == "granted":
+        if not _record_confirmation(db, subscription_id, user_uuid, statement):
+            return UNCONFIRMED
     elif status == "blocked":
         db.query(ShopSubscription).filter(ShopSubscription.id == subscription_id,
                                           ShopSubscription.user_uuid == user_uuid).delete(synchronize_session=False)
@@ -317,16 +350,22 @@ def my_visibility(db: Session, user_uuid: str) -> dict:
                     snapshot.remove(s)
         legacy = [s for s in snapshot if s["accepted_at"] is None and s["change_notified_at"] is None]
         if legacy:
-            status = weespas_client.phone_visibility_event({
+            status, statement = weespas_client.phone_visibility_report({
                 "event": "commerce.phone_visibility", "kind": "rule_change",
                 "event_id": f"pv-change:{NOTICE_VERSION}:{user_uuid}", "user_uuid": user_uuid})
-            if status == "noted":
-                now = utcnow()
-                db.query(ShopSubscription).filter(
-                    ShopSubscription.user_uuid == user_uuid, ShopSubscription.id.in_([s["id"] for s in legacy]),
-                    ShopSubscription.phone_notice_accepted_at.is_(None),
-                ).update({ShopSubscription.phone_change_notified_at: now}, synchronize_session=False)
-                db.commit()
+            if status == "noted" and statement:
+                # recorded only with Weespas's statement that it notified this person (the database checks it)
+                try:
+                    _with_statement(db, statement)
+                    db.query(ShopSubscription).filter(
+                        ShopSubscription.user_uuid == user_uuid, ShopSubscription.id.in_([s["id"] for s in legacy]),
+                        ShopSubscription.phone_notice_accepted_at.is_(None),
+                        ShopSubscription.phone_change_notified_at.is_(None),
+                    ).update({ShopSubscription.phone_change_notified_at: utcnow()}, synchronize_session=False)
+                    db.commit()
+                except DBAPIError:
+                    db.rollback()
+                    logger.warning("contact_visibility.rule_change_record_refused")
 
     def item(s: dict) -> dict:
         return {**s["card"], "subscribed_at": s["created_at"], "notice_version": s["version"],

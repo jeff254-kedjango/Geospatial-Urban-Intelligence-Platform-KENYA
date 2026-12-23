@@ -2074,3 +2074,41 @@ every building correctly answers `not_assessable`.
 | M12-D4 | Rank of an owner's declaration | **DECIDED (derived)** — tier 4, below measured remote sensing |
 | OD-61 | BIM georeferencing tolerance; formats | **DECIDED (derived)** — (a) now; (b) from genuine files (real data) |
 | M15-RISK | Integrated-risk composition | **DECIDED (derived)** — coverage-aware state, no score |
+
+---
+
+<a id="update-2026-12-23-hardening-and-m17-start"></a>
+
+# Update — 2026-12-23: the Owner's contact rule, hardening decisions, and the order of M16 / M17
+
+Earlier entries are kept as written. This section records (1) two Owner directions as given, transcribed — not
+engineering decisions; (2) decisions engineering took on 2026-12-23 under the standing direction of 2026-12-22, each
+`DECIDED (derived — Owner direction 2026-12-22)` with what it rests on, implemented and tested in the same change.
+Evidence: `~/.local/share/pe-evidence/2026-12-23-hardening/` (PROGRESS.md lists every run).
+
+## 1. Owner directions (transcribed)
+
+| ID | Direction (the Owner's words) | What it replaces / changes |
+|---|---|---|
+| **OD-25 — contact rule (Owner, 2026-12-22)** | "when a user does transactions with the shop they can see the name of the buyer and partial phone numbers of the buyer … but when users subscribe to a shop or a channel then their phone numbers can be seen by the shop/channel/person they subscribe to and they should be notified of this. They should however be told that they can always block, or unsubscribe … to withdraw this access/visibility. And we must make sure that this feature exists end-to-end." | **Supersedes** the derived decision of 2026-12-22 above (option (a): an account-wide setting, default off). Implemented: `commerce/services/contact_visibility.py`, `weespas/services/contact_visibility.py`, `weespas/services/phone_masking.py`; at the database: `commerce/core/rls_contact_visibility.py` (below). |
+| **M16 / M17 order (Owner, 2026-12-23)** | "M16 concerns making Weespas ready for production … completed as the final milestone … M16 is therefore not a prerequisite or release gate for starting or implementing M17 … Do not prematurely declare Weespas production-ready as a result of M17." | M17 starts now; M16 is the final milestone. M17's own criteria that need the released platform, the penetration test or independent reviewers stay release gates (they are not weakened). Specification and milestone file changed together (24-m17 §1 note of 2026-12-23; `milestones/M17.toml`). |
+
+## 2. Engineering decisions of 2026-12-23 (derived)
+
+| ID | Decision | Rests on | Implemented and tested |
+|---|---|---|---|
+| **CV-DB-1** consent record at the database | A subscription's consent record is protected by the database for every writer, the follower's own runtime transaction included: what a subscription is never changes; its notice is written once (the current text, a known source, the DATABASE's clock); its confirmation (`phone_notified_at`, `phone_change_notified_at`) is recorded only with a statement SIGNED BY THE WEESPAS API naming exactly that subscription, verified in the database (`pe_auth.statement`). Clearing a confirmation (less exposure) is allowed. Weespas's own active-grant check at the source is unchanged. | The Owner's rule (consent must be real and notified); CLAUDE.md §3 ("never weaken a guard"); `ops/db/assertions.py` ("a syntactically valid setting is not an authenticated identity") | `commerce/core/rls_contact_visibility.py`; `commerce/tests/test_consent_guard_postgres.py` 10/10 on PostgreSQL as `commerce_app` (CG-0 reproduces the defect with the guard disabled); Weespas `test_contact_visibility.py` CVW-10 |
+| **CV-DB-2** the signer and its key | The statement is signed by the Weespas API (the process that records the grant and files the notification), with the API key registered in the Commerce database under its own key id `<kid>.pv` (profile `commerce-phone-visibility`: one purpose, presented by `commerce_app` only). No new secret; Commerce never holds a key. Without a registered key, nothing is confirmed (fail closed). | `ops/db/assertions.py` PROFILES ("one key id = one (purpose, presenter) binding") | `ops/db/assertions.py`, `weespas/core/db_assertions.py`, `dev/env/upgrade.py`, `weespas-frontend/e2e/run-auth-e2e.sh` |
+| **CV-DB-3** verifier version | `pe_auth.statement()` is ADDITIVE to verifier version 1 (not version 2): applied, checksummed twin migrations 0021 / 0028 / 0029 require exactly 1 and are never rewritten. An install without the new function is a finding; provisioning again completes it. | CLAUDE.md §3 (additive schema, never rewrite migrations) | `ops/db/assertions.py missing_functions`; `commerce/core/rls.py`; `dev/env/probe.py` |
+| **WIU-1** internal door address | Commerce's `/internal/commerce/*` calls use `WEESPAS_INTERNAL_URL` (then the authority URL, then `WEESPAS_URL`). Production refuses a separate authority URL without it: the authority process serves `/internal/auth` only, so receipts, order notices and contact lookups would all be answered 404. | `deploy/weespas.env.prod.example` (the documented split topology); `weespas/authority_app.py` | `commerce/core/config.py`; `commerce/tests/test_weespas_internal_url.py` 4/4 |
+| **BIM-SC-1** the worker's system-call filter | The filter is verified by its EFFECT (13 denied calls answer EPERM), whoever installed it; "unsupported_architecture" and a merely-present filter are INCOMPLETE; `required` refuses. Supported: Linux x86-64. A unit's SystemCallFilter is defence in depth for the API, never the worker's filter (the API must fork / exec / unshare / mount / kill). Readiness reports the effective state incl. the last worker. | The Owner's instruction of 2026-12-23 (task 2); BIM-H04 | `twin/bim/sandbox.py`, `twin/bim/worker.py`, `twin/api/condition.py`; `twin/tests/test_bim_seccomp_verification.py` 8/8 |
+| **BIM-SC-2** deployment gate | The unit runs the worker preflight (`ExecStartPre … sandbox-probe --mode required`) and requires the API's own readiness to report a complete, verified sandbox (`ExecStartPost … ready-check`). Host smoke test `deploy/smoke/twin-api-unit-smoke.sh` (S1–S5). **NOT RUN — no deployment host with systemd and root exists yet** (the development host has neither). | The Owner's instruction of 2026-12-23 (task 3) | `deploy/twin-api.service.example`, `twin/bim/__main__.py` (`ready-check`; SV-8) |
+| **TQ-1** shared twin quotas | Match decisions, CSV contributions and owner condition / BIM writes use the host-wide limiter (`TWIN_API_LIMIT_DIR`) like the M13 routes; the limiter unreadable → 503, nothing done. | M13-H18 (the Owner's register) | `twin/api/app.py`, `contributions.py`, `condition.py`; `twin/tests/test_twin_api_shared_quota.py` 3/3 |
+| **MIG-1** downgrades never destroy data by accident | Every Alembic downgrade that drops a table or a column first refuses when what it drops holds data, unless `WEESPAS_DOWNGRADE_DISCARD_DATA` names that revision. Upgrades unchanged. | The Owner's instruction of 2026-12-23 (task 6); records retention (OD-24 safe default: nothing deleted automatically) | `weespas/migrations/data_guard.py` + 15 revisions' `downgrade()`; `weespas/tests/postgres/test_downgrade_data_guard.py` 4/4 |
+| **CI-1** a skipped module is a skip | The skip guard counts a module skipped at collection (`pytest.skip(allow_module_level=True)`, `importorskip`): before, "0 skipped" stood beside a module that never ran (14 past evidence files carry such a skip, among them the commerce suite of the 2026-12-21 final report). | CLAUDE.md §4 ("Skips are not passes") | `ci/pytest_pe_guard.py`; before / after evidence `T5-tooling/guard-module-skip-*.log` |
+| **WS-1** whitespace | The committed round's diff (228cf93 → 46778b2) passes `git diff --check`: four files normalised to LF, trailing whitespace removed, no content change. | The Owner's instruction of 2026-12-23 (task 4) | `T4-whitespace/diff-check-{before,after}.log` |
+
+**Still open, and why:** the deployment smoke test of the twin unit (a real host with systemd and root — external);
+the Owner's PROVISIONING of the standing local databases for the new verifier function and key registration (a
+session never writes them): `PE/dev/env/upgrade.sh` does both (`commerce: register assertion key <kid>.pv
+(commerce-phone-visibility)`).

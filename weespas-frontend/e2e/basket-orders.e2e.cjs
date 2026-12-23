@@ -18,8 +18,7 @@ const crypto = require('crypto');
 const { test, expect } = require('@playwright/test');
 const {
   DOWNSTREAM, newPoint, locatedAt, commerceApi, makePerson, answer, ok, createBusiness, signInViaUi, recordCommerce,
-  settled, memberCalls, expectClearOfNavbar, expectNoSidewaysScroll, clickAndWait, unitsIn, allKeys, PRIVATE_KEY, writeEvidence,
-} = require('./shop-ops-helpers.cjs');
+  settled, memberCalls, expectClearOfNavbar, expectNoSidewaysScroll, clickAndWait, unitsIn, allKeys, PRIVATE_KEY, writeEvidence, consentedContext } = require('./shop-ops-helpers.cjs');
 
 test.skip(!DOWNSTREAM, 'needs commerce: run with E2E_DOWNSTREAM=1 (see run-auth-e2e.sh)');
 test.describe.configure({ mode: 'serial' });
@@ -98,7 +97,7 @@ test('signed out: the basket and order pages show the sign-in gate and ask Comme
 });
 
 test('(d) a customer fills a basket with four lines incl. three variants; overselling is refused; checkout places exactly ONE order', async ({ browser }) => {
-  S.customerContext = await browser.newContext(locatedAt(S.point));
+  S.customerContext = await consentedContext(browser, locatedAt(S.point));
   const page = S.customerPage = await S.customerContext.newPage();
   recordCommerce(page, 'customer', S.calls, { bodies: true });
   await signInViaUi(page, S.customer);
@@ -492,7 +491,7 @@ test('(e) the customer sees every state, the shop as “The shop”, a cancellat
 
 test('(g) the responses a visitor’s browser received carry no stock quantity, supplier or sales field', async ({ browser }) => {
   // A signed-in person with no role anywhere and no basket: every screen a visitor meets a shop on.
-  const context = await browser.newContext(locatedAt(S.point));
+  const context = await consentedContext(browser, locatedAt(S.point));
   const page = await context.newPage();
   const log = [];
   recordCommerce(page, 'visitor', log, { bodies: true });

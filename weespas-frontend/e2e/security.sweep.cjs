@@ -8,7 +8,7 @@
 //   service workers and caches
 const { test, expect, request } = require('@playwright/test');
 const h = require('./helpers.cjs');
-const { DOWNSTREAM, COMMERCE, locatedAt, commerceApi, signInViaUi, allKeys } = require('./shop-ops-helpers.cjs');
+const { DOWNSTREAM, COMMERCE, locatedAt, commerceApi, signInViaUi, allKeys, consentedContext } = require('./shop-ops-helpers.cjs');
 const World = require('./sweep-world.cjs');
 const S = require('./sweep-probes.cjs');
 
@@ -22,7 +22,7 @@ let W;
 
 async function open(browser, role, { vp = 'd1280', point } = {}) {
   const state = await World.stateFor(browser, W, role);
-  const ctx = await browser.newContext({ ...S.VIEWPORTS[vp], ...locatedAt(point || W.point), ...(state ? { storageState: state } : {}) });
+  const ctx = await consentedContext(browser, { ...S.VIEWPORTS[vp], ...locatedAt(point || W.point), ...(state ? { storageState: state } : {}) });
   await ctx.route(/tile\.openstreetmap\.org/, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: S.TILE }));
   await ctx.addInitScript(S.installCspRecorder);
   const page = await ctx.newPage();
@@ -307,7 +307,7 @@ test('security: open redirects and return-to — next / return / redirect parame
 
 test('security: sign out, then Back — and a second account in the same tab', async ({ browser }) => {
   const row = { probe: 'signout-back-and-account-switch' };
-  const ctx = await browser.newContext({ ...S.VIEWPORTS.d1280, ...locatedAt(W.point) });
+  const ctx = await consentedContext(browser, { ...S.VIEWPORTS.d1280, ...locatedAt(W.point) });
   await ctx.route(/tile\.openstreetmap\.org/, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: S.TILE }));
   const page = await ctx.newPage();
   const afterSignout = [];

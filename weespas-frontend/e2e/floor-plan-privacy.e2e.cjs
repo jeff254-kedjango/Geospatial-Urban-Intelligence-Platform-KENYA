@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 const { test, expect, devices } = require('@playwright/test');
 const h = require('./helpers.cjs');
-const { newPoint, locatedAt, signInViaUi, writeEvidence } = require('./shop-ops-helpers.cjs');
+const { newPoint, locatedAt, signInViaUi, writeEvidence, consentedContext } = require('./shop-ops-helpers.cjs');
 const P = require('./perf-helpers.cjs');
 
 // Not serial: every requirement is its own test (a failure restarts the worker, which stages the data again).
@@ -50,7 +50,7 @@ const shot = async (page, name) => { await page.screenshot({ path: path.join(SHO
 const docsRequests = (log) => log.filter((u) => /\/properties\/[^/]+\/documents/.test(u));
 
 async function asVisitor(browser, who, options = DESKTOP) {
-  const ctx = await browser.newContext({ ...options, ...locatedAt(S.point), ...(who && S.states[who] ? { storageState: S.states[who] } : {}) });
+  const ctx = await consentedContext(browser, { ...options, ...locatedAt(S.point), ...(who && S.states[who] ? { storageState: S.states[who] } : {}) });
   const page = await ctx.newPage();
   const log = [];
   page.on('request', (req) => { if (req.url().startsWith(h.API.replace(/\/$/, ''))) log.push(req.url()); });

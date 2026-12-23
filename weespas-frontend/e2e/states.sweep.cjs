@@ -7,7 +7,7 @@
 //   basket → checkout, the seller accepts an order, follow a shop) · 200 % zoom and 200 % text on the key flows
 const { test } = require('@playwright/test');
 const h = require('./helpers.cjs');
-const { DOWNSTREAM, COMMERCE, locatedAt } = require('./shop-ops-helpers.cjs');
+const { DOWNSTREAM, COMMERCE, locatedAt, consentedContext } = require('./shop-ops-helpers.cjs');
 const World = require('./sweep-world.cjs');
 const S = require('./sweep-probes.cjs');
 
@@ -20,7 +20,7 @@ let W;
 
 async function open(browser, role, { vp = 'd1280', point, extra = {} } = {}) {
   const state = await World.stateFor(browser, W, role);
-  const ctx = await browser.newContext({ ...S.VIEWPORTS[vp], ...locatedAt(point || W.point), ...(state ? { storageState: state } : {}), ...extra });
+  const ctx = await consentedContext(browser, { ...S.VIEWPORTS[vp], ...locatedAt(point || W.point), ...(state ? { storageState: state } : {}), ...extra });
   await ctx.route(/tile\.openstreetmap\.org/, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: S.TILE }));
   await ctx.addInitScript(S.P.installObservers);
   await ctx.addInitScript(S.installCspRecorder);
@@ -499,7 +499,7 @@ test('states: 200 % zoom (reflow) and 200 % text on the key flows', async ({ bro
       ['zoom400-of-1280', { viewport: { width: 320, height: 256 }, deviceScaleFactor: 4 }, null],          // WCAG 1.4.10 reflow
       ['text200-phone', S.VIEWPORTS.p393, 2], ['text200-desktop', S.VIEWPORTS.d1280, 2]]) {
       const state = await World.stateFor(browser, W, role);
-      const ctx = await browser.newContext({ ...vp, ...locatedAt(W.point), ...(state ? { storageState: state } : {}) });
+      const ctx = await consentedContext(browser, { ...vp, ...locatedAt(W.point), ...(state ? { storageState: state } : {}) });
       await ctx.route(/tile\.openstreetmap\.org/, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: S.TILE }));
       const page = await ctx.newPage();
       const row = { probe: 'zoom', mode, role, label, route };

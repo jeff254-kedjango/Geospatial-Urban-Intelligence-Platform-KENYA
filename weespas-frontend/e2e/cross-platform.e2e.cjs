@@ -37,8 +37,7 @@ const { test, expect } = require('@playwright/test');
 const { apiContext } = require('./helpers.cjs');
 const {
   DOWNSTREAM, COMMERCE, newPoint, locatedAt, commerceApi, makePerson, ok, createBusiness, signInViaUi, recordCommerce,
-  clickAndWait, unitsIn, allKeys, writeEvidence,
-} = require('./shop-ops-helpers.cjs');
+  clickAndWait, unitsIn, allKeys, writeEvidence, consentedContext } = require('./shop-ops-helpers.cjs');
 
 test.skip(!DOWNSTREAM, 'needs commerce: run with E2E_DOWNSTREAM=1 (see run-auth-e2e.sh)');
 test.describe.configure({ mode: 'serial' });
@@ -145,7 +144,7 @@ test.afterAll(async ({}, testInfo) => {      // eslint-disable-line no-empty-pat
 // ---- 1 identity ---------------------------------------------------------------------------------------------------
 test('1 identity: the customer signs in; Weespas mints the Commerce token for this session', async ({ browser }) => {
   const minted = [];
-  const ctx = S.customerContext = await browser.newContext(locatedAt(S.point));
+  const ctx = S.customerContext = await consentedContext(browser, locatedAt(S.point));
   await ctx.route(/tile\.openstreetmap\.org/, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: TILE }));
   const page = S.customerPage = await ctx.newPage();
   recordCommerce(page, 'customer', S.calls, { bodies: true });

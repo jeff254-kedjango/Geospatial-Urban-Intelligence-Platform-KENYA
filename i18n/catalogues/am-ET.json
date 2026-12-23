@@ -1,0 +1,194 @@
+{
+ "meta": {
+  "locale": "am-ET",
+  "display_code": "AMH-ET",
+  "language": "Amharic — አማርኛ",
+  "english_name": "Amharic",
+  "flag": "🇪🇹",
+  "dir": "ltr",
+  "order": 5,
+  "pseudo": false
+ },
+ "messages": {
+  "lang.selector.label": {
+   "text": "ቋንቋ",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "lang.selector.unreviewed": {
+   "text": "ትርጉሙ ገና አልተገመገመም",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "lang.selector.devlabel": {
+   "text": "የሙከራ ትርጉም — ገና አልተገመገመም",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.title": {
+   "text": "የWeespas ተሞክሮዎን ያሻሽሉ",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.body": {
+   "text": "Weespas በአቅራቢያዎ ያሉ ንብረቶችን፣ ሱቆችንና አገልግሎቶችን በትክክል ለማሳየት የመሣሪያዎን አካባቢ ሊጠቀም ይችላል።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.vpn": {
+   "text": "የVPN ግንኙነትዎ እንደበራ ይቆያል። Weespas አያጠፋውም አይቀይረውም።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.vpn_reveal": {
+   "text": "ሆኖም የመሣሪያ አካባቢን ሲፈቅዱ አሳሽዎ የመሣሪያዎን ትክክለኛ አካባቢ ለWeespas ያጋራል። VPN እርስዎ በግልጽ ለማጋራት የመረጡትን አካባቢ አይደብቅም።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.use": {
+   "text": "በአቅራቢያዎ ያሉ ውጤቶችን ለማሳየት ብቻ፣ በግምት ወደ 1 ኪ.ሜ ተጠጋግቶ፣ በግላዊነት ማሳወቂያችን ለተገለጹት ዓላማዎች ብቻ እንጠቀምበታለን። ለሌሎች ተጠቃሚዎች ወይም ላልተፈቀዱ ሦስተኛ ወገኖች አይጋራም።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.maps": {
+   "text": "የካርታ ምስሎች ከOpenStreetMap ይመጣሉ፤ እሱም የአውታረ መረብ አድራሻዎንና የሚመለከቱትን የካርታ አካባቢ ያያል።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.allow": {
+   "text": "አካባቢን ፍቀድ",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.not_now": {
+   "text": "አሁን አይደለም",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.manual": {
+   "text": "አካባቢን በእጅ ይምረጡ",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.privacy_notice": {
+   "text": "የግላዊነት ማሳወቂያ",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.manual.title": {
+   "text": "አካባቢዎን ይምረጡ",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.manual.apply": {
+   "text": "ይህን አካባቢ ተጠቀም",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.title": {
+   "text": "አካባቢ",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.granted": {
+   "text": "የመሣሪያ አካባቢ ለአቅራቢያ ውጤቶች ተፈቅዷል።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.off": {
+   "text": "የመሣሪያ አካባቢ ጠፍቷል።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.manual": {
+   "text": "{area}ን መርጠዋል።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.revoke": {
+   "text": "የመሣሪያ አካባቢን አጥፋ",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.change": {
+   "text": "ቀይር",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.revoked": {
+   "text": "የመሣሪያ አካባቢ ጠፍቷል። የተቀመጠው አካባቢዎ ተሰርዟል።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.browser_blocked": {
+   "text": "አሳሽዎ አካባቢን አግዷል። በምትኩ አካባቢ መምረጥ ይችላሉ።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "security.otp.sms": {
+   "text": "የWeespas ኮድዎ {code} ነው። በ{minutes, plural, one {# ደቂቃ} other {# ደቂቃዎች}} ውስጥ ጊዜው ያልፍበታል። Weespas ይህን ኮድ በፍጹም አይጠይቅዎትም።",
+   "class": "security",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "security.never_ask": {
+   "text": "Weespas ፒንዎን፣ የይለፍ ቃልዎን ወይም የአንድ ጊዜ ኮድዎን በፍጹም አይጠይቅም።",
+   "class": "security",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "search.results.count": {
+   "text": "{count, plural, one {# ውጤት} other {# ውጤቶች}}",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.title": {
+   "text": "የግላዊነት ማሳወቂያ",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.location.heading": {
+   "text": "የእርስዎ አካባቢ",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.location.retention": {
+   "text": "የሚያጋሩት የመሣሪያ አካባቢ ከአሰሳ ክፍለ-ጊዜዎ ጋር፣ በግምት ወደ 1 ኪ.ሜ ተጠጋግቶ ይቀመጣል። የመሣሪያ አካባቢን ሲያጠፉ ይሰረዛል። ከአውታረ መረብ አድራሻዎ (VPN ከተጠቀሙ የVPN) የሚገመት አካባቢ በፍጹም እንደ እርስዎ አካባቢ አይታይም።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.pending_full": {
+   "text": "ይህ ገጽ Weespas ዛሬ አካባቢን እንዴት እንደሚጠቀም ይገልጻል። ሙሉው የግላዊነት ማሳወቂያ በመጠናቀቅ ላይ ነው።",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  }
+ }
+}

@@ -10,7 +10,9 @@ Two signers, each from its own key file (core/config.py):
 
 The private keys stay in this process. The database holds the public halves only, registered per purpose and per
 presenting credential, so the API key is useless on the worker credential and the reverse, and neither can assert a
-Commerce or twin principal.
+Commerce or twin principal. (The API key also signs STATEMENTS for the Commerce database — ``phone_visibility_statement``
+— under a separate key id registered for that one purpose: a statement confirms a consent record and binds no
+principal.)
 """
 from __future__ import annotations
 
@@ -51,6 +53,27 @@ def _load(name: str, path: str, kid: str, issuer: str, ttl: int, connection=None
 def document_signer(connection=None) -> Optional[A.Signer]:
     return _load("document", settings.db_assertion_key_path, settings.db_assertion_kid,
                  settings.db_assertion_issuer, int(settings.db_assertion_ttl_s), connection)
+
+
+def phone_visibility_statement(*, kind: str, user_id: str, shop_id: Optional[str] = None,
+                               subscription_ref: Optional[str] = None,
+                               notice_version: Optional[str] = None) -> Optional[str]:
+    """The API's SIGNED STATEMENT that it recorded a phone-number grant of one Commerce subscription and filed the
+    person's notification (``granted``), or filed the notice of the rule change (``rule_change``). Commerce's database
+    records its confirmation only with it (commerce/core/rls_contact_visibility.py). The API key under its
+    ``<kid>.pv`` id (profile commerce-phone-visibility). None — and Commerce keeps the subscription unconfirmed — when
+    this process has no API key (a worker, or the key is not configured)."""
+    import dataclasses
+    signer = document_signer()
+    if signer is None or signer.issuer != A.ISSUER_WEESPAS_API:
+        logger.warning("db_assertions.phone_visibility_statement_unavailable (no weespas-api key in this process)")
+        return None
+    kid = (settings.db_assertion_phone_visibility_kid or "").strip() or signer.kid + A.PHONE_VISIBILITY_KID_SUFFIX
+    extra = {"pvk": kind}
+    if kind == "granted":
+        extra.update(shp=str(shop_id), ref=str(subscription_ref), nv=str(notice_version))
+    return dataclasses.replace(signer, kid=kid).statement(audience=A.AUD_COMMERCE, purpose=A.PURPOSE_PHONE_VISIBILITY,
+                                                          subject=str(user_id), extra=extra)
 
 
 def authority_signer() -> Optional[A.Signer]:

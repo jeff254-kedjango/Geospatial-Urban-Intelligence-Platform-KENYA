@@ -17,15 +17,17 @@ from PE.ops.db import assertions as A
 
 
 def test_the_verifier_sql_spells_the_constants():
-    """No verifier SQL is built by formatting request data: the four definer functions spell the schema name and the
+    """No verifier SQL is built by formatting request data: the definer functions spell the schema name and the
     assertion type literally — they must stay equal to the constants the Python side uses."""
     sql = "\n".join(A.ddl("verifier"))
+    # 2026-12-23: pe_auth.statement() was added (additive to version 1) — a signed statement of fact, typ pe-dbs+jwt
     assert A.SCHEMA == "pe_auth" and A.ASSERTION_TYPE == "pe-dba+jwt" and A.VERSION == 1
+    assert A.STATEMENT_TYPE == "pe-dbs+jwt" and "statement(text, text, text)" in A.DEFINER_FUNCTIONS
     for fn in A.DEFINER_FUNCTIONS:
         assert f"CREATE OR REPLACE FUNCTION pe_auth.{fn.split('(')[0]}(" in sql, fn
-    assert "'pe-dba+jwt'" in sql and "SELECT 1 $$" in sql
+    assert "'pe-dba+jwt'" in sql and "'pe-dbs+jwt'" in sql and "SELECT 1 $$" in sql
     assert "{SCHEMA}" not in sql and "{ASSERTION_TYPE}" not in sql and "{{" not in sql
-    # every SECURITY DEFINER function pins its search_path and is one of the four
+    # every SECURITY DEFINER function pins its search_path and is one of DEFINER_FUNCTIONS
     for stmt in A.ddl("verifier"):
         if "SECURITY DEFINER" in stmt:
             assert "SET search_path = pg_catalog, pg_temp" in stmt

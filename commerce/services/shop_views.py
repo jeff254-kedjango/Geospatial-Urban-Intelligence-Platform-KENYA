@@ -98,6 +98,9 @@ def _visit_row(db: Session, shop_id: str, session_id: str, viewer_uuid: Optional
     )
 
 
+LOCATION_DECIMALS = 2
+
+
 def record_heartbeat(
     db: Session,
     *,
@@ -153,6 +156,11 @@ def record_heartbeat(
     # If one coord is set and the other isn't, drop both — a half-coord is meaningless.
     if last_lat is None or last_lng is None:
         last_lat = last_lng = None
+    else:
+        # M17-B (2026-12-23): ~1.1 km, whatever the client sent — the seller sees an AREA label, which needs no more
+        # (docs/insar-city-digital-twin/m17/m17-location-data-flow.md row L3). The client sends a position only under
+        # the person's `shop_insights` grant.
+        last_lat, last_lng = round(float(last_lat), LOCATION_DECIMALS), round(float(last_lng), LOCATION_DECIMALS)
 
     viewer_uuid = viewer_uuid or None      # normalize empty string → NULL
     existing = _visit_row(db, shop_id, session_id, viewer_uuid)

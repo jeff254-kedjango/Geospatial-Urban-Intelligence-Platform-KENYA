@@ -17,8 +17,7 @@ const crypto = require('crypto');
 const { test, expect } = require('@playwright/test');
 const {
   DOWNSTREAM, newPoint, locatedAt, commerceApi, makePerson, answer, ok, createBusiness, signInViaUi, recordCommerce,
-  clickAndWait, writeEvidence,
-} = require('./shop-ops-helpers.cjs');
+  clickAndWait, writeEvidence, consentedContext } = require('./shop-ops-helpers.cjs');
 
 test.skip(!DOWNSTREAM, 'needs commerce: run with E2E_DOWNSTREAM=1 (see run-auth-e2e.sh)');
 test.describe.configure({ mode: 'serial' });
@@ -71,7 +70,7 @@ test('(1) six customers press "Place order" for the last three units at the same
   const s = `shops/${S.shop.id}`;
   const pages = [];
   for (const [i, customer] of S.customers.entries()) {
-    const context = await browser.newContext(locatedAt(S.point));
+    const context = await consentedContext(browser, locatedAt(S.point));
     S.contexts.push(context);
     const page = await context.newPage();
     page.on('pageerror', (err) => S.calls.push({ who: `customer-${i}`, pageerror: String(err) }));

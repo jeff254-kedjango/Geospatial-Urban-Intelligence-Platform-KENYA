@@ -28,4 +28,3 @@ def test_every_answer_carries_the_security_headers(method, path, headers):
     resp = TestClient(app).request(method, path, headers=headers)
     got = {name: resp.headers.get(name) for name in EXPECTED}
     assert got == EXPECTED, f"{method} {path} -> {resp.status_code}: {got}"
-

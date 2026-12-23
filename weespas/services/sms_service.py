@@ -20,6 +20,7 @@ import json
 import logging
 import os
 from datetime import datetime, timezone
+from typing import Optional
 
 from PE.weespas.core.config import settings
 
@@ -72,12 +73,34 @@ def _write_test_outbox(recipient: str, otp_code: str, message: str) -> bool:
     return True
 
 
-def send_otp(phone: str, otp_code: str) -> bool:
+def recipient_locale(phone: str) -> Optional[str]:
+    """The language the account holding `phone` CHOSE (users.preferred_locale) — M17-A7: a message sent while the
+    person is not looking at the app is in their stored language. None (the default, en-KE) for an unknown number
+    or any lookup failure: the code is delivered regardless."""
+    try:
+        from PE.weespas.core.database import SessionLocal
+        from PE.weespas.models.user import User
+        with SessionLocal() as db:
+            row = db.query(User.preferred_locale).filter(User.phone == phone).first()
+            return row[0] if row else None
+    except Exception as exc:  # noqa: BLE001 — the language never blocks a code
+        logger.debug("recipient_locale lookup failed: %s", type(exc).__name__)
+        return None
+
+
+def otp_message(otp_code: str, minutes: int, locale: Optional[str]) -> str:
+    """The SMS text in the recipient's language (i18n catalogue key security.otp.sms — a SECURITY message: in
+    production only a human-reviewed translation is used, otherwise the source text)."""
+    from PE import i18n
+    return i18n.t("security.otp.sms", locale, production=(settings.app_env or "").strip().lower() not in {"development", "test"}, code=otp_code, minutes=minutes)
+
+
+def send_otp(phone: str, otp_code: str, locale: Optional[str] = None) -> bool:
     """Deliver a one-time code by SMS. Returns True if it was handed to a provider,
     False otherwise. The code itself is never logged."""
     recipient = _ensure_254(phone)
     minutes = max(int(settings.otp_ttl_s) // 60, 1)
-    message = f"Your Weespas verification code is: {otp_code}. Expires in {minutes} minutes."
+    message = otp_message(otp_code, minutes, locale if locale is not None else recipient_locale(phone))
 
     if settings.is_test_outbox:
         return _write_test_outbox(recipient, otp_code, message)

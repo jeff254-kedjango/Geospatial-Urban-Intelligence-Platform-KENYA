@@ -499,3 +499,85 @@ def test_cvw09_the_direct_block_is_validated_and_bounded_and_a_mute_is_not_a_blo
     codes = [w.client.put(f"{API}/me/blocks/shop-{i}", headers=w.h(other)).status_code for i in range(5)]
     assert codes == [200, 200, 200, 429, 429]
     assert w.db.query(PhoneVisibilityGrant).filter(PhoneVisibilityGrant.user_id == other.id).count() == 3
+
+
+# ----------------------------- CVW-10 the signed statement (hardening 2026-12-23) -----------------------------
+# Commerce's database records a subscription's confirmation only with the API's SIGNED STATEMENT of what Weespas
+# recorded (commerce/core/rls_contact_visibility.py; verified there by pe_auth.statement). Here: the door returns it
+# for exactly what was recorded — and for nothing else.
+
+@pytest.fixture
+def signed_door(door):
+    from PE.ops.db import assertions as A
+    from PE.weespas.core import db_assertions
+    signer, public_pem = A.generate_signer("cvw-weespas-api", A.ISSUER_WEESPAS_API)
+    db_assertions.override(document=signer)
+    try:
+        yield door, public_pem
+    finally:
+        db_assertions.override()
+
+
+def _claims(jws: str, public_pem: str) -> tuple[dict, dict]:
+    import jwt
+    from PE.ops.db import assertions as A
+    header = jwt.get_unverified_header(jws)
+    claims = jwt.decode(jws, public_pem, algorithms=["RS256"], audience=A.AUD_COMMERCE)
+    return header, claims
+
+
+def test_cvw10_a_recorded_grant_answers_with_a_statement_naming_exactly_it(signed_door):
+    from PE.ops.db import assertions as A
+    (w, public_pem) = signed_door
+    person = w.user("Signed Follower")
+    ref = str(uuid.uuid4())
+    r = post(w, "/phone-visibility/events", grant_event(person, "shop-a", ref))
+    assert r.status_code == 200 and r.json()["status"] == "granted"
+    header, claims = _claims(r.json()["statement"], public_pem)
+    assert header["typ"] == A.STATEMENT_TYPE and header["kid"] == "cvw-weespas-api" + A.PHONE_VISIBILITY_KID_SUFFIX
+    assert claims["iss"] == A.ISSUER_WEESPAS_API and claims["pur"] == A.PURPOSE_PHONE_VISIBILITY
+    assert (claims["sub"], claims["pvk"], claims["shp"], claims["ref"], claims["nv"]) == (
+        str(person.id), "granted", "shop-a", ref, NOTICE)
+    assert "cnf" not in claims and claims["exp"] - claims["iat"] <= 300
+    # no number, no name in it
+    assert person.phone not in r.text and "Signed Follower" not in r.json()["statement"]
+
+
+def test_cvw10_the_rule_change_answers_with_its_statement(signed_door):
+    (w, public_pem) = signed_door
+    person = w.user("Told Follower")
+    event = {"event": "commerce.phone_visibility", "kind": "rule_change", "event_id": f"pv-change:{NOTICE}:{person.id}",
+             "user_uuid": str(person.id)}
+    body = post(w, "/phone-visibility/events", event).json()
+    assert body["status"] == "noted"
+    _, claims = _claims(body["statement"], public_pem)
+    assert (claims["sub"], claims["pvk"]) == (str(person.id), "rule_change") and "ref" not in claims
+
+
+def test_cvw10_nothing_recorded_means_no_statement(signed_door):
+    (w, _) = signed_door
+    person = w.user("Blocking Follower")
+    assert w.client.put(f"{API}/me/blocks/shop-b", headers=w.h(person)).status_code == 200
+    blocked = post(w, "/phone-visibility/events", grant_event(person, "shop-b")).json()
+    assert blocked["status"] == "blocked" and "statement" not in blocked
+    gone = post(w, "/phone-visibility/events", {"event": "commerce.phone_visibility", "kind": "withdrawn",
+                                                "event_id": "pv-withdraw:x", "user_uuid": str(person.id),
+                                                "shop_id": "shop-b"}).json()
+    assert gone["status"] == "withdrawn" and "statement" not in gone
+    ghost = grant_event(type("U", (), {"id": uuid.uuid4()})(), "shop-a")
+    unknown = post(w, "/phone-visibility/events", ghost).json()
+    assert unknown["status"] == "recipient-unknown" and "statement" not in unknown
+
+
+def test_cvw10_without_the_api_key_the_grant_is_recorded_but_unsigned(door):
+    """A process without the weespas-api key (a worker; an unconfigured key): Weespas still records the grant and the
+    notification, but signs nothing — Commerce then keeps the subscription unconfirmed (fail closed)."""
+    from PE.weespas.core import db_assertions
+    db_assertions.override(document=None)
+    try:
+        w = door
+        person = w.user("Unsigned Follower")
+        body = post(w, "/phone-visibility/events", grant_event(person, "shop-a")).json()
+        assert body["status"] == "granted" and "statement" not in body
+    finally:
+        db_assertions.override()

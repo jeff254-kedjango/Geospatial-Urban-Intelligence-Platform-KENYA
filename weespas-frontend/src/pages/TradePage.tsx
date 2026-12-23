@@ -88,7 +88,7 @@ const TradePage: React.FC = () => {
   const [videoInitialId, setVideoInitialId] = useState<string | null>(null);
 
   // Ask for precise location once on mount; if denied we fall back to the default centre.
-  useEffect(() => { requestLocation(); }, [requestLocation]);
+  useEffect(() => { requestLocation({ passive: true }); }, [requestLocation]);   // M17-B: never a prompt on page load
 
   // Bottom-anchored sticky right column: the `top` inset that pins its BOTTOM 10px above the
   // viewport bottom is `100vh − <live column height> − 10px` (see TradePage.css for why `top`, not

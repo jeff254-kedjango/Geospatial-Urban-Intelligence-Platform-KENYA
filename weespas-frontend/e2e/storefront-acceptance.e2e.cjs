@@ -18,8 +18,7 @@ const crypto = require('crypto');
 const { test, expect, devices } = require('@playwright/test');
 const { API, OUTPUT_ROOT, adminApi, apiContext } = require('./helpers.cjs');
 const {
-  DOWNSTREAM, newPoint, locatedAt, commerceApi, makePerson, ok, createBusiness, signInViaUi, writeEvidence,
-} = require('./shop-ops-helpers.cjs');
+  DOWNSTREAM, newPoint, locatedAt, commerceApi, makePerson, ok, createBusiness, signInViaUi, writeEvidence, consentedContext } = require('./shop-ops-helpers.cjs');
 
 test.skip(!DOWNSTREAM, 'needs commerce: run with E2E_DOWNSTREAM=1 (see run-auth-e2e.sh)');
 test.describe.configure({ mode: 'serial' });
@@ -160,7 +159,7 @@ test('G an owner adds a video in Branch & storefront: a still is taken from it a
 });
 
 test('G a customer sees the poster on the video before it plays; identity and items do not wait for the hero', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...locatedAt(S.point) });
+  const ctx = await consentedContext(browser, { viewport: { width: 1440, height: 900 }, ...locatedAt(S.point) });
   const page = await ctx.newPage();
   await signInViaUi(page, S.customer);
   const heroRequests = [];
@@ -188,7 +187,7 @@ test('G a customer sees the poster on the video before it plays; identity and it
 });
 
 test('G reduced motion: the still is shown alone — no video element, no video download', async ({ browser }) => {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', ...locatedAt(S.point) });
+  const ctx = await consentedContext(browser, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce', ...locatedAt(S.point) });
   const page = await ctx.newPage();
   await signInViaUi(page, S.customer);
   const videoRequests = [];
@@ -209,7 +208,7 @@ test('G reduced motion: the still is shown alone — no video element, no video 
 // ---- D: the phone order sheet ------------------------------------------------------------------------------------
 
 test('D phone: the closed sheet takes no focus; open it is a modal dialog; the order is placed from inside it', async ({ browser }) => {
-  const ctx = await browser.newContext({ ...PHONE, ...locatedAt(S.point) });
+  const ctx = await consentedContext(browser, { ...PHONE, ...locatedAt(S.point) });
   const page = await ctx.newPage();
   await signInViaUi(page, S.customer);
   await page.goto(`/shop/${S.shop.sellerId}`);
@@ -333,7 +332,7 @@ test('M a workspace memo shows in the shop workspace, stays closed on a second d
 // ---- F: the Sunset (dark) theme ------------------------------------------------------------------------------------
 
 async function sunset(browser, opts) {
-  const ctx = await browser.newContext(opts);
+  const ctx = await consentedContext(browser, opts);   // M17-B: a located visitor has chosen "Allow location"
   await ctx.addInitScript(() => { try { window.localStorage.setItem('weespas_theme', 'sunset'); } catch { /* */ } });
   return ctx;
 }
@@ -392,7 +391,7 @@ test('F Sunset: storefront, sheet and workspace on desktop and phone — screens
 });
 
 test('F switching the theme keeps the address, the open sheet and the basket', async ({ browser }) => {
-  const ctx = await browser.newContext({ ...PHONE, ...locatedAt(S.point) });
+  const ctx = await consentedContext(browser, { ...PHONE, ...locatedAt(S.point) });
   const page = await ctx.newPage();
   await signInViaUi(page, S.customer);
   await page.goto(`/shop/${S.shop.sellerId}`);

@@ -210,7 +210,9 @@ export default defineConfig({
   // The Weespas backend CORS allow-list already includes 5174; the app talks to
   // the backend via VITE_API_BASE_URL (dev default: http://127.0.0.1:8000/api/v1 — a build
   // has no default and must be given one; see the plugin above).
-  server: { port: 5174 },
+  // M17-A: the message catalogues are shared with the twin client and the Python services (PE/i18n/catalogues) —
+  // the dev server may read that one directory outside this project.
+  server: { port: 5174, fs: { allow: ['.', path.resolve(__dirname, '../i18n')] } },
   test: {
     globals: true,
     environment: 'jsdom',

@@ -110,8 +110,36 @@ What an unprivileged process can NOT do for itself, and is therefore the deploym
 a memory / CPU **cgroup** for the whole service (the worker's limits are rlimits: address space, CPU seconds, file
 size, processes, descriptors), an allow-list seccomp profile (the worker's own filter is a deny-list: every system
 call the worker has no use for that reaches another process, the network, the mount table, identity or kernel
-interfaces answers EPERM — it is defence in depth behind the namespaces, not the boundary), and seccomp on
-architectures other than x86-64 (reported as `unsupported_architecture`; use the unit's `SystemCallFilter`).
+interfaces answers EPERM — it is defence in depth behind the namespaces, not the boundary).
+
+### The system-call filter is verified by its effect (hardening 2026-12-23)
+
+Before, `is_complete` accepted `seccomp = "unsupported_architecture"`: on any machine but x86-64, `required` ran
+workers with NO system-call filter and called the sandbox complete, pointing at the unit's `SystemCallFilter` as the
+alternative — which nothing checked. Now:
+
+* the architecture is detected explicitly (`sandbox.architecture()`: machine, pointer width, the seccomp ABI); the
+  worker's filter and its probes exist for **x86-64 only**;
+* after the filter step the worker makes 13 denied system calls with arguments an UNFILTERED kernel answers with
+  EBADF / EFAULT / EINVAL / ESRCH / ENOTSUP (or, for a `personality` query, success). `seccomp_verified` is true only
+  when every one answers EPERM — whoever installed the filter. A filter that merely exists proves nothing: the
+  development host's test process runs under an inherited seccomp filter (mode 2) that denies none of the 13
+  (`tests/test_bim_seccomp_verification.py` SV-4 / SV-6, recorded in its log);
+* `complete` requires `seccomp_verified`; an unsupported architecture is INCOMPLETE and `required` refuses (the API's
+  start-up self-test, the unit's `ExecStartPre`, and every job);
+* the unit's `SystemCallFilter` is **not** an alternative: the API it confines must fork, exec, unshare, mount and
+  kill to run workers, so a unit-level filter leaves exactly those open inside the worker — SV-5 installs such a
+  filter in the API process and shows the worker without its own filter is refused (execve / clone3 / unshare not
+  denied), and complete with it. The unit's filter stays as defence in depth for the API process itself;
+* readiness (`/readyz/bim` → `checks.sandbox`) reports the EFFECTIVE state: the architecture, the verified filter,
+  and the last real worker (`last_worker`) — a worker that comes up incomplete after start-up makes a `required`
+  host not ready (SV-7).
+
+**Supported deployments:** Linux x86-64 with a 64-bit Python, unprivileged user namespaces allowed for the service
+account, systemd ≥ 247 for the unit in `deploy/twin-api.service.example` (its `ExecStartPre` runs the worker preflight
+under the unit's own restrictions; its `ExecStartPost` runs `python -m PE.twin.bim ready-check`). Any other
+architecture: unsupported — adding one needs its filter table, its probe table and a run of the SV suite on that
+hardware. The host smoke test is `deploy/smoke/twin-api-unit-smoke.sh` (S1 – S5; NOT RUN — no deployment host yet).
 
 ### `TWIN_BIM_SANDBOX = required | preferred`
 

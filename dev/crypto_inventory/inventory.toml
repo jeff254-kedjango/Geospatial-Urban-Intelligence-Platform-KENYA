@@ -1,0 +1,304 @@
+# M17-D1 / D2 — the cryptographic inventory, one row per USE (reviewed by hand 2026-12-23; generated hits checked by
+# dev/crypto_inventory/scan.py — AC-17D-1: no call site outside a row, no row without a call site).
+#
+# category: password_hashing | symmetric_mac | symmetric_encryption | key_establishment | digital_signature |
+#           hashing_integrity | randomness | non_security
+# quantum: "vulnerable" (Shor: RSA / ECC — broken by a cryptographically relevant quantum computer), "reduced"
+#          (Grover: symmetric / hash — keep >= 256-bit keys / outputs), "none" (not quantum-relevant)
+# hndl: harvest-now-decrypt-later relevance (confidential data recorded today, decrypted later)
+# priority: P1 (migrate / make agile first) … P4
+# Matches: `path` glob + scanner `kind`.
+
+[[use]]
+id = "TOK-HS256-SESSION"
+category = "symmetric_mac"
+purpose = "Weespas access / refresh tokens and session-bound service tokens"
+algorithm = "HMAC-SHA256 (JWT HS256)"
+parameters = "SECRET_KEY >= 32 random bytes (config refuses shorter in production)"
+library = "PyJWT 2.15.1"
+key_location = "Weespas process environment (SECRET_KEY); no key id"
+lifecycle = "rotation = a new SECRET_KEY + auth-epoch bump (every session re-authenticates); no dual-acceptance window; no kid"
+quantum = "reduced"
+hndl = "no (integrity, minutes-to-days lifetime)"
+priority = "P2 — agility gap: no key id / versioned acceptance (M17-D6 adds the purpose policy)"
+match = [
+  { path = "weespas/services/auth_service.py", kind = "jwt" },
+  { path = "weespas/middleware/session.py", kind = "jwt" },
+  { path = "weespas/services/twin_identity_client.py", kind = "jwt" },
+  { path = "weespas/routers/internal_auth.py", kind = "jwt" },
+]
+
+[[use]]
+id = "TOK-RS256-CROSS-SERVICE"
+category = "digital_signature"
+purpose = "Weespas-issued tokens verified by Commerce, InSAR, Mobility, the twin API; twin ownership attestations"
+algorithm = "RSASSA-PKCS1-v1_5 SHA-256 (JWT RS256)"
+parameters = "RSA 2048 (dev / CI keys); production key size: operator's (>= 2048 required)"
+library = "PyJWT 2.15.1 + cryptography 50.0.2 (OpenSSL 3.5.10)"
+key_location = "private: Weespas (INSAR_JWT_PRIVATE_KEY path); public: each verifier's configuration"
+lifecycle = "rotation = new key pair distributed to every verifier; no kid, no dual acceptance; revocation by session authority (per request)"
+quantum = "vulnerable"
+hndl = "no for confidentiality; YES for future forgery of long-lived attestations"
+priority = "P1 — signature agility (kid + purpose policy) before any PQ migration; ML-DSA prototype (D5)"
+match = [
+  { path = "weespas/services/auth_service.py", kind = "asymmetric_key" },
+  { path = "commerce/core/auth.py", kind = "jwt" },
+  { path = "InSAR-Final-main/backend/app/auth.py", kind = "jwt" },
+  { path = "mobility/core/auth.py", kind = "jwt" },
+  { path = "twin/api/auth.py", kind = "jwt" },
+  { path = "twin/condition/attestation.py", kind = "jwt" },
+]
+
+[[use]]
+id = "DB-ASSERTIONS"
+category = "digital_signature"
+purpose = "database identity assertions (who a transaction acts for) and signed statements (consent confirmations), verified INSIDE PostgreSQL"
+algorithm = "RS256 (PKCS#1 v1.5, SHA-256), e = 65537; presenter proof of possession RS256; verified in PL/pgSQL (Barrett modexp)"
+parameters = "RSA 2048 – 4096 (registry CHECK); assertions live seconds to minutes (max_lifetime_s <= 900)"
+library = "PyJWT + cryptography (issuer side); pe_auth SQL (verifier side)"
+key_location = "private: issuer processes (authority, API, worker; key files 0600); public: pe_auth.issuer_key (provisioning credential)"
+lifecycle = "kid per (purpose, presenter); register / revoke commands; not_after; revocation final — the agility foothold"
+quantum = "vulnerable"
+hndl = "no (short-lived, integrity)"
+priority = "P1 — the in-database verifier is RSA-only: an ML-DSA verifier cannot be written in PL/pgSQL at acceptable cost (D7 measures); migration path = verifier extension or app-side verification"
+match = [
+  { path = "ops/db/assertions.py", kind = "jwt" },
+  { path = "ops/db/assertions.py", kind = "asymmetric_key" },
+  { path = "ops/db/assertions.py", kind = "hash" },
+  { path = "ops/db/assertions.py", kind = "random" },
+  { path = "ops/db/assertion_keys.py", kind = "asymmetric_key" },
+  { path = "weespas/core/db_assertions.py", kind = "jwt" },
+  { path = "commerce/scripts/owner_decision.py", kind = "asymmetric_key" },
+]
+
+[[use]]
+id = "PWD-BCRYPT"
+category = "password_hashing"
+purpose = "account passwords"
+algorithm = "bcrypt (passlib CryptContext, deprecated='auto' re-hashes old schemes)"
+parameters = "passlib default cost (12)"
+library = "passlib 1.7.4 + bcrypt 4.0.1"
+key_location = "n/a (salted hashes in users.hashed_password)"
+lifecycle = "re-hash on login when the scheme / cost is deprecated"
+quantum = "none (Grover gives no practical speed-up against a memory-hard / slow hash)"
+hndl = "no"
+priority = "P3 — consider Argon2id when the library set allows; not quantum-driven"
+match = [
+  { path = "weespas/services/auth_service.py", kind = "password" },
+  { path = "dev/seed/*.py", kind = "password" },
+]
+
+[[use]]
+id = "DB-SCRAM"
+category = "password_hashing"
+purpose = "PostgreSQL role passwords (SCRAM-SHA-256 verifiers computed by the provisioning tool, never sent in clear)"
+algorithm = "SCRAM-SHA-256 (PBKDF2-HMAC-SHA256 + HMAC client / server keys)"
+parameters = "4096 iterations (PostgreSQL default), 16-byte salt"
+library = "Python hashlib / hmac"
+key_location = "pg_authid (verifier only)"
+lifecycle = "password rotation = new verifier (ops/db provision)"
+quantum = "reduced"
+hndl = "no"
+priority = "P4"
+match = [
+  { path = "ops/db/privileges.py", kind = "password" },
+  { path = "ops/db/privileges.py", kind = "hmac" },
+  { path = "ops/db/privileges.py", kind = "random" },
+]
+
+[[use]]
+id = "OTP-AT-REST"
+category = "symmetric_encryption"
+purpose = "one-time codes: the Redis key name is an HMAC of the number; the code awaiting delivery is encrypted"
+algorithm = "HMAC-SHA256 (key names); Fernet = AES-128-CBC + HMAC-SHA256 (pending code)"
+parameters = "Fernet key = SHA-256('weespas-otp-delivery' || SECRET_KEY) — domain-separated, but derived from the session-signing secret"
+library = "cryptography 50.0.2"
+key_location = "derived in process from SECRET_KEY"
+lifecycle = "codes live minutes; rotating SECRET_KEY voids pending deliveries (acceptable)"
+quantum = "reduced"
+hndl = "negligible (minutes)"
+priority = "P2 — key separation: derive from a dedicated secret via HKDF (D6 purpose keys)"
+match = [
+  { path = "weespas/services/otp_service.py", kind = "hmac" },
+  { path = "weespas/services/otp_service.py", kind = "symmetric_encryption" },
+  { path = "weespas/services/otp_service.py", kind = "hash" },
+  { path = "weespas/services/otp_service.py", kind = "random" },
+]
+
+[[use]]
+id = "GEO-FUZZ-KEY-REUSE"
+category = "symmetric_mac"
+purpose = "the stable offset that blurs a listing's public location"
+algorithm = "SHA-256(SECRET_KEY || ':' || listing_id) (a keyed hash, not HMAC)"
+parameters = "SECRET_KEY = the session-signing secret"
+library = "hashlib"
+key_location = "Weespas environment (SECRET_KEY)"
+lifecycle = "FINDING (2026-12-23): rotating SECRET_KEY moves every fuzzed location — an observer who kept the positions from before and after a rotation narrows the true location. Key separation required: a dedicated, never-rotated-with-sessions fuzz key (HKDF purpose key), HMAC construction"
+quantum = "reduced"
+hndl = "n/a"
+priority = "P1 — privacy defect under rotation (fixed in M17-D6)"
+match = [
+  { path = "weespas/services/geo_fuzz.py", kind = "hash" },
+]
+
+[[use]]
+id = "SVC-SECRETS"
+category = "symmetric_mac"
+purpose = "service-to-service shared secrets (introspection, /internal/commerce, user lookup, metrics, InSAR pipeline control) compared in constant time"
+algorithm = "static bearer secrets, hmac.compare_digest"
+parameters = ">= 32 random characters (production config)"
+library = "Python hmac"
+key_location = "each pair's environment (secret store in production)"
+lifecycle = "rotation = change both sides; no overlap window; no expiry (C2: rotatable, time-bounded)"
+quantum = "reduced"
+hndl = "no"
+priority = "P2 — lifecycle (C2 / C3), not cryptography"
+match = [
+  { path = "weespas/routers/*.py", kind = "hmac" },
+  { path = "weespas/core/metrics.py", kind = "hmac" },
+  { path = "InSAR-Final-main/backend/scripts/pipeline/control_api.py", kind = "hmac" },
+  { path = "mobility/**", kind = "hmac" },
+  { path = "commerce/**", kind = "hmac" },
+  { path = "twin/**", kind = "hmac" },
+]
+
+[[use]]
+id = "SF-PSEUDONYMS-TURN"
+category = "symmetric_mac"
+purpose = "shop-floor presence pseudonyms (HMAC-SHA256); TURN relay credentials (HMAC-SHA1, mandated by the TURN REST API / coturn)"
+algorithm = "HMAC-SHA256; HMAC-SHA1 (TURN)"
+parameters = "dedicated secrets (SHOPFLOOR_PSEUDONYM_SECRET, TURN secret)"
+library = "Python hmac"
+key_location = "Weespas environment"
+lifecycle = "rotation changes pseudonyms (by design: unlinkable across rotations); TURN credentials expire per the REST API"
+quantum = "reduced"
+hndl = "no"
+priority = "P4 — HMAC-SHA1 is not broken as a MAC; replace when coturn supports SHA-256"
+match = [
+  { path = "weespas/shopfloor/*.py", kind = "hmac" },
+]
+
+[[use]]
+id = "TLS-EDGE"
+category = "key_establishment"
+purpose = "HTTPS at the gateway (browsers ↔ nginx)"
+algorithm = "TLS 1.2 / 1.3; (EC)DHE key exchange; certificate signatures RSA / ECDSA (CA's)"
+parameters = "nginx default groups (OpenSSL of the deployment host)"
+library = "nginx + the host OpenSSL (dev host: 3.0.2 — no ML-KEM; the services' Python links 3.5.10)"
+key_location = "/etc/ssl/* on the gateway host"
+lifecycle = "certificate renewal (ACME / CA)"
+quantum = "vulnerable"
+hndl = "YES — recorded traffic of today's sessions (accounts, documents, locations)"
+priority = "P1 — hybrid X25519MLKEM768 when the gateway's OpenSSL >= 3.5 (browsers already offer it); D4 prototype; certificates stay classical (no PQ public CA yet)"
+match = [
+  { path = "deploy/*.conf", kind = "tls" },
+]
+
+[[use]]
+id = "TLS-DB-LINKS"
+category = "key_establishment"
+purpose = "service ↔ PostgreSQL links (verify-full + CA in production for remote hosts)"
+algorithm = "TLS via libpq (server's OpenSSL); SCRAM-SHA-256 authentication"
+parameters = "sslmode=verify-full, sslrootcert"
+library = "psycopg2 / libpq"
+key_location = "database server certificate; CA file"
+lifecycle = "certificate renewal"
+quantum = "vulnerable"
+hndl = "YES for remote links carrying personal data"
+priority = "P2 — hybrid groups once both libpq and the server link OpenSSL >= 3.5 (D3 records the deployed versions)"
+match = [
+  { path = "ops/db/connection_security.py", kind = "tls" },
+  { path = "ops/preflight.py", kind = "tls" },
+  { path = "weespas/core/*.py", kind = "tls" },
+  { path = "commerce/core/config.py", kind = "tls" },
+  { path = "twin/db.py", kind = "tls" },
+  { path = "dev/seed/safety.py", kind = "tls" },
+  { path = "ci/security.sh", kind = "tls" },
+  { path = "dev/rainfall/**", kind = "tls" },
+  { path = "dev/scripts/**", kind = "tls" },
+]
+
+[[use]]
+id = "BACKUP-ENCRYPTION"
+category = "symmetric_encryption"
+purpose = "database backups at rest"
+algorithm = "gpg symmetric AES-256 (passphrase from BACKUP_PASSPHRASE_FILE); SHA-256 manifests"
+parameters = "AES-256; gpg's S2K"
+library = "GnuPG (host)"
+key_location = "passphrase file on the backup host (mode-checked)"
+lifecycle = "passphrase rotation = new backups; old backups keep the old passphrase (retained with them)"
+quantum = "reduced (AES-256 keeps ~128-bit strength)"
+hndl = "YES — backups are long-lived confidential data; AES-256 is the right choice"
+priority = "P3"
+match = [
+  { path = "ops/backup/**", kind = "symmetric_encryption" },
+  { path = "ops/backup/**", kind = "hash" },
+  { path = "ops/backup/**", kind = "random" },
+]
+
+[[use]]
+id = "INTEGRITY-SHA256"
+category = "hashing_integrity"
+purpose = "content addressing and tamper evidence: evidence files, BIM products, receipts and financial-record hash chains, owner-decision digests, manifests, migration checksums, idempotency keys, ETags"
+algorithm = "SHA-256 (BLAKE2 for non-security ETags / short ids); PostgreSQL sha256()"
+parameters = "256-bit"
+library = "hashlib; PostgreSQL; WebCrypto subtle.digest in the frontends (evidence upload)"
+key_location = "n/a"
+lifecycle = "AGILITY GAP: chains and digests carry no algorithm identifier (D6 adds one to new formats)"
+quantum = "reduced (collision ~2^85 against SHA-256 with Grover-BHT — adequate)"
+hndl = "n/a"
+priority = "P3 — algorithm identifiers in chain formats"
+match = [
+  { path = "twin/**", kind = "hash" },
+  { path = "commerce/**", kind = "hash" },
+  { path = "weespas/**", kind = "hash" },
+  { path = "InSAR-Final-main/backend/**", kind = "hash" },
+  { path = "weespas-frontend/src/**", kind = "hash" },
+  { path = "InSAR-Final-main/frontend/src/**", kind = "hash" },
+  { path = "ops/db/*.py", kind = "hash" },
+  { path = "ops/*.py", kind = "hash" },
+  { path = "dev/**", kind = "hash" },
+]
+
+[[use]]
+id = "RANDOMNESS"
+category = "randomness"
+purpose = "OTP codes, tokens, identifiers, nonces, temp names"
+algorithm = "OS CSPRNG (secrets / os.urandom; crypto.getRandomValues in browsers)"
+parameters = "OTP 6 digits via secrets.randbelow"
+library = "Python secrets; WebCrypto"
+key_location = "n/a"
+lifecycle = "n/a"
+quantum = "none"
+hndl = "n/a"
+priority = "P4"
+match = [
+  { path = "weespas/**", kind = "random" },
+  { path = "twin/**", kind = "random" },
+  { path = "commerce/**", kind = "random" },
+  { path = "InSAR-Final-main/backend/**", kind = "random" },
+  { path = "weespas-frontend/src/**", kind = "random" },
+  { path = "ops/**", kind = "random" },
+  { path = "dev/**", kind = "random" },
+  { path = "ci/**", kind = "random" },
+]
+
+[[use]]
+id = "DEV-THROWAWAY-KEYS"
+category = "digital_signature"
+purpose = "development / CI throwaway RSA pairs (never production): browser stacks, audit runner, seeder"
+algorithm = "RSA 2048 (openssl genpkey / cryptography), RS256 tokens"
+parameters = "2048"
+library = "openssl CLI; cryptography; PyJWT"
+key_location = "private temp directories, deleted after the run"
+lifecycle = "per run"
+quantum = "vulnerable (irrelevant: throwaway)"
+hndl = "no"
+priority = "P4"
+match = [
+  { path = "ci/lib.sh", kind = "asymmetric_key" },
+  { path = "dev/audit/**", kind = "asymmetric_key" },
+  { path = "dev/seed/*.py", kind = "asymmetric_key" },
+  { path = "dev/seed/*.py", kind = "jwt" },
+  { path = "dev/*/**", kind = "asymmetric_key" },
+]

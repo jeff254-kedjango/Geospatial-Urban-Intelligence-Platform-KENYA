@@ -38,6 +38,8 @@ KEY_PROFILES = (
     ("commerce-review", "commerce", "PE_DEV_AUTHORITY_DB_ASSERTION", ".review"),
     ("twin-session", "twin", "PE_DEV_AUTHORITY_DB_ASSERTION", ""),
     ("weespas-api", "weespas", "PE_DEV_WEESPAS_API_DB_ASSERTION", ""),
+    # 2026-12-23: the API key confirms a Commerce subscription's phone-number grant (ops/db/assertions.py)
+    ("commerce-phone-visibility", "commerce", "PE_DEV_WEESPAS_API_DB_ASSERTION", ".pv"),
     ("weespas-worker", "weespas", "PE_DEV_WEESPAS_WORKER_DB_ASSERTION", ""),
 )
 

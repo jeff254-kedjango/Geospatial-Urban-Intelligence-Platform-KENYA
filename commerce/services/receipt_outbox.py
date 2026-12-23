@@ -190,7 +190,7 @@ class WeespasTransport:
         secret = settings.weespas_introspection_secret
         if not secret:
             return DeliveryResult(False, failure_code="not-configured")
-        base = (settings.weespas_authority_url or settings.weespas_url or "").rstrip("/")
+        base = settings.weespas_internal_base
         post = self._client.post if self._client is not None else httpx.post
         try:
             r = post(base + CONSUMER_PATH, json=event, headers={"X-Service-Secret": secret},

@@ -1,0 +1,166 @@
+{
+ "meta": {
+  "locale": "en-KE",
+  "display_code": "ENG-KE",
+  "language": "English",
+  "english_name": "English",
+  "flag": "🇰🇪",
+  "dir": "ltr",
+  "order": 1,
+  "pseudo": false
+ },
+ "messages": {
+  "lang.selector.label": {
+   "text": "Language",
+   "class": "general",
+   "status": "source"
+  },
+  "lang.selector.unreviewed": {
+   "text": "Translation not yet reviewed",
+   "class": "general",
+   "status": "source"
+  },
+  "lang.selector.devlabel": {
+   "text": "Development translation — not yet reviewed",
+   "class": "general",
+   "status": "source"
+  },
+  "location.notice.title": {
+   "text": "Improve your Weespas experience",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.notice.body": {
+   "text": "Weespas can use your device location to provide more accurate nearby property, shop and service results.",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.notice.vpn": {
+   "text": "Your VPN connection remains on. Weespas will not disable or change it.",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.notice.vpn_reveal": {
+   "text": "However, when you allow device location, your browser shares your device's actual location with Weespas. A VPN does not hide a location you explicitly choose to share.",
+   "class": "privacy",
+   "status": "source",
+   "note": "Must stay technically accurate (24 §3.1): a VPN does NOT hide an explicitly shared device location"
+  },
+  "location.notice.use": {
+   "text": "We use it only to show results near you, rounded to about 1 km, and only for the purposes in our Privacy Notice. It is not shared with other users or unauthorised third parties.",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.notice.maps": {
+   "text": "Map images come from OpenStreetMap, which sees your network address and the map area you view.",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.action.allow": {
+   "text": "Allow location",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.action.not_now": {
+   "text": "Not now",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.action.manual": {
+   "text": "Choose location manually",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.action.privacy_notice": {
+   "text": "Privacy Notice",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.manual.title": {
+   "text": "Choose your area",
+   "class": "general",
+   "status": "source"
+  },
+  "location.manual.apply": {
+   "text": "Use this area",
+   "class": "general",
+   "status": "source"
+  },
+  "location.settings.title": {
+   "text": "Location",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.settings.granted": {
+   "text": "Device location is allowed for nearby results.",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.settings.off": {
+   "text": "Device location is off.",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.settings.manual": {
+   "text": "You chose {area}.",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.settings.revoke": {
+   "text": "Turn off device location",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.settings.change": {
+   "text": "Change",
+   "class": "general",
+   "status": "source"
+  },
+  "location.revoked": {
+   "text": "Device location turned off. Your saved location was deleted.",
+   "class": "privacy",
+   "status": "source"
+  },
+  "location.browser_blocked": {
+   "text": "Your browser blocked location. You can choose an area instead.",
+   "class": "privacy",
+   "status": "source"
+  },
+  "security.otp.sms": {
+   "text": "Your Weespas code is {code}. It expires in {minutes, plural, one {# minute} other {# minutes}}. Weespas will never ask you for this code.",
+   "class": "security",
+   "status": "source",
+   "note": "SMS body; keep under 160 characters where the script allows"
+  },
+  "security.never_ask": {
+   "text": "Weespas will never ask for your PIN, password or one-time code.",
+   "class": "security",
+   "status": "source"
+  },
+  "search.results.count": {
+   "text": "{count, plural, one {# result} other {# results}}",
+   "class": "general",
+   "status": "source"
+  },
+  "privacy.title": {
+   "text": "Privacy Notice",
+   "class": "privacy",
+   "status": "source"
+  },
+  "privacy.location.heading": {
+   "text": "Your location",
+   "class": "privacy",
+   "status": "source"
+  },
+  "privacy.location.retention": {
+   "text": "A device location you share is kept with your browsing session, rounded to about 1 km. When you turn off device location, it is deleted. A location estimated from your network address (which, with a VPN, is the VPN's) is never shown as your location.",
+   "class": "privacy",
+   "status": "source"
+  },
+  "privacy.pending_full": {
+   "text": "This page states how Weespas uses location today. The complete Privacy Notice is being finalised.",
+   "class": "privacy",
+   "status": "source"
+  }
+ }
+}

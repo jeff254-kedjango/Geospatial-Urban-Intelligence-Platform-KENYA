@@ -20,9 +20,17 @@ The worker (twin/bim/worker.py `_child`) calls `enter(cfg)` before it reads a by
                inheritable sets; RLIMIT_NPROC 0 (no fork, no thread).
   seccomp      a deny-list filter (BPF through prctl, standard library only — no dependency): sockets, process
                creation and exec, signals to other processes, ptrace, mounts / namespaces, identity changes, links,
-               kernel-module / key / bpf / perf interfaces answer EPERM. x86-64 only (the syscall numbers are per
-               architecture); elsewhere `seccomp` is reported as "unsupported_architecture" and the deployment's
-               SystemCallFilter (deploy/twin-api.service.example) is the filter.
+               kernel-module / key / bpf / perf interfaces answer EPERM. The architecture is DETECTED explicitly
+               (`architecture()`: machine, pointer width, the kernel's seccomp ABI); the filter exists for x86-64 only
+               (the system-call numbers are per architecture). Elsewhere `seccomp` is "unsupported_architecture".
+  verification (hardening 2026-12-23) the filter is then VERIFIED BY ITS EFFECT, whoever installed it: a set of denied
+               system calls is made with arguments an UNFILTERED kernel answers with EBADF / EFAULT / EINVAL / ESRCH
+               (or, for a personality query, success) — never EPERM. Only when every one answers EPERM is
+               `seccomp_verified` true. A filter that merely exists (seccomp mode 2 — e.g. one a container runtime or
+               a sandbox inherited to the process) proves nothing and is not accepted. `complete` requires
+               `seccomp is True` AND `seccomp_verified`: on an unsupported architecture the worker is INCOMPLETE and
+               the `required` mode refuses — an alternative that is only documented (a unit's SystemCallFilter) is
+               never counted as present.
 
 `TWIN_BIM_SANDBOX` = required | preferred (default: required when TWIN_ENV=production, else preferred):
 
@@ -65,6 +73,7 @@ SECCOMP_MODE_FILTER = 2
 SECCOMP_RET_KILL_PROCESS, SECCOMP_RET_ERRNO, SECCOMP_RET_ALLOW = 0x80000000, 0x00050000, 0x7FFF0000
 AUDIT_ARCH_X86_64 = 0xC000003E
 PR_GET_SECCOMP, PR_CAPBSET_READ, PR_GET_NO_NEW_PRIVS, PR_CAP_AMBIENT_IS_SET = 21, 23, 39, 1
+SECCOMP_UNSUPPORTED = "unsupported_architecture"
 _SYS_PIVOT_ROOT = {"x86_64": 155, "aarch64": 41}
 _SYS_CAPSET = {"x86_64": 126, "aarch64": 91}
 _SYS_CAPGET = {"x86_64": 125, "aarch64": 90}
@@ -248,9 +257,67 @@ def process_state() -> dict:
     return {"NoNewPrivs": get(PR_GET_NO_NEW_PRIVS), "Seccomp": get(PR_GET_SECCOMP), **capabilities()}
 
 
-def _seccomp():
-    if platform.machine() != "x86_64" or struct.calcsize("P") != 8:
-        return "unsupported_architecture"
+# The architectures this worker supports, explicitly: the kernel ABI of seccomp(2), the audit architecture its filter
+# checks, the denied system calls and the probes that VERIFY them. A machine not listed here is unsupported.
+_ARCHITECTURES = {
+    "x86_64": {"pointer_bits": 64, "audit_arch": AUDIT_ARCH_X86_64, "seccomp_nr": 317},
+}
+
+# (name, number, arguments): denied by the filter; with THESE arguments an unfiltered kernel never answers EPERM for an
+# unprivileged process (each is harmless: nothing is created, opened, executed or signalled).
+_FILTER_PROBES = {
+    "x86_64": (
+        ("socket", 41, (-1, -1, -1)),                   # EAFNOSUPPORT / EINVAL
+        ("socketpair", 53, (-1, -1, -1, 0)),            # EAFNOSUPPORT
+        ("connect", 42, (-1, 0, 0)),                    # EBADF
+        ("execve", 59, (0, 0, 0)),                      # EFAULT
+        ("ptrace", 101, (-1, 0, 0, 0)),                 # ESRCH / EIO
+        ("kill", 62, (0x3FFFFFFF, 0)),                  # ESRCH (signal 0: an existence check only)
+        ("keyctl", 250, (-1, 0, 0, 0, 0)),              # EOPNOTSUPP / EINVAL
+        ("unshare", 272, (1,)),                         # EINVAL (not a namespace flag)
+        ("symlink", 88, (0, 0)),                        # EFAULT
+        ("mknod", 133, (0, 0, 0)),                      # EFAULT
+        ("personality", 135, (0xFFFFFFFF,)),            # success: a query of the current persona
+        ("setuid", 105, (0xFFFFFFFF,)),                 # EINVAL
+        ("clone3", 435, (0, 0)),                        # EINVAL
+    ),
+}
+
+
+def architecture(deny=()) -> dict:
+    """What this process runs on, explicitly: the machine, the pointer width of the interpreter, and whether the
+    worker's filter and its verification exist for it. ``deny`` (test only): "architecture" simulates an unsupported
+    machine."""
+    machine = platform.machine() or "unknown"
+    bits = struct.calcsize("P") * 8
+    if "architecture" in set(deny or ()):
+        machine = "simulated-unsupported"
+    spec = _ARCHITECTURES.get(machine)
+    supported = spec is not None and spec["pointer_bits"] == bits
+    return {"name": f"{machine}/{bits}"[:40], "machine": machine, "pointer_bits": bits, "supported": supported,
+            "spec": spec if supported else None}
+
+
+def verify_filter(arch: dict) -> tuple:
+    """-> (verified, problems). Makes each denied probe call; verified only when EVERY one answers EPERM. An
+    unsupported architecture has no probes: never verified."""
+    probes = _FILTER_PROBES.get(arch.get("machine")) if arch.get("supported") else None
+    if not probes:
+        return False, [f"no verified system-call filter for {arch.get('name')}"]
+    problems = []
+    for name, nr, args in probes:
+        ctypes.set_errno(0)
+        r = libc().syscall(ctypes.c_long(nr), *(ctypes.c_long(a) for a in args))
+        err = ctypes.get_errno()
+        if not (r == -1 and err == errno.EPERM):
+            problems.append(f"{name} not denied ({'ok' if r != -1 else errno.errorcode.get(err, err)})")
+    return not problems, problems
+
+
+def _seccomp(arch: dict | None = None):
+    arch = arch or architecture()
+    if not arch["supported"]:
+        return SECCOMP_UNSUPPORTED
     ins = [struct.pack("=HBBI", 0x20, 0, 0, 4),                               # A = seccomp_data.arch
            struct.pack("=HBBI", 0x15, 1, 0, AUDIT_ARCH_X86_64),               # x86-64? skip the kill
            struct.pack("=HBBI", 0x06, 0, 0, SECCOMP_RET_KILL_PROCESS),
@@ -267,7 +334,7 @@ def _seccomp():
         _fields_ = [("len", ctypes.c_ushort), ("filter", ctypes.c_void_p)]
     prog = Prog(len(ins), ctypes.cast(blob, ctypes.c_void_p))
     # seccomp(SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC): every thread of the process, not only this one
-    if libc().syscall(ctypes.c_long(317), ctypes.c_uint(1), ctypes.c_uint(1), ctypes.byref(prog)) != 0:
+    if libc().syscall(ctypes.c_long(arch["spec"]["seccomp_nr"]), ctypes.c_uint(1), ctypes.c_uint(1), ctypes.byref(prog)) != 0:
         e = ctypes.get_errno()
         raise OSError(e, f"seccomp: {os.strerror(e)}")
     return True
@@ -293,7 +360,8 @@ def begin(cfg: dict, keep_fds: tuple = ()) -> dict:
     mode, deny = cfg["mode"], set(cfg.get("deny") or ())
     report = {"mode": mode, "user_namespace": False, "network_namespace": False, "pid_namespace": False,
               "mount_namespace": False, "filesystem_view": False, "no_new_privs": False, "capabilities_dropped": False,
-              "seccomp": False, "rlimits": False, "complete": False, "missing": []}
+              "seccomp": False, "seccomp_verified": False, "architecture": architecture(deny)["name"],
+              "rlimits": False, "complete": False, "missing": []}
 
     def missing(what: str, exc: BaseException | None = None) -> None:
         report["missing"].append(what if exc is None else f"{what}: {type(exc).__name__} {getattr(exc, 'errno', '')}".strip())
@@ -399,13 +467,20 @@ def finish(cfg: dict, report: dict, preload=None) -> dict:
     except (OSError, ValueError) as exc:
         report["rlimits"] = False
         missing("RLIMIT_NPROC", exc)
-    # 5. seccomp
+    # 5. seccomp — installed (supported architectures), then VERIFIED by its effect, whoever installed it
+    arch = architecture(deny)
     try:
         if "seccomp" in deny:
             raise PermissionError(errno.EPERM, "refused (test)")
-        report["seccomp"] = _seccomp()
+        report["seccomp"] = _seccomp(arch)
+        if report["seccomp"] == SECCOMP_UNSUPPORTED:
+            missing(f"seccomp: no filter for {arch['name']} (supported: {', '.join(sorted(_ARCHITECTURES))})")
     except OSError as exc:
         missing("seccomp", exc)
+    verified, problems = verify_filter(arch)
+    report["seccomp_verified"] = verified
+    if not verified:
+        missing("seccomp not effective: " + "; ".join(problems[:4]))
     report["complete"] = is_complete(report)
     return report
 
@@ -424,9 +499,14 @@ def _unshare_and_map(uid: int, gid: int) -> None:
 
 
 def is_complete(report: dict) -> bool:
+    """Every layer established AND the system-call filter VERIFIED BY ITS EFFECT (``seccomp_verified``) — whoever
+    installed it. "unsupported_architecture" is NOT complete (hardening 2026-12-23: it used to be), and neither is a
+    filter that is merely present: a required layer that is missing is never reported as present. (A deployment
+    unit's SystemCallFilter cannot be the worker's filter: the API it confines must fork, exec, unshare, mount and
+    kill to run workers, so those calls stay open in the worker — the verification sees it. twin/bim/SECURITY.md.)"""
     return all(report.get(k) is True for k in ("user_namespace", "network_namespace", "pid_namespace", "mount_namespace",
-                                               "filesystem_view", "no_new_privs", "capabilities_dropped", "rlimits")) \
-        and report.get("seccomp") in (True, "unsupported_architecture")
+                                               "filesystem_view", "no_new_privs", "capabilities_dropped", "rlimits",
+                                               "seccomp_verified"))
 
 
 def _launcher_wait(pid: int, keep_fds: tuple) -> None:

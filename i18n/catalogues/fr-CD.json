@@ -1,0 +1,194 @@
+{
+ "meta": {
+  "locale": "fr-CD",
+  "display_code": "FR-CD",
+  "language": "Français",
+  "english_name": "French",
+  "flag": "🇨🇩",
+  "dir": "ltr",
+  "order": 3,
+  "pseudo": false
+ },
+ "messages": {
+  "lang.selector.label": {
+   "text": "Langue",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "lang.selector.unreviewed": {
+   "text": "Traduction pas encore vérifiée",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "lang.selector.devlabel": {
+   "text": "Traduction de développement — pas encore vérifiée",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.title": {
+   "text": "Améliorez votre expérience Weespas",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.body": {
+   "text": "Weespas peut utiliser la position de votre appareil pour afficher des biens, boutiques et services à proximité plus précis.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.vpn": {
+   "text": "Votre connexion VPN reste active. Weespas ne la désactive ni ne la modifie.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.vpn_reveal": {
+   "text": "Cependant, lorsque vous autorisez la position de l'appareil, votre navigateur partage la position réelle de votre appareil avec Weespas. Un VPN ne masque pas une position que vous choisissez explicitement de partager.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.use": {
+   "text": "Nous l'utilisons uniquement pour afficher des résultats près de vous, arrondie à environ 1 km, et seulement aux fins décrites dans notre Avis de confidentialité. Elle n'est pas partagée avec d'autres utilisateurs ni avec des tiers non autorisés.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.notice.maps": {
+   "text": "Les images de carte proviennent d'OpenStreetMap, qui voit votre adresse réseau et la zone de carte que vous consultez.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.allow": {
+   "text": "Autoriser la position",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.not_now": {
+   "text": "Pas maintenant",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.manual": {
+   "text": "Choisir la position manuellement",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.action.privacy_notice": {
+   "text": "Avis de confidentialité",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.manual.title": {
+   "text": "Choisissez votre zone",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.manual.apply": {
+   "text": "Utiliser cette zone",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.title": {
+   "text": "Position",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.granted": {
+   "text": "La position de l'appareil est autorisée pour les résultats à proximité.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.off": {
+   "text": "La position de l'appareil est désactivée.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.manual": {
+   "text": "Vous avez choisi {area}.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.revoke": {
+   "text": "Désactiver la position de l'appareil",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.settings.change": {
+   "text": "Modifier",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.revoked": {
+   "text": "Position de l'appareil désactivée. Votre position enregistrée a été supprimée.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "location.browser_blocked": {
+   "text": "Votre navigateur a bloqué la position. Vous pouvez choisir une zone à la place.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "security.otp.sms": {
+   "text": "Votre code Weespas est {code}. Il expire dans {minutes, plural, one {# minute} other {# minutes}}. Weespas ne vous demandera jamais ce code.",
+   "class": "security",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "security.never_ask": {
+   "text": "Weespas ne vous demandera jamais votre code PIN, votre mot de passe ou un code à usage unique.",
+   "class": "security",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "search.results.count": {
+   "text": "{count, plural, one {# résultat} other {# résultats}}",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.title": {
+   "text": "Avis de confidentialité",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.location.heading": {
+   "text": "Votre position",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.location.retention": {
+   "text": "Une position de l'appareil que vous partagez est conservée avec votre session de navigation, arrondie à environ 1 km. Lorsque vous désactivez la position de l'appareil, elle est supprimée. Une position estimée à partir de votre adresse réseau (celle du VPN si vous en utilisez un) n'est jamais présentée comme votre position.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "privacy.pending_full": {
+   "text": "Cette page indique comment Weespas utilise la position aujourd'hui. L'Avis de confidentialité complet est en cours de finalisation.",
+   "class": "privacy",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  }
+ }
+}

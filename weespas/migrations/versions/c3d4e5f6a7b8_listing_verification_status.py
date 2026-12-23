@@ -51,6 +51,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # 2026-12-23: never destroy data by accident (weespas/migrations/data_guard.py)
+    from PE.weespas.migrations.data_guard import refuse_data_loss
+    refuse_data_loss('c3d4e5f6a7b8', tables=(), columns=(('properties', 'verified_at'), ('properties', 'verification_status')))
     op.drop_index(op.f('ix_properties_verification_status'), table_name='properties')
     op.drop_column('properties', 'verified_at')
     op.drop_column('properties', 'verification_status')

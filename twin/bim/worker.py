@@ -357,9 +357,11 @@ def run(content, *, declared_sha256=None, filename=None, max_bytes: int, limits:
 
         ready = seq.ready(receive())
         res.sandbox = ready["sandbox"]
+        observe_worker(mode, res.sandbox)
         if mode == "required" and not sandbox.is_complete(res.sandbox):
             refused = sandbox.SandboxError("the BIM worker could not establish the required sandbox: "
                                            + "; ".join(res.sandbox.get("missing") or ["incomplete"]))
+            logger.error("twin.bim.sandbox_refused %s", refused)
             raise _Died(current)
         send({"t": "job", "size": src.size, "max_bytes": max_bytes, "declared_sha256": declared_sha256,
               "filename": filename, "output_max_bytes": limits.output_max_bytes, "hook": hook}, src.chunks())
@@ -704,6 +706,27 @@ def _kill(proc) -> None:
             proc.wait(timeout=10)
         except subprocess.TimeoutExpired:          # pragma: no cover - SIGKILL is not ignorable
             pass
+
+
+# What the LAST worker of this process established (readiness reports it: a host that loses a layer after start-up —
+# a sysctl changed, a policy reloaded — is no longer ready, instead of being judged by the start-up self-test alone).
+LAST_WORKER: dict = {"at": None, "mode": None, "complete": None, "seccomp_verified": None, "missing": [], "refused": 0}
+_LAST_LOCK = __import__("threading").Lock()
+
+
+def observe_worker(mode: str, report: dict) -> None:
+    complete = sandbox.is_complete(report)
+    with _LAST_LOCK:
+        LAST_WORKER.update(at=time.time(), mode=mode, complete=complete,
+                           seccomp_verified=bool(report.get("seccomp_verified")),
+                           missing=list(report.get("missing") or [])[:8])
+        if mode == "required" and not complete:
+            LAST_WORKER["refused"] += 1
+
+
+def last_worker() -> dict:
+    with _LAST_LOCK:
+        return dict(LAST_WORKER, missing=list(LAST_WORKER["missing"]))
 
 
 def selftest(mode: str, *, memory_mb: int = 512) -> dict:

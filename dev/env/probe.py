@@ -145,6 +145,8 @@ def common(conn, model, as_migration: bool) -> dict:
             with conn.begin_nested():
                 v = A.installed_version(conn)
                 verifier["version"] = "no USAGE for this credential" if v == A.NO_USAGE else v
+                if isinstance(v, int) and v == A.VERSION:
+                    verifier["missing_functions"] = A.missing_functions(conn)
         except SQLAlchemyError as exc:
             verifier["version"] = f"unreadable ({classify(exc)['message']})"
     out["provisioning"] = {
@@ -177,6 +179,9 @@ def common(conn, model, as_migration: bool) -> dict:
             reasons.append("the assertion verifier is incomplete (pe_auth.version() is missing)")
         elif verifier["owner"] != model.verifier:
             reasons.append(f"schema {A.SCHEMA} is owned by {verifier['owner']}, not {model.verifier}")
+        elif verifier.get("missing_functions"):
+            reasons.append("the assertion verifier lacks " + ", ".join(verifier["missing_functions"])
+                           + " (installed by an earlier release)")
     out["needs_provision"] = reasons
     return out
 
@@ -277,7 +282,8 @@ def probe_commerce(conn, as_migration: bool) -> dict:
     out["compared"] = stats
     out["findings"] = found
     out["keys"] = keys(conn, A.AUD_COMMERCE, [("tenant", "commerce_app", "commerce-tenant"),
-                                                ("building_review", "commerce_references", "commerce-review")],
+                                                ("building_review", "commerce_references", "commerce-review"),
+                                                ("phone_visibility", "commerce_app", "commerce-phone-visibility")],
                        assume=_assume(out, model, as_migration))
     out["data"] = {
         "shops_visible": _count(conn, "shops"), "sellers_visible": _count(conn, "sellers"),

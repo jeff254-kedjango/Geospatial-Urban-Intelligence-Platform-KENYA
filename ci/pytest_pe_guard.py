@@ -101,6 +101,13 @@ class _Guard:
         if report.skipped:
             self.skips.append((report.nodeid, _reason(report)))
 
+    def pytest_collectreport(self, report):
+        # A MODULE that skips itself at collection (``pytest.skip(..., allow_module_level=True)``, ``importorskip``)
+        # sends no test report at all: every test in it silently did not run. Counted here like any other skip
+        # (hardening 2026-12-23: before, "0 skipped" could stand beside a whole module that never ran).
+        if report.skipped:
+            self.skips.append((report.nodeid or "<collection>", _reason(report)))
+
     def pytest_sessionfinish(self, session, exitstatus):
         allow = _allowlist()
         refused, allowed = [], []

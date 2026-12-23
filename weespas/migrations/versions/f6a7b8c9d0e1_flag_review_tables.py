@@ -73,6 +73,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # 2026-12-23: never destroy data by accident (weespas/migrations/data_guard.py)
+    from PE.weespas.migrations.data_guard import refuse_data_loss
+    refuse_data_loss('f6a7b8c9d0e1', tables=('flag_review_view', 'flag_review'), columns=())
     op.drop_index(op.f('ix_flag_review_view_user_id'), table_name='flag_review_view')
     op.drop_table('flag_review_view')
     op.drop_index('idx_flag_review_created', table_name='flag_review')

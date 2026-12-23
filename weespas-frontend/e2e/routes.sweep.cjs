@@ -9,7 +9,7 @@
 //   SWEEP_IDLE=0               skip the 20 s idle request count
 const { test, expect } = require('@playwright/test');
 const h = require('./helpers.cjs');
-const { DOWNSTREAM, locatedAt } = require('./shop-ops-helpers.cjs');
+const { DOWNSTREAM, locatedAt, consentedContext } = require('./shop-ops-helpers.cjs');
 const World = require('./sweep-world.cjs');
 const S = require('./sweep-probes.cjs');
 
@@ -62,7 +62,7 @@ function routesFor(role) {
 async function visit(browser, { role, label, route, vp, theme = 'light', reducedMotion = false, idle = false, withAxe = false, full = false }) {
   const state = await World.stateFor(browser, W, role);
   const point = role === 'empty' ? W.emptyPoint : W.point;
-  const ctx = await browser.newContext({ ...S.VIEWPORTS[vp], ...locatedAt(point), ...(state ? { storageState: state } : {}),
+  const ctx = await consentedContext(browser, { ...S.VIEWPORTS[vp], ...locatedAt(point), ...(state ? { storageState: state } : {}),
     ...(reducedMotion ? { reducedMotion: 'reduce' } : {}) });
   await ctx.route(/tile\.openstreetmap\.org/, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: S.TILE }));
   await ctx.addInitScript((t) => { try { localStorage.setItem('weespas_theme', t); } catch { /* */ } }, theme);
@@ -171,7 +171,7 @@ test('sweep: the cards — Quick Buys, Flash Sales, Trending, WeesStock Markets,
     for (const vp of Object.keys(S.VIEWPORTS)) {
       for (const theme of ['light', 'sunset']) {
         const state = await World.stateFor(browser, W, 'customer');
-        const ctx = await browser.newContext({ ...S.VIEWPORTS[vp], ...locatedAt(W.point), storageState: state });
+        const ctx = await consentedContext(browser, { ...S.VIEWPORTS[vp], ...locatedAt(W.point), storageState: state });
         await ctx.route(/tile\.openstreetmap\.org/, (r) => r.fulfill({ status: 200, contentType: 'image/png', body: S.TILE }));
         await ctx.addInitScript((t) => { try { localStorage.setItem('weespas_theme', t); } catch { /* */ } }, theme);
         const page = await ctx.newPage();

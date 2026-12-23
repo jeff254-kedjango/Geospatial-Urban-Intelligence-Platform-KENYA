@@ -26,8 +26,7 @@ const crypto = require('crypto');
 const { test, expect, request } = require('@playwright/test');
 const {
   DOWNSTREAM, COMMERCE, newPoint, locatedAt, commerceApi, makePerson, answer, ok, createBusiness, signInViaUi, recordCommerce,
-  settled, memberCalls, expectClearOfNavbar, expectNoSidewaysScroll, clickAndWait, writeEvidence, dateIn,
-} = require('./shop-ops-helpers.cjs');
+  settled, memberCalls, expectClearOfNavbar, expectNoSidewaysScroll, clickAndWait, writeEvidence, dateIn, consentedContext } = require('./shop-ops-helpers.cjs');
 
 test.skip(!DOWNSTREAM, 'needs commerce: run with E2E_DOWNSTREAM=1 (see run-auth-e2e.sh)');
 test.describe.configure({ mode: 'serial' });
@@ -278,7 +277,7 @@ test('(b) a draft with three variants is invisible to a visitor and to another c
   expect(await answer(await customerApi.put(`shops/${S.A.id}/basket/items`, { data: { listing_id: S.item, variant_id: null, quantity: 1 } })))
     .toEqual([404, 'item-not-found']);
   // … nor on that customer's screens (the shop page, the public storefront, the feed their browser loads).
-  S.customerContext = await browser.newContext(locatedAt(S.point));
+  S.customerContext = await consentedContext(browser, locatedAt(S.point));
   const shopper = S.customerPage = await S.customerContext.newPage();
   const shopperLog = [];
   recordCommerce(shopper, 'customer', shopperLog, { bodies: true });

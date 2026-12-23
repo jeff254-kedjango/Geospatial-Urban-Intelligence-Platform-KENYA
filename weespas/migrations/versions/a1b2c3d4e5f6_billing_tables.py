@@ -91,6 +91,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # 2026-12-23: never destroy data by accident (weespas/migrations/data_guard.py)
+    from PE.weespas.migrations.data_guard import refuse_data_loss
+    refuse_data_loss('a1b2c3d4e5f6', tables=('payment_ledger', 'payment_intent'), columns=())
     if op.get_bind().dialect.name == "postgresql":
         op.execute("DROP TRIGGER IF EXISTS trg_payment_ledger_no_update ON payment_ledger;")
         op.execute("DROP FUNCTION IF EXISTS payment_ledger_append_only();")

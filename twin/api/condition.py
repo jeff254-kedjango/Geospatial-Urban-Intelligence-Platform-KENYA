@@ -169,12 +169,25 @@ def _ledger_intact(ledger: Optional[list]) -> Optional[bool]:
 
 def register(app, settings, *, env, reading, review_engine, rid, audit_fields, json_response, responses=None) -> None:
     cfg = _settings(env)
-    app.state.condition_writes = limits.WindowLimit(settings.contributions_per_minute)
+    try:   # host-wide per-subject quota when TWIN_API_LIMIT_DIR is set (2026-12-23: was per process)
+        app.state.condition_writes = limits.subject_limit(env, "twin.condition_writes", settings.contributions_per_minute)
+    except limits.LimiterUnavailable as exc:
+        from PE.twin import db as twin_db
+        raise twin_db.ConfigurationError(f"TWIN_API_LIMIT_DIR: {exc}") from None
     bim_state = _bim_startup(cfg, production=settings.production)
     app.state.bim_admission = bim_state["controller"]
     app.state.bim_readiness = lambda: _bim_readiness(cfg, bim_state)
 
     # ---- helpers ------------------------------------------------------------------------------------------------------
+    async def _allow_write(subject: str) -> bool:
+        """One owner write of this subject, counted host-wide (in the thread pool: the shared limiter reads a file
+        under a lock). The limiter unreadable → 503, nothing done."""
+        try:
+            return await run_in_threadpool(app.state.condition_writes.allow, subject)
+        except limits.LimiterUnavailable:
+            raise ApiError(503, "rate_limit_unavailable", "The request limit cannot be checked; nothing was done",
+                           headers={"Retry-After": "5"}, audit={"reason": "limiter_unavailable"}) from None
+
     def _building(cur, wsp_id: str) -> tuple[dict, dict]:
         """The building and its eligibility in THIS environment (twin/api/discovery_eligibility.py)."""
         if not discovery_rule._CANONICAL_BUILDING.match(wsp_id or ""):
@@ -367,7 +380,7 @@ def register(app, settings, *, env, reading, review_engine, rid, audit_fields, j
             document = S.clean_submission(body)
         except ValueError as exc:
             raise ApiError(422, "invalid_input", f"The submission is not valid: {exc}") from None
-        if not app.state.condition_writes.allow(p.subject):
+        if not await _allow_write(p.subject):
             raise ApiError(429, "rate_limited", "Too many submissions; retry later", headers={"Retry-After": "60"},
                            audit={"reason": "condition_limit"})
 
@@ -607,7 +620,7 @@ def register(app, settings, *, env, reading, review_engine, rid, audit_fields, j
         from PE.twin.bim import admission as BA
         from PE.twin.bim import recovery as BR
         declaration = _declaration(bim_declaration)
-        if not app.state.condition_writes.allow(p.subject):
+        if not await _allow_write(p.subject):
             raise ApiError(429, "rate_limited", "Too many submissions; retry later", headers={"Retry-After": "60"},
                            audit={"reason": "bim_limit"})
         root = _bim_root()
@@ -770,8 +783,17 @@ def _bim_readiness(cfg: dict, state: dict) -> tuple:
                 checks["free_space"] = {"ok": False, "state": getattr(exc, "code", "unavailable")}
             checks["admission"].update(max_concurrent=controller.settings.max_concurrent, queue_max=controller.settings.queue_max)
         sb = state["sandbox"] or {}
-        checks["sandbox"] = {"ok": bool(sb.get("complete")) or cfg["bim_sandbox"] == "preferred", "mode": cfg["bim_sandbox"],
-                             "complete": bool(sb.get("complete"))}
+        from PE.twin.bim import worker as BW
+        last = BW.last_worker()
+        # the EFFECTIVE state: the start-up self-test AND the last real worker (2026-12-23) — in `required` mode a
+        # worker that came up without a layer makes the host not ready, whatever the start-up said
+        effective = bool(sb.get("complete")) and (last["complete"] is not False)
+        checks["sandbox"] = {"ok": effective or cfg["bim_sandbox"] == "preferred", "mode": cfg["bim_sandbox"],
+                             "complete": bool(sb.get("complete")), "architecture": sb.get("architecture"),
+                             "seccomp_verified": bool(sb.get("seccomp_verified")),
+                             "last_worker": {"complete": last["complete"], "seccomp_verified": last["seccomp_verified"],
+                                             "refused_since_start": last["refused"]},
+                             "missing": list(sb.get("missing") or [])[:8] if not effective else []}
         rec = state["recovery"] or {}
         checks["recovery"] = {"ok": True, "undecided_directories": len(rec.get("undecided") or [])}
         ready = all(c["ok"] for c in checks.values())

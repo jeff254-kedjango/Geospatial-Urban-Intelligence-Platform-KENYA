@@ -1,0 +1,4 @@
+# M17-C8 — AI features of PE that passed the guardrail conformance suite (docs/insar-city-digital-twin/m17/m17-ai-guardrail-standard.md).
+# EMPTY on 2026-12-23: no AI feature exists (scan: m17-threat-model.md §4). Adding a model SDK or a model call anywhere
+# fails ops/ai_guardrails/test_ai_gate.py until the feature is listed here WITH its conformance evidence.
+feature = []

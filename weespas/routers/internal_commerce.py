@@ -33,6 +33,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
 
+from PE.weespas.core import db_assertions
 from PE.weespas.core.config import settings
 from PE.weespas.core.database import get_db
 from PE.weespas.models.user import User
@@ -179,7 +180,17 @@ def phone_visibility_event(event: PhoneVisibilityEvent, db: Session = Depends(ge
         status = contact_visibility.withdraw(db, user_id=event.user_uuid, shop_id=event.shop_id,
                                              subscription_ref=event.subscription_ref)
     logger.info("commerce.phone_visibility kind=%s event=%s status=%s", event.kind, event.event_id, status)
-    return {"event_id": event.event_id, "status": status}
+    answer = {"event_id": event.event_id, "status": status}
+    # What Weespas RECORDED, signed: Commerce's database records the confirmation only with it (hardening 2026-12-23)
+    if status == contact_visibility.ST_GRANTED:
+        answer["statement"] = db_assertions.phone_visibility_statement(
+            kind="granted", user_id=event.user_uuid, shop_id=event.shop_id, subscription_ref=event.subscription_ref,
+            notice_version=event.notice_version)
+    elif status == contact_visibility.ST_NOTED:
+        answer["statement"] = db_assertions.phone_visibility_statement(kind="rule_change", user_id=event.user_uuid)
+    if answer.get("statement") is None:
+        answer.pop("statement", None)
+    return answer
 
 
 class PhoneVisibilityStateRequest(BaseModel):

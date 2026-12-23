@@ -178,7 +178,7 @@ class PropertyService:
                 verification_status=VERIFICATION_PENDING,
                 address=address
             )
-            
+
             db.add(db_property)
             db.commit()
 
@@ -295,13 +295,13 @@ class PropertyService:
             )
             if distance <= radius:
                 nearby_properties.append((prop, distance))
-        
+
         total = len(nearby_properties)
         nearby_properties.sort(key=lambda x: x[1])
-        
+
         paginated = nearby_properties[skip:skip + limit]
         items = [PropertyService._format_list_response(prop, distance) for prop, distance in paginated]
-        
+
         return PaginatedPropertyResponse(
             total=total,
             skip=skip,
@@ -521,13 +521,13 @@ class PropertyService:
         For hard delete: Use property_obj.delete() which cascades.
         """
         property_obj = db.query(Property).filter(Property.id == property_id).first()
-        
+
         if not property_obj:
             return False
-        
+
         property_obj.is_active = False
         db.commit()
-        
+
         return True
 
     @staticmethod
@@ -543,19 +543,19 @@ class PropertyService:
         For production: Use PostgreSQL full-text search or Elasticsearch.
         """
         query = db.query(Property).filter(Property.is_active == True)
-        
+
         search_filter = or_(
             Property.title.ilike(f"%{query_string}%"),
             Property.description.ilike(f"%{query_string}%")
         )
-        
+
         query = query.filter(search_filter)
         total = query.count()
 
         properties = query.options(*_list_load_options()).order_by(desc(Property.created_at)).offset(skip).limit(limit).all()
-        
+
         items = [PropertyService._format_list_response(prop) for prop in properties]
-        
+
         return PaginatedPropertyResponse(
             total=total,
             skip=skip,
@@ -871,7 +871,7 @@ class PropertyService:
                 "created_at": property_obj.agent.created_at,
                 "updated_at": property_obj.agent.updated_at
             }
-        
+
         address_data = None
         if property_obj.address:
             # Coordinates are FUZZED here, unconditionally. The exact lat/lon is the
@@ -897,7 +897,7 @@ class PropertyService:
                 "created_at": property_obj.address.created_at,
                 "updated_at": property_obj.address.updated_at
             }
-        
+
         images_data = [
             {
                 "id": img.id,
@@ -911,7 +911,7 @@ class PropertyService:
                 "created_at": img.created_at
             } for img in property_obj.images
         ]
-        
+
         videos_data = [
             {
                 "id": vid.id,
@@ -927,7 +927,7 @@ class PropertyService:
                 "created_at": vid.created_at
             } for vid in property_obj.videos
         ]
-        
+
         return PropertyResponse(
             id=property_obj.id,
             title=property_obj.title,
@@ -968,7 +968,7 @@ class PropertyService:
             main = next((img for img in property_obj.images if img.is_main), None)
             if not main and property_obj.images:
                 main = property_obj.images[0]
-            
+
             if main:
                 main_image = {
                     "id": main.id,
@@ -981,7 +981,7 @@ class PropertyService:
                     "mime_type": main.mime_type,
                     "created_at": main.created_at
                 }
-        
+
         return PropertyListResponse(
             id=property_obj.id,
             title=property_obj.title,
@@ -1058,4 +1058,4 @@ class PropertyService:
             is_featured=property_obj.is_featured,
             bedrooms=property_obj.bedrooms,
             bathrooms=property_obj.bathrooms,
-        )
+        )

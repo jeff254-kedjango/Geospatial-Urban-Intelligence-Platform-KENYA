@@ -566,6 +566,12 @@ class Settings(BaseSettings):
     db_assertion_kid: str = ""
     db_assertion_issuer: str = "weespas-api"
     db_assertion_ttl_s: int = 120
+    # The key id under which the API key's PUBLIC half is registered in the COMMERCE database for the
+    # ``phone_visibility`` purpose (profile commerce-phone-visibility). Empty = DB_ASSERTION_KID + ".pv".
+    db_assertion_phone_visibility_kid: str = ""
+    # M17 (CF-1): the listing-location blur's own secret (services/geo_fuzz.py). Set it ONCE to the current SECRET_KEY
+    # value, then SECRET_KEY can rotate without moving any blurred marker. Empty = the legacy derivation (a warning).
+    geo_fuzz_secret: str = ""
     authority_db_assertion_key_path: str = ""
     authority_db_assertion_kid: str = ""
     # The key id of the authority's `building_review` assertions (OD-30; registered with --profile commerce-review).

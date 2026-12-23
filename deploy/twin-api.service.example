@@ -1,8 +1,12 @@
 # ──────────────────────────────────────────────────────────────────────────────────────────────
-# Reference systemd unit for the twin API (uvicorn PE.twin.api.app:app) — hardening for a host that
-# runs the BIM pipeline (H16, BIM-H04 / H12). REFERENCE MATERIAL, like the nginx files beside it:
-# nothing in this repository installs it and it has NOT been run on a production host (there is
-# none). Paths, the account name and the sizes are placeholders — adapt them, then VERIFY (bottom).
+# The systemd unit for the twin API (uvicorn PE.twin.api.app:app) on a host that runs the BIM pipeline
+# (H16, BIM-H04 / H12; production-ready form 2026-12-23). Nothing in this repository installs it, and it has
+# NOT been run on a production host (there is none yet): paths, the account name and the sizes are
+# placeholders — adapt them, then run deploy/smoke/twin-api-unit-smoke.sh ON THE HOST (it must pass).
+#
+# SUPPORTED: Linux x86-64 (64-bit Python), unprivileged user namespaces allowed for the service account,
+# systemd >= 247 (ProtectProc=). NOT SUPPORTED: any other architecture — the BIM worker has no verified
+# system-call filter there and, with TWIN_BIM_SANDBOX=required, the preflight below refuses to start.
 #
 # Two layers, on purpose:
 #   1. what the BIM WORKER does for itself (PE/twin/bim/sandbox.py; measured in twin/bim/SECURITY.md):
@@ -12,6 +16,9 @@
 #   2. what THIS UNIT does for the API process and everything under it — below. The unit must not
 #      take away what layer 1 needs: an unprivileged user namespace and the mount / pivot_root /
 #      unshare system calls INSIDE it (marked "BIM worker").
+# Layer 2 is NOT a substitute for layer 1's system-call filter: the API must fork, exec, unshare, mount and
+# kill to run workers, so a unit-level filter leaves exactly those open in the worker. The worker's own filter
+# is required and VERIFIED by its effect (twin/bim/sandbox.py; tests/test_bim_seccomp_verification.py SV-5).
 # ──────────────────────────────────────────────────────────────────────────────────────────────
 [Unit]
 Description=Weespas twin API (PE.twin.api)
@@ -28,7 +35,14 @@ EnvironmentFile=/etc/pe/twin-api.env
 # One process per CPU pair is plenty for a read API; EVERY worker process opens its own database pools
 # (twin/bim/SECURITY.md "Database connections": 14 base / 28 peak connections per process) and shares ONE BIM
 # admission control (flock under TWIN_BIM_ROOT/.pe-bim) with the others.
+# PREFLIGHT — before the API binds its port: one BIM worker, started exactly as the API starts them, UNDER THIS
+# UNIT'S restrictions, must establish the full sandbox with a verified filter (exit 1 otherwise: the unit fails).
+ExecStartPre=/opt/pe/venvs/twin/bin/python -m PE.twin.bim sandbox-probe --mode required
 ExecStart=/opt/pe/venvs/twin/bin/uvicorn PE.twin.api.app:app --host 127.0.0.1 --port 8005 --workers 2 --no-server-header
+# AFTER START — the API's OWN readiness must report the sandbox complete and verified (the API also refuses to
+# start without it, TWIN_BIM_SANDBOX=required); readiness keeps following every later worker (last_worker).
+ExecStartPost=/opt/pe/venvs/twin/bin/python -m PE.twin.bim ready-check --url http://127.0.0.1:8005/readyz/bim --timeout 90
+TimeoutStartSec=180
 Restart=on-failure
 RestartSec=2
 
@@ -103,7 +117,7 @@ OOMPolicy=continue
 [Install]
 WantedBy=multi-user.target
 
-# ── VERIFY ON THE HOST (none of this can be established from the repository) ───────────────────
+# ── VERIFY ON THE HOST: deploy/smoke/twin-api-unit-smoke.sh runs all of this and prints PASS / FAIL ─────
 #   systemd-analyze verify /etc/systemd/system/twin-api.service
 #   systemd-analyze security twin-api.service                     # exposure score; expect "OK" / low
 #   # the worker's sandbox UNDER THIS UNIT'S restrictions (prints what it can reach; exit 1 when incomplete):

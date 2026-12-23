@@ -14,8 +14,7 @@ const path = require('path');
 const { test, expect, devices } = require('@playwright/test');
 const h = require('./helpers.cjs');
 const {
-  DOWNSTREAM, newPoint, locatedAt, commerceApi, makePerson, ok, createBusiness, signInViaUi, writeEvidence,
-} = require('./shop-ops-helpers.cjs');
+  DOWNSTREAM, newPoint, locatedAt, commerceApi, makePerson, ok, createBusiness, signInViaUi, writeEvidence, consentedContext } = require('./shop-ops-helpers.cjs');
 const P = require('./perf-helpers.cjs');
 
 test.skip(!DOWNSTREAM, 'needs commerce: run with E2E_DOWNSTREAM=1 (see run-auth-e2e.sh)');
@@ -33,7 +32,7 @@ const PROFILES = [
 const S = { report: { runs: RUNS, pages: {} } };
 
 async function open(browser, profile) {
-  const ctx = await browser.newContext({ ...profile.options, ...locatedAt(S.point), storageState: S.state });
+  const ctx = await consentedContext(browser, { ...profile.options, ...locatedAt(S.point), storageState: S.state });
   await ctx.route(/tile\.openstreetmap\.org/, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: TILE }));
   const page = await ctx.newPage();
   await page.addInitScript(P.installObservers);

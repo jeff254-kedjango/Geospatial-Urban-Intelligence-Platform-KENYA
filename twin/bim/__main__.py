@@ -14,6 +14,12 @@
     python -m PE.twin.bim limits
         The limits, the admission settings and the budget this environment resolves to (JSON); exit 2 on a setting
         the API would refuse at start-up.
+
+    python -m PE.twin.bim ready-check [--url http://127.0.0.1:8005/readyz/bim] [--timeout 60]
+        After the API has started (the unit's ExecStartPost): wait for /readyz/bim and require that the API itself
+        reports the BIM sandbox COMPLETE with the system-call filter VERIFIED by its effect (or BIM ingestion not
+        configured). Exit 0: ready; 1: the API answers but its sandbox is not what `required` demands; 2: no answer
+        within the timeout. Standard library only.
 """
 from __future__ import annotations
 
@@ -64,6 +70,50 @@ def _probe(args) -> int:
     return 0 if (mode != "required" or sandbox.is_complete(res.sandbox or {})) else 1
 
 
+def ready_verdict(body: dict) -> tuple:
+    """(ok, why) of a /readyz/bim body: ready, and — when BIM is configured — the sandbox complete AND verified."""
+    if not isinstance(body, dict):
+        return False, "not a readiness body"
+    if body.get("status") == "not_configured":
+        return True, "BIM ingestion is not configured on this host"
+    sb = (body.get("checks") or {}).get("sandbox") or {}
+    if body.get("status") != "ready":
+        return False, f"not ready: {sorted(k for k, c in (body.get('checks') or {}).items() if not c.get('ok'))}"
+    if sb.get("mode") == "required" and not (sb.get("complete") and sb.get("seccomp_verified")):
+        return False, "the sandbox is not complete and verified: " + "; ".join(sb.get("missing") or ["incomplete"])
+    if sb.get("mode") != "required":
+        return False, f"TWIN_BIM_SANDBOX is {sb.get('mode')!r}; a production unit requires 'required'"
+    return True, f"ready: sandbox complete, filter verified ({sb.get('architecture')})"
+
+
+def _ready_check(args) -> int:
+    import time
+    import urllib.error
+    import urllib.request
+    end = time.monotonic() + float(args.timeout)
+    last = "no answer"
+    while time.monotonic() < end:
+        try:
+            with urllib.request.urlopen(args.url, timeout=5) as r:                     # nosec B310 — operator-given URL
+                body = json.loads(r.read(65536).decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            try:
+                body = json.loads(exc.read(65536).decode("utf-8"))
+            except ValueError:
+                body = None
+        except (OSError, ValueError) as exc:
+            last = f"{type(exc).__name__}"
+            time.sleep(1.0)
+            continue
+        ok, why = ready_verdict(body)
+        if ok or (body or {}).get("status") in ("ready", "not_ready", "not_configured"):
+            print(json.dumps({"ok": ok, "why": why}))
+            return 0 if ok else 1
+        time.sleep(1.0)
+    print(json.dumps({"ok": False, "why": f"no readiness answer within {args.timeout} s ({last})"}))
+    return 2
+
+
 def _limits(args) -> int:
     from . import MAX_BYTES, admission, sandbox, worker
     try:
@@ -93,6 +143,10 @@ def main(argv=None) -> int:
     p.set_defaults(fn=_probe)
     lim = sub.add_parser("limits")
     lim.set_defaults(fn=_limits)
+    rc = sub.add_parser("ready-check")
+    rc.add_argument("--url", default="http://127.0.0.1:8005/readyz/bim")
+    rc.add_argument("--timeout", type=float, default=60.0)
+    rc.set_defaults(fn=_ready_check)
     args = ap.parse_args(argv)
     return args.fn(args)
 

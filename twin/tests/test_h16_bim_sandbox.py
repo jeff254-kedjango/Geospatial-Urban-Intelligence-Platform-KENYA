@@ -29,6 +29,8 @@ from . import m12_bim_fixtures as F
 from .test_m15_bim_limits import children, gone, run, small, stage_of
 
 SECCOMP_HERE = True if os.uname().machine == "x86_64" else "unsupported_architecture"
+ARCH_HERE = f"{os.uname().machine}/64"
+SUPPORTED_HERE = SECCOMP_HERE is True          # 2026-12-23: only a verified filter completes the sandbox
 
 
 @pytest.fixture
@@ -71,9 +73,11 @@ def test_the_sandbox_is_established_in_full_on_this_host_and_reported(tmp_path, 
     record_testsuite_property("h16_sandbox_probe", json.dumps(p, sort_keys=True))
     print("H16 sandbox report:", json.dumps(sb, sort_keys=True))
     print("H16 probe inside the worker:", json.dumps(p, sort_keys=True))
+    # 2026-12-23: the report names the architecture and whether the filter was VERIFIED by its effect
     assert sb == {"mode": "required", "user_namespace": True, "network_namespace": True, "pid_namespace": True,
                   "mount_namespace": True, "filesystem_view": True, "no_new_privs": True, "capabilities_dropped": True,
-                  "seccomp": SECCOMP_HERE, "rlimits": True, "complete": True, "missing": []}
+                  "seccomp": SECCOMP_HERE, "seccomp_verified": SUPPORTED_HERE, "architecture": ARCH_HERE,
+                  "rlimits": True, "complete": SUPPORTED_HERE, "missing": []}
     assert sandbox.is_complete(sb)
 
 
@@ -245,7 +249,12 @@ def test_the_api_start_up_follows_the_sandbox_setting(tmp_path, monkeypatch):
     state = api_condition._bim_startup(api_condition._settings({**env, "TWIN_BIM_SANDBOX": "preferred"}), production=False)
     assert state["controller"] is not None and state["sandbox"]["complete"] is False
     body, status = api_condition._bim_readiness(api_condition._settings({**env, "TWIN_BIM_SANDBOX": "preferred"}), state)
-    assert status == 200 and body["checks"]["sandbox"] == {"ok": True, "mode": "preferred", "complete": False}
+    sb_check = body["checks"]["sandbox"]
+    assert status == 200 and {k: sb_check[k] for k in ("ok", "mode", "complete")} == {
+        "ok": True, "mode": "preferred", "complete": False}
+    # 2026-12-23: readiness also reports the EFFECTIVE state — architecture, the verified filter, the last worker
+    assert sb_check["architecture"] == ARCH_HERE and "seccomp_verified" in sb_check and "last_worker" in sb_check
+    assert sb_check["missing"]                                                 # what is missing is named
     monkeypatch.setattr(worker, "SANDBOX_DENY", ())
     monkeypatch.setattr(api_condition, "_SANDBOX_REPORTS", {})
     state = api_condition._bim_startup(api_condition._settings({**env, "TWIN_BIM_SANDBOX": "required"}), production=True)

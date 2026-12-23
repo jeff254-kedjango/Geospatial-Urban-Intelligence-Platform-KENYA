@@ -18,8 +18,7 @@ const path = require('path');
 const { test, expect, devices } = require('@playwright/test');
 const { OUTPUT_ROOT } = require('./helpers.cjs');
 const {
-  DOWNSTREAM, newPoint, locatedAt, commerceApi, makePerson, ok, createBusiness, signInViaUi, writeEvidence,
-} = require('./shop-ops-helpers.cjs');
+  DOWNSTREAM, newPoint, locatedAt, commerceApi, makePerson, ok, createBusiness, signInViaUi, writeEvidence, consentedContext } = require('./shop-ops-helpers.cjs');
 
 test.skip(!DOWNSTREAM, 'needs commerce: run with E2E_DOWNSTREAM=1 (see run-auth-e2e.sh)');
 test.describe.configure({ mode: 'serial' });
@@ -40,7 +39,7 @@ const shot = async (page, name) => {
 const nairobiToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
 async function newPage(browser, options, person) {
-  const ctx = await browser.newContext({ ...options, ...locatedAt(S.visitor) });
+  const ctx = await consentedContext(browser, { ...options, ...locatedAt(S.visitor) });
   // map tiles: answered here, so the map renders and nothing leaves the stack
   await ctx.route(/tile\.openstreetmap\.org/, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: TILE }));
   const page = await ctx.newPage();

@@ -397,4 +397,3 @@ def test_the_serialised_functions_refuse_a_transaction_that_would_not_see_what_t
         eng.dispose()
     assert table_counts(db) == before
     assert S.professional_read(base, "mine", INSPECTOR)["section"] == "mine"       # (reads take no lock and are unaffected)
-
