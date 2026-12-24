@@ -85,7 +85,11 @@ def t(key: str, locale: Optional[str] = None, *, production: bool = False, **var
     loc = resolve_locale(locale, production=production)
     cats = catalogues()
     msg = cats[loc]["messages"].get(key) or cats[SOURCE_LOCALE]["messages"][key]
-    if production and loc != SOURCE_LOCALE and msg.get("class") in PROTECTED and msg.get("status") != "reviewed":
-        msg = cats[SOURCE_LOCALE]["messages"][key]           # never an unreviewed protected text in production
-        loc = SOURCE_LOCALE
+    if production and loc != SOURCE_LOCALE:
+        # M17 closure (2026-12-24): in production a translation is presented only when the review ledger says it is
+        # APPROVED at the current source and text versions (i18n/review.py — a protected message also by a subject /
+        # legal reviewer); otherwise the approved ENGLISH source. Machine drafts stay drafts.
+        from PE.i18n import review as R
+        if not R.presentable(loc, key, production=True):
+            msg, loc = cats[SOURCE_LOCALE]["messages"][key], SOURCE_LOCALE
     return _format(msg["text"], loc, vars)

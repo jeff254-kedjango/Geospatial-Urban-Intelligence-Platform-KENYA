@@ -309,6 +309,16 @@ POLICIES = POLICIES + (
     # core/rls_contact_visibility.py lets nothing else change through this path)
     Policy("shop_view_events", "pe_viewer_location_clear", "UPDATE", using=f"viewer_uuid = {P}",
            check=f"viewer_uuid = {P}"),
+    # M17 closure (2026-12-24): the single-use proof register — the consent guard consumes a proof AS the follower;
+    # the follower reads its own consumed proofs; nobody else reads or writes them (append-only by trigger)
+    Policy("phone_grant_proofs", "pe_read", "SELECT", using=f"user_uuid = {P}"),
+    Policy("phone_grant_proofs", "pe_user_insert", "INSERT", check=f"user_uuid = {P}"),
+    # M17 closure (2026-12-24; OD-41): a listing's translations are visible exactly where the listing is (its own
+    # policies decide inside the sub-select); only the listing's seller adds one, as itself; append-only by trigger
+    Policy("listing_translations", "pe_public_read", "SELECT", using="listing_id IN (SELECT id FROM listings)",
+           to="public"),
+    Policy("listing_translations", "pe_owner_insert", "INSERT",
+           check=f"approved_by = {P} AND listing_id IN (SELECT id FROM listings WHERE seller_id IN {MY_SELLERS})"),
 )
 # … and WHICH columns the follower's own update may change, and how (hardening 2026-12-23): the policy above decides
 # whose row it is; core/rls_contact_visibility.py's guard decides that the consent record is written once, stamped by

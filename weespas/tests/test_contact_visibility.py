@@ -60,7 +60,9 @@ def grant_event(user, shop_id: str, ref: str | None = None, **over) -> dict:
     ref = ref or str(uuid.uuid4())
     return {"event": "commerce.phone_visibility", "kind": "granted", "event_id": f"pv-grant:{ref}",
             "user_uuid": str(user.id), "shop_id": shop_id, "shop_name": "Duka A", "subscription_ref": ref,
-            "notice_version": NOTICE, "accepted_at": "2026-12-22T09:00:00+00:00", **over}
+            "notice_version": NOTICE, "accepted_at": "2026-12-22T09:00:00+00:00",
+            # M17 closure 2026-12-24: the proof names the grant generation and the business
+            "grant_generation": 0, "business_id": "biz-a", **over}
 
 
 def granted(w, user, shop_id: str) -> str:
@@ -538,6 +540,7 @@ def test_cvw10_a_recorded_grant_answers_with_a_statement_naming_exactly_it(signe
     assert claims["iss"] == A.ISSUER_WEESPAS_API and claims["pur"] == A.PURPOSE_PHONE_VISIBILITY
     assert (claims["sub"], claims["pvk"], claims["shp"], claims["ref"], claims["nv"]) == (
         str(person.id), "granted", "shop-a", ref, NOTICE)
+    assert (claims["gen"], claims["biz"]) == (0, "biz-a") and len(claims["jti"]) >= 16
     assert "cnf" not in claims and claims["exp"] - claims["iat"] <= 300
     # no number, no name in it
     assert person.phone not in r.text and "Signed Follower" not in r.json()["statement"]
@@ -581,3 +584,14 @@ def test_cvw10_without_the_api_key_the_grant_is_recorded_but_unsigned(door):
         assert body["status"] == "granted" and "statement" not in body
     finally:
         db_assertions.override()
+
+
+def test_cvw10_a_grant_without_its_generation_or_business_is_refused(signed_door):
+    """M17 closure 2026-12-24: Weespas never signs a proof that does not bind the grant generation and the business."""
+    (w, _pem) = signed_door
+    person = w.user("Unbound Follower")
+    for missing in ("grant_generation", "business_id"):
+        event = grant_event(person, "shop-a")
+        event.pop(missing)
+        r = post(w, "/phone-visibility/events", event)
+        assert r.status_code == 422, (missing, r.status_code, r.text)

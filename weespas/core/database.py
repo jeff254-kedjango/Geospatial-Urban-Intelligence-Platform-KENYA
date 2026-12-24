@@ -1,10 +1,14 @@
 from contextlib import contextmanager
 
-from sqlalchemy import create_engine, event, text
+import logging
+
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 from PE.weespas.core import db_context
 from PE.weespas.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 _IS_POSTGRES = settings.database_url.startswith("postgresql")
 
@@ -178,7 +182,27 @@ def guard_on_create(table, *statements: str) -> None:
     event.listen(table, "after_create", _apply)
 
 
+def _alembic_behind_head(conn) -> str | None:
+    """The revision of a database ALREADY under Alembic that is not this release's head (None otherwise)."""
+    if not inspect(conn).has_table("alembic_version"):
+        return None
+    revs = [r[0] for r in conn.execute(text("SELECT version_num FROM alembic_version"))]
+    from PE.weespas.core.schema_check import expected_head
+    head = expected_head()
+    return None if revs == [head] else ",".join(revs) or "none"
+
+
 def create_tables(bind=None):
+    """create_all at start-up — EXCEPT on a database already under Alembic that is behind this release's head
+    (M17 closure, 2026-12-24): there the pending migrations own the new tables, and a table created here first made
+    a migration that creates it fail (the wrong-order boot of tests/postgres/test_migration_upgrade.py). The schema
+    is then left to `alembic upgrade head`; production start-up refuses such a database anyway (schema_check)."""
     bind = bind if bind is not None else engine
     with schema_lock(bind):
+        with bind.connect() as conn:
+            behind = _alembic_behind_head(conn)
+        if behind is not None:
+            logger.warning("create_tables: the database is at Alembic revision %s, not this release's head — "
+                           "nothing is created; run the migration (alembic upgrade head)", behind)
+            return
         Base.metadata.create_all(bind=bind)

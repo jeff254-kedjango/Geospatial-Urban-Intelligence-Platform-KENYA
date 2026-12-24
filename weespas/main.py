@@ -62,6 +62,10 @@ if (settings.app_env or "").strip().lower() not in {"development", "test"} or os
 # The interactive docs and the OpenAPI schema (the full route and request map, /internal/* included) are a
 # development aid: a production instance serves neither (as the twin API: twin/api/app.py).
 _API_DOCS = (settings.app_env or "").strip().lower() in {"development", "test"}
+# M17 closure (2026-12-24, §10): no precise coordinates in access-log lines (ops/log_redaction.py)
+from PE.ops import log_redaction  # noqa: E402
+log_redaction.install()
+
 app = FastAPI(
     title="Weespas API",
     description="Enterprise-scale property marketplace API for millions of concurrent users",

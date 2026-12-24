@@ -114,6 +114,7 @@ class FakeWeespas:
 
     def _event(self, e: dict) -> dict:
         allowed = {"event", "kind", "event_id", "user_uuid", "shop_id", "shop_name", "subscription_ref",
+                   "grant_generation", "business_id",
                    "notice_version", "accepted_at"}
         assert set(e) <= allowed and e["event"] == "commerce.phone_visibility", e     # the closed model
         user, kind = e["user_uuid"], e["kind"]
@@ -137,7 +138,8 @@ class FakeWeespas:
                                 "accepted_at": e["accepted_at"]}
             self._notify(user, kind, e["event_id"], e.get("shop_name"))
             return self._signed({"event_id": e["event_id"], "status": "granted"}, "granted", user,
-                                shp=e["shop_id"], ref=e["subscription_ref"], nv=e["notice_version"])
+                                shp=e["shop_id"], ref=e["subscription_ref"], nv=e["notice_version"],
+                                gen=e["grant_generation"], biz=e["business_id"])
         assert kind == "withdrawn", e
         if row is not None and row["state"] == ACTIVE and e.get("subscription_ref") in (None, row["ref"]):
             row["state"] = WITHDRAWN

@@ -276,6 +276,10 @@ class ShopSubscription(Base):
     # Follow-up 2026-12-23: when Weespas's confirmation was last CLEARED (its grant no longer held) — stamped by the
     # database guard (core/rls_contact_visibility.py); a statement issued before it can never confirm the row again.
     phone_confirmation_cleared_at = Column(DateTime(timezone=True), nullable=True)
+    # M17 closure (2026-12-24): the GRANT GENERATION. 0 for a new subscription; the database guard adds 1 each time a
+    # confirmation is cleared. Weespas's signed proof names the generation it confirms: a proof of an older generation
+    # (captured before a clear, even within the same second) never confirms the row again.
+    phone_grant_generation = Column(Integer, nullable=False, default=0, server_default="0")
 
     __table_args__ = (
         # the notice is recorded whole or not at all, and a confirmation exists only for an accepted notice
@@ -288,6 +292,22 @@ class ShopSubscription(Base):
         # "my follows" keyset, newest-first, scoped to the caller.
         Index("ix_shop_sub_user_created", "user_uuid", "created_at"),
     )
+
+
+class PhoneGrantProof(Base):
+    """M17 closure (2026-12-24) — the SINGLE-USE register of Weespas's signed phone-visibility proofs. A proof's ``jti``
+    is consumed (one row) by the consent guard when it confirms (or tells of the rule change on) ONE subscription;
+    the same proof can never be consumed for that subscription again — not after a clear, not within the same second,
+    not concurrently (the primary key decides). Append-only for every role; no foreign key (an unfollow deletes the
+    subscription, the record of what was consumed stays). Written only by the guard, as the follower."""
+    __tablename__ = "phone_grant_proofs"
+
+    jti = Column(String(64), primary_key=True)
+    subscription_id = Column(String, primary_key=True)
+    user_uuid = Column(String, nullable=False, index=True)
+    kind = Column(String(16), nullable=False)               # granted | rule_change
+    generation = Column(Integer, nullable=False)
+    consumed_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), default=utcnow)
 
 
 # ----------------------------- a shop always has a business (M7) -----------------------------

@@ -285,6 +285,8 @@ if [ "$DOWNSTREAM" = "1" ]; then
   # COMMERCE_SWEEPER_DATABASE_URL: the background-job credential the closed-shop acceptance's lazy system cancellation
   # uses (as in production — the runtime role never cancels as the system). CLOSED_SHOP_ACCEPTANCE_SECONDS: 300 (the
   # Owner's value) unless the run named the closed-shop journey (above).
+  # WEESPAS_ATTESTATION_* (M17 closure 2026-12-24): the API key Commerce verifies location-consent attestations with
+  # (ops/crypto/purposes.py attestation.location_consent) — without it Commerce stores no viewer position (fail closed).
   # COMMERCE_STAFF_DATABASE_URL (M13 / WP-C13, AC-C13-2): platform moderation — the review-moderation queue, decisions
   # and dispute outcomes, sponsored-cap decisions, staff comment moderation — on its own purpose role, as in
   # production (OD-28: a cross-shop operation never runs as the runtime role with a wider context).
@@ -296,6 +298,7 @@ if [ "$DOWNSTREAM" = "1" ]; then
       COMMERCE_JWT_PUBLIC_KEY_PATH="$INSAR_JWT_PUBLIC_KEY_PATH" \
       REDIS_URL="redis://127.0.0.1:$REDIS_PORT/3" \
       WEESPAS_URL="http://127.0.0.1:$API_PORT" WEESPAS_INTROSPECTION_SECRET="$COMMERCE_INTROSPECTION_SECRET" \
+      WEESPAS_ATTESTATION_PUBLIC_KEY_PATH="$RUN_DIR/keys/weespas-api.pub.pem" WEESPAS_ATTESTATION_KID=e2e-weespas-api.loc \
       CORS_ORIGINS="http://127.0.0.1:$WEB_PORT" \
       "$COMMERCE_PY" -m uvicorn PE.commerce.main:app --host 127.0.0.1 --port "$COMMERCE_PORT" ) \
     >"$RUN_DIR/commerce.log" 2>&1 &

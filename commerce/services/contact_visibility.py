@@ -207,11 +207,20 @@ def _report_grant(db: Session, *, subscription_id: str, user_uuid: str, shop_id:
     (None: it did not answer — the subscription stays ``pending-notification`` and exposes nothing; ``unconfirmed``:
     it answered ``granted`` but its confirmation could not be recorded — likewise pending). ``blocked``: the person
     blocks this shop — the subscription is removed."""
+    # M17 closure (2026-12-24): the proof Weespas signs is bound to the row's CURRENT grant generation and to the
+    # shop's business — read now (a clear just before this call bumped the generation), no transaction held after.
+    current = (db.query(ShopSubscription.phone_grant_generation, Shop.business_id)
+               .join(Shop, Shop.id == ShopSubscription.shop_id)
+               .filter(ShopSubscription.id == subscription_id, ShopSubscription.user_uuid == user_uuid).first())
+    db.commit()
+    if current is None:
+        return None                                    # the subscription is gone (an unfollow in between)
     status, statement = weespas_client.phone_visibility_report({
         "event": "commerce.phone_visibility", "kind": "granted",
         "event_id": _event_id("grant", subscription_id), "user_uuid": user_uuid, "shop_id": shop_id,
         "shop_name": (shop_name or "")[:120], "subscription_ref": subscription_id,
-        "notice_version": notice_version, "accepted_at": accepted_at.isoformat()})
+        "notice_version": notice_version, "accepted_at": accepted_at.isoformat(),
+        "grant_generation": int(current[0] or 0), "business_id": str(current[1])})
     if status == "granted":
         if not _record_confirmation(db, subscription_id, user_uuid, statement):
             return UNCONFIRMED

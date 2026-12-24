@@ -60,6 +60,7 @@ from tests.building_identity_helpers import make_agent, make_listing, make_user
 from tests.property_document_helpers import API, PDF, T0
 
 from .test_migration_upgrade import REPO
+from .rewind import remove_m17_objects
 from .test_privilege_separation import _boot, _drop, _env, _migrate, _run, fresh_separated  # noqa: F401
 from .test_property_document_events_guard import (  # noqa: F401  (own_world: a fixture used below)
     _open_world, _role, _strip_row_security, own_world,
@@ -68,7 +69,7 @@ from .test_property_document_events_guard import (  # noqa: F401  (own_world: a 
 # M7 security hardening: d2e3f4a5b6c7 (the verified document principal) follows c1d2e3f4a5b6 (row-level security).
 # M12 / WP-C12 (2026-12-17): the shop floor (e3f4a5b6c7d8) follows the verified principal; platform memos
 # (f4a5b6c7d8e9, 2026-12-19) follow it and are the head.
-HEAD, ROW_SECURITY_REV, PREVIOUS = "e1f2a3b4c5d6", "c1d2e3f4a5b6", "b0c1d2e3f4a5"   # head: M17 hardening (2026-12-23)
+HEAD, ROW_SECURITY_REV, PREVIOUS = "f2a3b4c5d6e7", "c1d2e3f4a5b6", "b0c1d2e3f4a5"   # head: M17 hardening (2026-12-23)
 VERIFIED_PRINCIPAL_REV = "d2e3f4a5b6c7"
 MIGRATION = REPO / "weespas/migrations/versions/d2e3f4a5b6c7_property_document_verified_principal.py"
 ROW_SECURITY_MIGRATION = REPO / "weespas/migrations/versions/c1d2e3f4a5b6_property_document_row_security.py"
@@ -868,7 +869,10 @@ def test_production_start_up_refuses_a_database_without_its_row_security_and_upg
             P.provision(c, sep.model, log=lambda *_: None)
         eng.dispose()
     else:
-        _break(sep, f"UPDATE alembic_version SET version_num = '{PREVIOUS}'")
+        from .rewind import M17_TABLES
+        _break(sep, f"UPDATE alembic_version SET version_num = '{PREVIOUS}'",       # (2026-12-24) + M17's objects
+               *(f"DROP TABLE IF EXISTS {t} CASCADE" for t in M17_TABLES),
+               "ALTER TABLE users DROP COLUMN IF EXISTS preferred_locale")
         r = _migrate(sep, "upgrade")                     # re-applies the row security (an extra policy is dropped)
         assert r.returncode == 0 and "upgrade: OK" in r.stdout, r.stdout[-2000:] + r.stderr[-3000:]
     assert _definitions(sep.admin_url) == fresh
@@ -896,6 +900,7 @@ def _as_released_at_b0c1(sep) -> None:
     with eng.begin() as c:
         _strip_row_security(c, sep)
         c.execute(text(f"UPDATE alembic_version SET version_num = '{PREVIOUS}'"))
+        remove_m17_objects(c)                                    # (2026-12-24) the later revisions' objects too
     eng.dispose()
 
 
@@ -925,7 +930,9 @@ def test_an_upgraded_database_equals_a_fresh_install_and_a_downgrade_keeps_the_p
         assert c.execute(text("SELECT count(*) FROM property_documents")).scalar() == 1     # the row is kept
         assert P.audit(c, sep.model) == [] and P.row_security_findings(c, owner=sep.model.owner) == []
     # Downgrade keeps the protection; the upgrade back is clean and idempotent.
-    env = _env(sep, ALEMBIC_DATABASE_URL=sep.url(sep.model.migrator), ALEMBIC_SET_ROLE=sep.model.owner)
+    # (2026-12-24) e1f2a3b4c5d6's cleanup evidence: discarded only through the documented switch (disposable database)
+    env = _env(sep, ALEMBIC_DATABASE_URL=sep.url(sep.model.migrator), ALEMBIC_SET_ROLE=sep.model.owner,
+               WEESPAS_DOWNGRADE_DISCARD_DATA="e1f2a3b4c5d6")
     r = _run(["-m", "alembic", "downgrade", PREVIOUS], env)
     assert r.returncode == 0 and "RETAINED" in (r.stdout + r.stderr), r.stdout[-2000:] + r.stderr[-3000:]
     assert _definitions(sep.admin_url) == fresh

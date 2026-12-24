@@ -80,7 +80,8 @@ parameters = "passlib default cost (12)"
 library = "passlib 1.7.4 + bcrypt 4.0.1"
 key_location = "n/a (salted hashes in users.hashed_password)"
 lifecycle = "re-hash on login when the scheme / cost is deprecated"
-quantum = "none (Grover gives no practical speed-up against a memory-hard / slow hash)"
+quantum = "none"
+quantum_note = "Grover gives no practical speed-up against a memory-hard / slow hash"
 hndl = "no"
 priority = "P3 — consider Argon2id when the library set allows; not quantum-driven"
 match = [
@@ -227,7 +228,8 @@ parameters = "AES-256; gpg's S2K"
 library = "GnuPG (host)"
 key_location = "passphrase file on the backup host (mode-checked)"
 lifecycle = "passphrase rotation = new backups; old backups keep the old passphrase (retained with them)"
-quantum = "reduced (AES-256 keeps ~128-bit strength)"
+quantum = "reduced"
+quantum_note = "AES-256 keeps ~128-bit strength"
 hndl = "YES — backups are long-lived confidential data; AES-256 is the right choice"
 priority = "P3"
 match = [
@@ -245,7 +247,8 @@ parameters = "256-bit"
 library = "hashlib; PostgreSQL; WebCrypto subtle.digest in the frontends (evidence upload)"
 key_location = "n/a"
 lifecycle = "AGILITY GAP: chains and digests carry no algorithm identifier (D6 adds one to new formats)"
-quantum = "reduced (collision ~2^85 against SHA-256 with Grover-BHT — adequate)"
+quantum = "reduced"
+quantum_note = "collision ~2^85 against SHA-256 with Grover-BHT — adequate"
 hndl = "n/a"
 priority = "P3 — algorithm identifiers in chain formats"
 match = [
@@ -292,7 +295,8 @@ parameters = "2048"
 library = "openssl CLI; cryptography; PyJWT"
 key_location = "private temp directories, deleted after the run"
 lifecycle = "per run"
-quantum = "vulnerable (irrelevant: throwaway)"
+quantum = "vulnerable"
+quantum_note = "irrelevant: throwaway"
 hndl = "no"
 priority = "P4"
 match = [
@@ -329,7 +333,8 @@ parameters = "as measured; the HKDF combiner is a demonstration, NOT a standards
 library = "cryptography 50.0.2 on OpenSSL 3.5.10; Python ssl"
 key_location = "generated in memory / a temporary directory per run, discarded"
 lifecycle = "per run; never imported by a service"
-quantum = "resistant"
+quantum = "none"
+quantum_note = "post-quantum algorithms (FIPS 203 / 204): no known quantum attack; the self-signed P-256 certificates are test fixtures only"
 hndl = "n/a"
 priority = "P4 — evidence only; production adoption needs OD-45 + independent review (AC-17D-7)"
 match = [
@@ -338,4 +343,39 @@ match = [
   { path = "dev/pq/**", kind = "asymmetric_key" },
   { path = "dev/pq/**", kind = "hash" },
   { path = "dev/pq/**", kind = "random" },
+]
+
+# M17 closure (2026-12-24): the location-consent attestation — the first purpose integrated in the agility framework
+[[use]]
+id = "ATT-LOCATION-RS256"
+category = "digital_signature"
+purpose = "location-consent attestation: the Weespas API attests an account's shop_insights choice; Commerce verifies it before storing a viewer position (purpose attestation.location_consent)"
+algorithm = "RS256 under the versioned policy of ops/crypto/purposes.py (v1: RS256 preferred; ES256 and HS256 disabled)"
+parameters = "RSA 2048 – 4096 (the API's assertion key, kid <api kid>.loc); attestations live 120 s; exp / iat / sub / jti required"
+library = "PyJWT + cryptography through ops/crypto/agility.sign / verify (policy-bound algorithm, alg-bound kid)"
+key_location = "private: the Weespas API's assertion key (DB_ASSERTION_KEY_PATH); public: Commerce WEESPAS_ATTESTATION_PUBLIC_KEY_PATH"
+lifecycle = "rotation = a new kid registered in Commerce, then the old one revoked after 120 s; algorithm change = a new policy version + keys (no code change); runbook m17-operational-runbooks.md §5"
+quantum = "vulnerable"
+hndl = "no (short-lived, integrity)"
+priority = "P2 — the framework allows ML-DSA by policy once OD-45 approves; the database-verified statement purpose stays RS256 (pe_auth)"
+match = [
+  { path = "commerce/services/weespas_client.py", kind = "asymmetric_key" },
+]
+
+# M17 closure (2026-12-24): adaptive-security source references — a keyed digest, never the address itself
+[[use]]
+id = "ADAPTIVE-SOURCE-HMAC"
+category = "symmetric_mac"
+purpose = "adaptive-security subject reference of a request source (services/adaptive_security.subject_digest): the client address is never stored"
+algorithm = "HMAC-SHA-256, truncated to 128 bits; key = HMAC-SHA-256(SECRET_KEY, 'pe.adaptive.source/1')"
+parameters = "256-bit derived key; 32 hex characters stored"
+library = "Python stdlib hmac / hashlib"
+key_location = "derived in process from the Weespas SECRET_KEY (never stored)"
+lifecycle = "rotates with SECRET_KEY (earlier references then no longer correlate — acceptable: they are not identifiers); label versioned (/1)"
+quantum = "reduced"
+hndl = "no"
+priority = "P4 — symmetric; 256-bit key keeps a large margin under Grover"
+match = [
+  { path = "weespas/services/adaptive_security.py", kind = "hmac" },
+  { path = "weespas/services/auth_service.py", kind = "hmac" },
 ]

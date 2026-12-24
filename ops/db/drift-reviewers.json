@@ -1,0 +1,5 @@
+{
+ "_comment": "H17 baseline reviewers (ops/db/drift.py review_status). Designating them is the Owner's decision (NEEDS OWNER DECISION, owner-decision register OD-63): one custodian per database and at least one independent security reviewer, never the generator of a baseline. Engineering ships this file EMPTY and never fills it with invented people. Until filled, every real baseline stays pending_review.",
+ "custodians": {"weespas": [], "commerce": [], "twin": []},
+ "security_reviewers": []
+}

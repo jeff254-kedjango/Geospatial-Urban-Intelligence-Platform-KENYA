@@ -10,6 +10,7 @@ session; an account's erasure decision for it follows the retention schedule (OD
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 
 from sqlalchemy import CheckConstraint, Column, DateTime, Index, String, func
 
@@ -30,7 +31,11 @@ class LocationConsentEvent(Base):
     decision = Column(String(12), nullable=False)
     notice_version = Column(String(32), nullable=False)
     area = Column(String(80), nullable=True)          # a manual choice: the area's NAME, never coordinates
-    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    # M17 closure (2026-12-24): stamped by the application to the microsecond (a server default has one-second
+    # resolution on SQLite, where a grant and its revocation in the same second tied); a remaining tie is resolved
+    # fail-closed by services/location_consent.py (_latest: a withdrawal wins)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), server_default=func.now(),
+                        nullable=False)
 
     __table_args__ = (
         CheckConstraint("subject_kind IN ('user', 'session')", name="ck_location_consent_subject_kind"),

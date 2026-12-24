@@ -161,9 +161,25 @@ source = "24 §2.4"
 work_package = "A"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §2.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["commerce/services/listing_translation.py", "commerce/routers/listing_translations.py", "commerce/models/listing_translation.py", "commerce/core/rls.py", "weespas-frontend/src/components/trade/ListingTranslation.tsx", "i18n/catalogues/*.json"]
+[[criteria.checks]]
+id = "listing-translation-api"
+type = "pytest"
+profile = "commerce-sqlite"
+targets = ["commerce/tests/test_listing_translations.py"]
+threshold = "LT-1 … LT-8 (OD-41 decided by the Owner's direction of 2026-12-24): the original returned unchanged and byte-identical before / after; an automatic translation labelled 'Automatic translation — view original', never seller-authored, default view the original; prices / quantities / units / identifiers preserved; warranty / legal sentences kept in the seller's words; the seller's translation versioned with its provenance (origin, version, approved_by, source digest) and stale when the original changes; production: originals only (no provider selected); all pass, 0 skipped"
+[[criteria.checks]]
+id = "listing-translation-postgres"
+type = "pytest"
+profile = "commerce-postgres"
+targets = ["commerce/tests/test_listing_translations.py"]
+threshold = "the same LT-1 … LT-8 on PostgreSQL with row security (translations visible exactly where the listing is; only the listing's seller adds one; append-only)"
+[[criteria.checks]]
+id = "listing-translation-ui"
+type = "vitest"
+app = "weespas-frontend"
+targets = ["weespas-frontend/src/components/trade/ListingTranslation.test.tsx"]
+threshold = "original first; the automatic translation labelled with 'view original' one tap away; the seller's own translation with its label; a failed load leaves the original — COMPONENT evidence (the browser journey is not recorded)"
 
 [[criteria]]
 id = "AC-17A-7"
@@ -276,6 +292,12 @@ type = "pytest"
 profile = "commerce-sqlite"
 targets = ["commerce/tests/test_shop_views.py"]
 threshold = "TestM17Coarsening: viewer positions stored at 2 decimals. LIMITATION: the log / analytics scan of a journey is still to be recorded"
+[[criteria.checks]]
+id = "no-coordinates-in-logs"
+type = "pytest"
+profile = "plain"
+targets = ["ops/test_log_redaction.py"]
+threshold = "an access-log line carrying lat / lng / latitude / longitude is logged with the values redacted; both services install the filter; the web client coarsens a position to 2 decimals before it enters a URL. LIMITATION: the scan of a recorded journey's logs and analytics events is still to be run"
 
 [[criteria]]
 id = "AC-17B-6"
@@ -364,9 +386,25 @@ source = "24 §4.4"
 work_package = "C"
 class = "engineering"
 gate = "blocking"
-[criteria.check]
-type = "unspecified"
-threshold = "as stated in the criterion (24 §4.4); proposed — the Owner's to confirm (24 §2.4, §11.2); the check is not designed yet"
+paths = ["weespas/services/adaptive_security.py", "weespas/services/auth_service.py", "weespas/models/security_events.py", "weespas/migrations/versions/f2a3b4c5d6e7_m17_closure_scan_statuses_and_adaptive_security.py"]
+[[criteria.checks]]
+id = "adaptive-engine"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_m17_adaptive_security.py"]
+threshold = "AS-1 … AS-7: graduated actions under a versioned policy; simulation never applies, enforcement-test only on synthetic subjects, operational refused without an activation record; authority and financial operations at most HELD for a person (never performed / approved); failures driven against an account never restrict or revoke it; reviews lift / uphold and count false positives; the real sign-in path records a simulation decision only. LIMITATION: thresholds are NEEDS OWNER DECISION (OD-43) — the shipped policy monitors only"
+[[criteria.checks]]
+id = "lockout-recovery"
+type = "pytest"
+profile = "weespas"
+targets = ["weespas/tests/test_auth_flows.py"]
+threshold = "test_an_attacker_driving_failures_cannot_lock_the_owner_out_of_the_recovery_path: past the password limit the owner signs in with a code to the owner's own phone; the account is never deactivated; all pass"
+[[criteria.checks]]
+id = "decision-store-rules"
+type = "pytest"
+profile = "weespas-postgres"
+targets = ["weespas/tests/postgres/test_m17_security_store.py"]
+threshold = "SM-6 / SM-7: decisions and reviews append-only for every role; the database refuses an applied simulation decision, an enforcement-test decision on a real subject, a hold / restriction without a review; downgrade refused while a decision exists"
 
 [[criteria]]
 id = "AC-17C-6"
@@ -399,6 +437,12 @@ type = "pytest"
 profile = "plain"
 targets = ["ops/ai_guardrails/test_runtime.py"]
 threshold = "RT-1 … RT-8: default deny, no authority tools, model output never carries authority, the actor's own permission at execution, digest-bound single-use human approvals, budgets, suspension, redacted audit (the enforcement point the first AI feature must use)"
+[[criteria.checks]]
+id = "ai-architecture"
+type = "pytest"
+profile = "plain"
+targets = ["ops/ai_guardrails/test_architecture.py"]
+threshold = "AIA-0 … AIA-7 on the parsed source (AST): the tree is clean and features.toml registers nothing; a provider SDK / host outside an adapter, a tool outside the runtime, a direct handler call, an authority argument or the AUTHORITY class, an approval bypass, a tenant bypass and an unregistered tool are each caught by a negative fixture; all pass"
 
 [[criteria]]
 id = "AC-17C-8"

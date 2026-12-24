@@ -12,6 +12,25 @@ from PE.commerce.services import shop_views
 _NOW = datetime(2026, 8, 4, 12, 0, 0, tzinfo=timezone.utc)
 
 
+@pytest.fixture(autouse=True)
+def _heartbeat_session(db_session, monkeypatch):
+    """On PostgreSQL the route binds the visitor's heartbeat session before it calls the service
+    (routers/shop_views.py tenancy.Scope(view_session=…)); outside it the database lets a view row only lose its
+    position (core/rls_contact_visibility.py shop_view_location_guard). These service-level tests bind it the same
+    way (M17 closure 2026-12-24) — the guard itself stays as it is."""
+    if db_session.get_bind().dialect.name != "postgresql":
+        yield
+        return
+    from sqlalchemy import text
+    real = shop_views.record_heartbeat
+
+    def bound(db, **kw):
+        db.execute(text("SELECT set_config('pe.view_session', :s, true)"), {"s": kw["session_id"]})
+        return real(db, **kw)
+    monkeypatch.setattr(shop_views, "record_heartbeat", bound)
+    yield
+
+
 @pytest.fixture
 def shop(db_session):
     """A seller + shop the test can attach view events to."""
@@ -250,11 +269,18 @@ class TestM17Coarsening:
     area label); a half or bogus position is still dropped."""
 
     def test_a_precise_position_is_stored_rounded_to_two_decimals(self, db_session, shop):
-        r = shop_views.record_heartbeat(db_session, shop_id=shop.id, session_id="m17", viewer_uuid=None, now=_NOW,
-                                        last_lat=-1.292066, last_lng=36.821946)
+        # (closure 2026-12-24) a position is stored only with the viewer's consent basis (M17-B follow-up,
+        # ck_shop_view_location_needs_basis) — without it nothing is stored
+        basis = "shop_insights:2026-12-23"
+        bare = shop_views.record_heartbeat(db_session, shop_id=shop.id, session_id="m17-none", viewer_uuid="m17-viewer",
+                                           now=_NOW, last_lat=-1.292066, last_lng=36.821946)
+        assert (bare.event.last_lat, bare.event.last_lng) == (None, None)
+        r = shop_views.record_heartbeat(db_session, shop_id=shop.id, session_id="m17", viewer_uuid="m17-viewer",
+                                        now=_NOW, last_lat=-1.292066, last_lng=36.821946, location_basis=basis)
         assert (r.event.last_lat, r.event.last_lng) == (-1.29, 36.82)
-        again = shop_views.record_heartbeat(db_session, shop_id=shop.id, session_id="m17", viewer_uuid=None,
-                                            now=_NOW + timedelta(seconds=30), last_lat=-1.3049, last_lng=36.8051)
+        again = shop_views.record_heartbeat(db_session, shop_id=shop.id, session_id="m17", viewer_uuid="m17-viewer",
+                                            now=_NOW + timedelta(seconds=30), last_lat=-1.3049, last_lng=36.8051,
+                                            location_basis=basis)
         assert (again.event.last_lat, again.event.last_lng) == (-1.3, 36.81)
 
     def test_a_half_or_bogus_position_is_dropped(self, db_session, shop):

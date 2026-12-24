@@ -766,6 +766,17 @@ def _password_success(identifier: str) -> None:
         pass
 
 
+def _observe_failed_sign_in(db: Session, identifier: str, client_ip: Optional[str]) -> None:
+    """M17 closure: the adaptive-security engine OBSERVES the failure in simulation mode (services/adaptive_security.py
+    DEFAULT_POLICY) — it records what the shipped policy would decide and applies nothing; the source is a keyed
+    digest (no address is stored). Never changes the answer and never fails the request."""
+    import hashlib
+    import hmac
+    from PE.weespas.services import adaptive_security
+    key = hmac.new((settings.secret_key or "").encode(), b"pe.adaptive.source/1", hashlib.sha256).digest()
+    adaptive_security.observe_failed_sign_in(db, identifier=identifier, client_ip=client_ip, key=key)
+
+
 def _password_login(db: Session, *, identifier: str, lookup, password: str,
                     client_ip: Optional[str] = None, user_agent: Optional[str] = None) -> dict:
     invalid = _auth_error(status.HTTP_401_UNAUTHORIZED, ERR_INVALID_CREDENTIALS,
@@ -776,8 +787,10 @@ def _password_login(db: Session, *, identifier: str, lookup, password: str,
     user: Optional[User] = db.query(User).filter(lookup).first()
     if user is None:
         _burn_password_check(password)
+        _observe_failed_sign_in(db, identifier, client_ip)
         raise invalid
     if not verify_password(password, user.hashed_password):
+        _observe_failed_sign_in(db, identifier, client_ip)
         raise invalid
 
     # From here the caller has PROVEN the password, so telling them about their own

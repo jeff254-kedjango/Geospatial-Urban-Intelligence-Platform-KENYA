@@ -381,6 +381,36 @@
    "class": "general",
    "status": "machine",
    "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.automatic": {
+   "text": "Traduction automatique — voir l'original",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.view_original": {
+   "text": "Voir l'original",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.show": {
+   "text": "Afficher la traduction automatique",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.seller": {
+   "text": "Traduit par le vendeur",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.kept": {
+   "text": "Les garanties et mentions légales sont affichées dans les mots du vendeur",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
   }
  }
 }

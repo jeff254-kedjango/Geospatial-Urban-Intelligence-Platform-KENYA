@@ -1,0 +1,1037 @@
+{
+  "criteria": {
+    "AC-17A-1": {
+      "changed_paths": 108,
+      "checks": [
+        {
+          "command": "npx --no-install vitest run src/components/layout/LanguageSelector.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-selector-component.junit.xml",
+          "counts": {
+            "collected": 4,
+            "failed": 0,
+            "passed": 4,
+            "skipped": 0
+          },
+          "duration_s": 4.0,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-selector-component.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-selector-component.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-selector-component.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "selector-component",
+          "status": "PASS",
+          "type": "vitest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-browser-visual.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-browser-visual.playwright.json pr m17-location.e2e.cjs",
+          "counts": {
+            "collected": 6,
+            "failed": 0,
+            "passed": 6,
+            "skipped": 0
+          },
+          "duration_s": 66.4,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-browser-visual.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-browser-visual.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-browser-visual.meta"
+          ],
+          "evidence_class": "BROWSER — real browser against real services on a disposable stack",
+          "exit_code": 0,
+          "id": "browser-visual",
+          "status": "PASS",
+          "type": "browser"
+        }
+      ],
+      "counts": {
+        "collected": 10,
+        "failed": 0,
+        "passed": 10,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:58:07+03:00",
+      "duration_s": 70.4,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-selector-component.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-selector-component.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-selector-component.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-browser-visual.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-browser-visual.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-1-035807-browser-visual.meta"
+      ],
+      "exit_code": 0,
+      "files": 14,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "7789c886e5f0af352649388ea5c7c35aa6c8d7a739af24103a0be14058bf91f9",
+      "seal": "f92b7772296c9eb0e3ad5c8119644feb1afb442ecc14daa10a3fbf0912b36788",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17A-2": {
+      "changed_paths": 103,
+      "checks": [
+        {
+          "command": "npx --no-install vitest run src/components/layout/LanguageSelector.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-device-and-account.junit.xml",
+          "counts": {
+            "collected": 4,
+            "failed": 0,
+            "passed": 4,
+            "skipped": 0
+          },
+          "duration_s": 3.0,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-device-and-account.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-device-and-account.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-device-and-account.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "device-and-account",
+          "status": "PASS",
+          "type": "vitest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-account-api.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-account-api.junit.xml tests/test_m17_location_and_locale.py",
+          "counts": {
+            "collected": 16,
+            "failed": 0,
+            "passed": 16,
+            "skipped": 0
+          },
+          "duration_s": 7.4,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-account-api.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-account-api.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-account-api.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "account-api",
+          "status": "PASS",
+          "type": "pytest"
+        }
+      ],
+      "counts": {
+        "collected": 20,
+        "failed": 0,
+        "passed": 20,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:20:57+03:00",
+      "duration_s": 10.4,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-device-and-account.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-device-and-account.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-device-and-account.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-account-api.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-account-api.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-2-032057-account-api.meta"
+      ],
+      "exit_code": 0,
+      "files": 9,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "37184005cc7d946c8afd3cd4ee18b77c4f42eb006f5864b93d55027312e80a5b",
+      "seal": "6256e47e9cd9a0c9e68b370525e6dd566a5f0238a1c182a35e7f1c58e1321765",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17A-3": {
+      "changed_paths": 101,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh plain /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-catalogue-completeness.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-catalogue-completeness.junit.xml i18n/tests/test_catalogues.py",
+          "counts": {
+            "collected": 17,
+            "failed": 0,
+            "passed": 17,
+            "skipped": 0
+          },
+          "duration_s": 0.6,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-catalogue-completeness.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-catalogue-completeness.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-catalogue-completeness.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "catalogue-completeness",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "npx --no-install vitest run src/i18n/hardcoded.test.ts --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-hardcoded-scan.junit.xml",
+          "counts": {
+            "collected": 2,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          },
+          "duration_s": 7.4,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-hardcoded-scan.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-hardcoded-scan.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-hardcoded-scan.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "hardcoded-scan",
+          "status": "PASS",
+          "type": "vitest"
+        }
+      ],
+      "counts": {
+        "collected": 19,
+        "failed": 0,
+        "passed": 19,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:05:22+03:00",
+      "duration_s": 8.0,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-catalogue-completeness.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-catalogue-completeness.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-catalogue-completeness.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-hardcoded-scan.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-hardcoded-scan.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-3-030522-hardcoded-scan.meta"
+      ],
+      "exit_code": 0,
+      "files": 12,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "36dcae162e03ef9d0aa3502846f0f7d1fcaac4945ab017b00f6ae2be12726095",
+      "seal": "e1fcc8a4581c9736e98ed99ec1f47f7def86140a059a838235d52960237943de",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17A-5": {
+      "changed_paths": 102,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh plain /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-5-030533.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-5-030533.junit.xml i18n/tests/test_catalogues.py",
+      "counts": {
+        "collected": 17,
+        "failed": 0,
+        "passed": 17,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:05:33+03:00",
+      "duration_s": 0.5,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-5-030533.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-5-030533.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-5-030533.meta"
+      ],
+      "exit_code": 0,
+      "files": 16,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "35fecaeeaf02af347a068c287dbc50e88a6ecc67a083176898157b14ed215d1d",
+      "seal": "b02a754f86b1281d220162ea7bca6977103e157fa8cccc19f7cbe2b1cf2a6d51",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17A-6": {
+      "changed_paths": 103,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-api.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-api.junit.xml tests/test_listing_translations.py",
+          "counts": {
+            "collected": 5,
+            "failed": 0,
+            "passed": 5,
+            "skipped": 0
+          },
+          "duration_s": 14.3,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-api.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-api.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-api.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "listing-translation-api",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-postgres.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-postgres.junit.xml tests/test_listing_translations.py",
+          "counts": {
+            "collected": 5,
+            "failed": 0,
+            "passed": 5,
+            "skipped": 0
+          },
+          "duration_s": 14.6,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-postgres.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-postgres.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-postgres.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "listing-translation-postgres",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "npx --no-install vitest run src/components/trade/ListingTranslation.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-ui.junit.xml",
+          "counts": {
+            "collected": 4,
+            "failed": 0,
+            "passed": 4,
+            "skipped": 0
+          },
+          "duration_s": 5.5,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-ui.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-ui.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-ui.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "listing-translation-ui",
+          "status": "PASS",
+          "type": "vitest"
+        }
+      ],
+      "counts": {
+        "collected": 14,
+        "failed": 0,
+        "passed": 14,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:36:18+03:00",
+      "duration_s": 34.4,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-api.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-api.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-api.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-postgres.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-postgres.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-postgres.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-ui.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-ui.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-6-033618-listing-translation-ui.meta"
+      ],
+      "exit_code": 0,
+      "files": 13,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "b8edd0b592994bbcf6d8b8167c753fc2683897ec75a2e8e5eea843ac38392d53",
+      "seal": "eab99f80f10d1be6fbaafcb5a27ebba5ad5c9e4c600d428fc8f57299fc7c7941",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17A-7": {
+      "changed_paths": 103,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-offline-message-language.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-offline-message-language.junit.xml tests/test_m17_location_and_locale.py",
+          "counts": {
+            "collected": 16,
+            "failed": 0,
+            "passed": 16,
+            "skipped": 0
+          },
+          "duration_s": 7.4,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-offline-message-language.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-offline-message-language.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-offline-message-language.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "offline-message-language",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-server-templates.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-server-templates.junit.xml tests/test_m17_location_and_locale.py",
+          "counts": {
+            "collected": 16,
+            "failed": 0,
+            "passed": 16,
+            "skipped": 0
+          },
+          "duration_s": 8.6,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-server-templates.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-server-templates.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-server-templates.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "server-templates",
+          "status": "PASS",
+          "type": "pytest"
+        }
+      ],
+      "counts": {
+        "collected": 32,
+        "failed": 0,
+        "passed": 32,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:21:21+03:00",
+      "duration_s": 16.0,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-offline-message-language.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-offline-message-language.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-offline-message-language.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-server-templates.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-server-templates.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-7-032121-server-templates.meta"
+      ],
+      "exit_code": 0,
+      "files": 6,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "fb61c3bb621313182cffed94b714c3add211a23452a382652518a907c87b5130",
+      "seal": "7200a62a90ec5bd67c3d05b1c40b86aea4c0ba76d842774ce00db4b5a3092d63",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17A-8": {
+      "changed_paths": 102,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh plain /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-8-030537.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-8-030537.junit.xml i18n/tests/test_catalogues.py",
+      "counts": {
+        "collected": 17,
+        "failed": 0,
+        "passed": 17,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:05:37+03:00",
+      "duration_s": 0.5,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-8-030537.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-8-030537.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17A-8-030537.meta"
+      ],
+      "exit_code": 0,
+      "files": 15,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "f0bc719da2fa74af23c91fa7001172192e16b13c14d142f54791343b8ece371e",
+      "seal": "18f395fb02814f962af09aadace22cf87aa998b05bc6c3a0f5b27c5013e9e617",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17B-1": {
+      "changed_paths": 108,
+      "checks": [
+        {
+          "command": "npx --no-install vitest run src/location/consent.test.tsx --reporter=default --reporter=junit --outputFile.junit=/home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-no-call-before-allow.junit.xml",
+          "counts": {
+            "collected": 6,
+            "failed": 0,
+            "passed": 6,
+            "skipped": 0
+          },
+          "duration_s": 2.6,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-no-call-before-allow.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-no-call-before-allow.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-no-call-before-allow.meta"
+          ],
+          "evidence_class": "COMPONENT (mocked) — never browser or integration evidence",
+          "exit_code": 0,
+          "id": "no-call-before-allow",
+          "status": "PASS",
+          "type": "vitest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/browser.sh weespas-e2e /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-browser-instrumented.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-browser-instrumented.playwright.json pr m17-location.e2e.cjs",
+          "counts": {
+            "collected": 6,
+            "failed": 0,
+            "passed": 6,
+            "skipped": 0
+          },
+          "duration_s": 74.7,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-browser-instrumented.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-browser-instrumented.playwright.json",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-browser-instrumented.meta"
+          ],
+          "evidence_class": "BROWSER — real browser against real services on a disposable stack",
+          "exit_code": 0,
+          "id": "browser-instrumented",
+          "status": "PASS",
+          "type": "browser"
+        }
+      ],
+      "counts": {
+        "collected": 12,
+        "failed": 0,
+        "passed": 12,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:59:46+03:00",
+      "duration_s": 77.3,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-no-call-before-allow.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-no-call-before-allow.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-no-call-before-allow.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-browser-instrumented.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-browser-instrumented.playwright.json",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-1-035946-browser-instrumented.meta"
+      ],
+      "exit_code": 0,
+      "files": 7,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "a99111f70d6fbb0147711f737028e04add86e97aad2dd0c724ba27401993244c",
+      "seal": "ce075ed957f3c6aa33d133cfb6eec3b8e20f1fe547b29ce88fa117c9c57b6529",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17B-5": {
+      "changed_paths": 103,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-coarsened-server-side.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-coarsened-server-side.junit.xml tests/test_m17_location_and_locale.py",
+          "counts": {
+            "collected": 16,
+            "failed": 0,
+            "passed": 16,
+            "skipped": 0
+          },
+          "duration_s": 14.3,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-coarsened-server-side.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-coarsened-server-side.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-coarsened-server-side.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "coarsened-server-side",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-commerce-heartbeat.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-commerce-heartbeat.junit.xml tests/test_shop_views.py",
+          "counts": {
+            "collected": 28,
+            "failed": 0,
+            "passed": 28,
+            "skipped": 0
+          },
+          "duration_s": 11.8,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-commerce-heartbeat.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-commerce-heartbeat.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-commerce-heartbeat.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "commerce-heartbeat",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh plain /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-no-coordinates-in-logs.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-no-coordinates-in-logs.junit.xml ops/test_log_redaction.py",
+          "counts": {
+            "collected": 3,
+            "failed": 0,
+            "passed": 3,
+            "skipped": 0
+          },
+          "duration_s": 1.0,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-no-coordinates-in-logs.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-no-coordinates-in-logs.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-no-coordinates-in-logs.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "no-coordinates-in-logs",
+          "status": "PASS",
+          "type": "pytest"
+        }
+      ],
+      "counts": {
+        "collected": 47,
+        "failed": 0,
+        "passed": 47,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:22:16+03:00",
+      "duration_s": 27.1,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-coarsened-server-side.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-coarsened-server-side.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-coarsened-server-side.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-commerce-heartbeat.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-commerce-heartbeat.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-commerce-heartbeat.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-no-coordinates-in-logs.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-no-coordinates-in-logs.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-5-032216-no-coordinates-in-logs.meta"
+      ],
+      "exit_code": 0,
+      "files": 6,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "ac88777c30103a9118d8ceae019d77478a04a3227aa92ede2f220fe121d6a241",
+      "seal": "ed33412662a6be74639756a66b37a87c05cbe4523ae7e98dcc5e0b55aef7cbe9",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17B-6": {
+      "changed_paths": 103,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-revoke-deletes.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-revoke-deletes.junit.xml tests/test_m17_location_and_locale.py",
+          "counts": {
+            "collected": 16,
+            "failed": 0,
+            "passed": 16,
+            "skipped": 0
+          },
+          "duration_s": 7.5,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-revoke-deletes.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-revoke-deletes.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-revoke-deletes.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "revoke-deletes",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-sqlite /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-cross-service-withdrawal.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-cross-service-withdrawal.junit.xml tests/test_live_viewers.py",
+          "counts": {
+            "collected": 21,
+            "failed": 0,
+            "passed": 21,
+            "skipped": 0
+          },
+          "duration_s": 13.7,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-cross-service-withdrawal.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-cross-service-withdrawal.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-cross-service-withdrawal.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "cross-service-withdrawal",
+          "status": "PASS",
+          "type": "pytest"
+        }
+      ],
+      "counts": {
+        "collected": 37,
+        "failed": 0,
+        "passed": 37,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:23:49+03:00",
+      "duration_s": 21.2,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-revoke-deletes.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-revoke-deletes.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-revoke-deletes.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-cross-service-withdrawal.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-cross-service-withdrawal.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-6-032349-cross-service-withdrawal.meta"
+      ],
+      "exit_code": 0,
+      "files": 5,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "1b7c867b0f40ef3668b209b14625a7710b08489ddab0c24016559c8f33cb6680",
+      "seal": "9e66605f4c42439e9310ec0834139609f3b991dc20db69c46b1ec31b51831d20",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17B-7": {
+      "changed_paths": 103,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-7-032151.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-7-032151.junit.xml tests/test_m17_location_and_locale.py",
+      "counts": {
+        "collected": 16,
+        "failed": 0,
+        "passed": 16,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:21:51+03:00",
+      "duration_s": 9.3,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-7-032151.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-7-032151.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17B-7-032151.meta"
+      ],
+      "exit_code": 0,
+      "files": 2,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "02a23b243be4e125e171b2405179b7271ae01d915b016f699f691c00b8427c57",
+      "seal": "c0d81f46aac4b08a0a9bad42c1b98a5ddcca0226b87780863e16dafb0e00f17b",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17C-5": {
+      "changed_paths": 110,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-adaptive-engine.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-adaptive-engine.junit.xml tests/test_m17_adaptive_security.py",
+          "counts": {
+            "collected": 10,
+            "failed": 0,
+            "passed": 10,
+            "skipped": 0
+          },
+          "duration_s": 3.0,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-adaptive-engine.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-adaptive-engine.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-adaptive-engine.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "adaptive-engine",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-lockout-recovery.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-lockout-recovery.junit.xml tests/test_auth_flows.py",
+          "counts": {
+            "collected": 57,
+            "failed": 0,
+            "passed": 57,
+            "skipped": 0
+          },
+          "duration_s": 57.9,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-lockout-recovery.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-lockout-recovery.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-lockout-recovery.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "lockout-recovery",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas-postgres /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-decision-store-rules.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-decision-store-rules.junit.xml tests/postgres/test_m17_security_store.py",
+          "counts": {
+            "collected": 7,
+            "failed": 0,
+            "passed": 7,
+            "skipped": 0
+          },
+          "duration_s": 42.8,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-decision-store-rules.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-decision-store-rules.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-decision-store-rules.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "decision-store-rules",
+          "status": "PASS",
+          "type": "pytest"
+        }
+      ],
+      "counts": {
+        "collected": 74,
+        "failed": 0,
+        "passed": 74,
+        "skipped": 0
+      },
+      "date": "2026-12-24T04:24:41+03:00",
+      "duration_s": 103.7,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-adaptive-engine.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-adaptive-engine.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-adaptive-engine.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-lockout-recovery.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-lockout-recovery.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-lockout-recovery.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-decision-store-rules.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-decision-store-rules.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-5-042441-decision-store-rules.meta"
+      ],
+      "exit_code": 0,
+      "files": 7,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "e9eb7077306a4a561d7044889667dc2033aad20d42ef97e1874c72c135bcac46",
+      "seal": "19f3c2b661bef584ac10bd75c6fc49a175b52825e5e3f6f0c40ee2f650876599",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17C-7": {
+      "changed_paths": 102,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh plain /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-gate.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-gate.junit.xml ops/ai_guardrails/test_ai_gate.py",
+          "counts": {
+            "collected": 2,
+            "failed": 0,
+            "passed": 2,
+            "skipped": 0
+          },
+          "duration_s": 9.1,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-gate.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-gate.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-gate.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "ai-gate",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh plain /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-runtime.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-runtime.junit.xml ops/ai_guardrails/test_runtime.py",
+          "counts": {
+            "collected": 10,
+            "failed": 0,
+            "passed": 10,
+            "skipped": 0
+          },
+          "duration_s": 0.5,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-runtime.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-runtime.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-runtime.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "ai-runtime",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh plain /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-architecture.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-architecture.junit.xml ops/ai_guardrails/test_architecture.py",
+          "counts": {
+            "collected": 8,
+            "failed": 0,
+            "passed": 8,
+            "skipped": 0
+          },
+          "duration_s": 9.1,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-architecture.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-architecture.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-architecture.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "ai-architecture",
+          "status": "PASS",
+          "type": "pytest"
+        }
+      ],
+      "counts": {
+        "collected": 20,
+        "failed": 0,
+        "passed": 20,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:07:07+03:00",
+      "duration_s": 18.7,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-gate.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-gate.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-gate.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-runtime.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-runtime.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-runtime.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-architecture.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-architecture.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17C-7-030707-ai-architecture.meta"
+      ],
+      "exit_code": 0,
+      "files": 8,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "a901ee504e8847a4705cbe05ed1c3fd3dd086a358aa02ab935146bb5fb86e1d3",
+      "seal": "f38205b3b8a0f73ad684785a8960dd4ed979315798152d31cb7770605bca1d4d",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17D-1": {
+      "changed_paths": 103,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh plain /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-1-032025.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-1-032025.junit.xml dev/crypto_inventory/tests/test_inventory.py",
+      "counts": {
+        "collected": 3,
+        "failed": 0,
+        "passed": 3,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:20:25+03:00",
+      "duration_s": 9.6,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-1-032025.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-1-032025.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-1-032025.meta"
+      ],
+      "exit_code": 0,
+      "files": 5,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "d9381f3b0ad40e9ebc33da7fa913201e573a41016cc92780e1d172a647b2fc00",
+      "seal": "1561c6dae8563e052bb309591eda1c979d58e960318e0d4fd76d51c726ba8806",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17D-2": {
+      "changed_paths": 103,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh plain /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-2-032038.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-2-032038.junit.xml dev/crypto_inventory/tests/test_inventory.py",
+      "counts": {
+        "collected": 3,
+        "failed": 0,
+        "passed": 3,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:20:38+03:00",
+      "duration_s": 8.4,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-2-032038.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-2-032038.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-2-032038.meta"
+      ],
+      "exit_code": 0,
+      "files": 2,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "bfcd424884a7acfff149222082bd0e7c417b161a8afb060a40e5221abc6adc6f",
+      "seal": "b318ced3b9594b8fc3b3df7fa5f2614490e2f918692bb437027d86d80ea7a3ac",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17D-4": {
+      "changed_paths": 102,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh plain /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-4-030657.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-4-030657.junit.xml ops/crypto/test_agility.py",
+      "counts": {
+        "collected": 7,
+        "failed": 0,
+        "passed": 7,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:06:57+03:00",
+      "duration_s": 1.4,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-4-030657.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-4-030657.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-4-030657.meta"
+      ],
+      "exit_code": 0,
+      "files": 2,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "8ee935a3f9f2774975fc59f2b84091d66dc97b3185ff329a830ff7c433446a79",
+      "seal": "e21ae99d4c346cb078ec5e2867b95956780fd7b81ee380e534bad976204aeb40",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17D-6": {
+      "changed_paths": 102,
+      "command": "bash /home/valencen/src/PE/dev/audit/runner.sh plain /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-6-030702.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-6-030702.junit.xml ops/crypto/test_agility.py",
+      "counts": {
+        "collected": 7,
+        "failed": 0,
+        "passed": 7,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:07:02+03:00",
+      "duration_s": 1.1,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-6-030702.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-6-030702.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17D-6-030702.meta"
+      ],
+      "exit_code": 0,
+      "files": 2,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "d3fd835b843944f78a0d84f4151d01eff6e0bd3842f9609d75a1f347704f12fd",
+      "seal": "81e828c2e9d606ccecbd24e1028d1fd55969cf5afd3c1c71742560c9d1e8594e",
+      "source": "run",
+      "status": "PASS"
+    },
+    "AC-17H-1": {
+      "changed_paths": 103,
+      "checks": [
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh commerce-postgres /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-control.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-control.junit.xml tests/test_m17_drift_postgres.py",
+          "counts": {
+            "collected": 12,
+            "failed": 0,
+            "passed": 12,
+            "skipped": 0
+          },
+          "duration_s": 171.4,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-control.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-control.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-control.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "drift-control",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-scheduled-and-persistent.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-scheduled-and-persistent.junit.xml tests/test_m17_security_scan.py",
+          "counts": {
+            "collected": 9,
+            "failed": 0,
+            "passed": 9,
+            "skipped": 0
+          },
+          "duration_s": 3.7,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-scheduled-and-persistent.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-scheduled-and-persistent.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-scheduled-and-persistent.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "drift-scheduled-and-persistent",
+          "status": "PASS",
+          "type": "pytest"
+        },
+        {
+          "command": "bash /home/valencen/src/PE/dev/audit/runner.sh weespas-postgres /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-security-store-guards.log /home/valencen/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-security-store-guards.junit.xml tests/postgres/test_m17_security_store.py",
+          "counts": {
+            "collected": 7,
+            "failed": 0,
+            "passed": 7,
+            "skipped": 0
+          },
+          "duration_s": 41.7,
+          "evidence": [
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-security-store-guards.log",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-security-store-guards.junit.xml",
+            "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-security-store-guards.meta"
+          ],
+          "evidence_class": "backend test (disposable database / services; fixtures)",
+          "exit_code": 0,
+          "id": "security-store-guards",
+          "status": "PASS",
+          "type": "pytest"
+        }
+      ],
+      "counts": {
+        "collected": 28,
+        "failed": 0,
+        "passed": 28,
+        "skipped": 0
+      },
+      "date": "2026-12-24T03:48:25+03:00",
+      "duration_s": 216.8,
+      "evidence": [
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-control.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-control.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-control.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-scheduled-and-persistent.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-scheduled-and-persistent.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-drift-scheduled-and-persistent.meta",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-security-store-guards.log",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-security-store-guards.junit.xml",
+        "~/.local/share/pe-evidence/2026-12-24-audit/M17/AC-17H-1-034825-security-store-guards.meta"
+      ],
+      "exit_code": 0,
+      "files": 7,
+      "head": "dbb37892e151f625a9961be76a9b9e13c98d0416",
+      "paths_sha256": "176239911a778b9de96077d8e311ef7f336e1f76e0ba791ac9a4f171be4b90c2",
+      "seal": "c9d81df03b7132a40286b9f9d251ad0688ef4dd199be57e6bf849d1a5fcdbbb1",
+      "source": "run",
+      "status": "PASS"
+    }
+  },
+  "milestone": "M17",
+  "schema": "pe-audit-result/1"
+}

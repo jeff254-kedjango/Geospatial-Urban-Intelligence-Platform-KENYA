@@ -220,7 +220,9 @@ WEESPAS = RoleModel(
     # (c1d2e3f4a5b6): the record of every document access, refusal and action.
     append_only=("notification_audit", "payment_ledger", "property_document_events", "property_document_access_log",
                  # M17 (d0e1f2a3b4c5, e1f2a3b4c5d6): location choices, security events, scan runs, cleanup evidence
-                 "location_consent_events", "security_events", "security_scan_runs", "privacy_cleanup_events"),
+                 "location_consent_events", "security_events", "security_scan_runs", "privacy_cleanup_events",
+                 # M17 closure (f2a3b4c5d6e7): adaptive-security decisions and their human reviews
+                 "adaptive_security_decisions", "adaptive_security_reviews"),
     # c1d2e3f4a5b6: the property documents are under row-level security (WEESPAS_ROW_SECURITY below); the
     # session authority has no purpose there, so it holds no SELECT on them at all.
     restricted_read=("property_documents", "property_document_events", "property_document_access_log",
@@ -240,6 +242,10 @@ WEESPAS = RoleModel(
               APPEND_ONLY_TGTYPE),
         Guard("privacy_cleanup_events", "trg_privacy_cleanup_events_append_only", "privacy_cleanup_events_append_only",
               APPEND_ONLY_TGTYPE),
+        Guard("adaptive_security_decisions", "trg_adaptive_security_decisions_append_only",
+              "adaptive_security_decisions_append_only", APPEND_ONLY_TGTYPE),
+        Guard("adaptive_security_reviews", "trg_adaptive_security_reviews_append_only",
+              "adaptive_security_reviews_append_only", APPEND_ONLY_TGTYPE),
         Guard("security_alerts", "trg_security_alerts_guard", "security_alerts_guard", ROW_BEFORE_UPDATE_DELETE_TGTYPE),
         Guard("security_alerts", "trg_security_alerts_no_truncate", "security_alerts_guard",
               STATEMENT_BEFORE_TRUNCATE_TGTYPE),
@@ -469,6 +475,10 @@ COMMERCE = RoleModel(
                  # 2026-12-20 (closed-shop acceptance, Owner instruction): the notices about a shop order and their
                  # delivery attempts (commerce/models/operations.py; services/order_acceptance.py)
                  "shop_order_notices", "shop_order_notice_attempts",
+                 # M17 closure (2026-12-24): the single-use phone-grant proof register
+                 "phone_grant_proofs",
+                 # M17 closure (2026-12-24; OD-41): the seller's versioned listing translations
+                 "listing_translations",
                  # M13 / WP-C13 (AC-C13-2; commerce/models/review_moderation.py): the reports of a review
                  "review_reports"),
     # Written by the migration credential only (building_references designate-reviewer / withdraw-reviewer): no
@@ -594,6 +604,10 @@ COMMERCE = RoleModel(
               1 | 2 | 4 | 16),
         # M17-B follow-up: outside its heartbeat session a view row may only LOSE its position
         Guard("shop_view_events", "trg_shop_view_location_guard", "shop_view_location_guard", 1 | 2 | 16),
+        # M17 closure: the single-use phone-grant proof register is append-only
+        Guard("phone_grant_proofs", "trg_phone_grant_proofs_append_only", "commerce_append_only", APPEND_ONLY_TGTYPE),
+        Guard("listing_translations", "trg_listing_translations_append_only", "commerce_append_only",
+              APPEND_ONLY_TGTYPE),
         # H17-01 (2026-12-23; commerce/core/rls_financial.py "the delivery work tables", core/rls_acceptance.py): the
         # work row of a receipt event / an order notice is written by the database WITH the event (the AFTER INSERT
         # trigger on the event table — without it a committed event would never be delivered), and the work table's
@@ -642,6 +656,10 @@ COMMERCE_ROW_SECURITY = (
     "review_reports", "review_moderation_cases", "review_disputes",
     # H17-01 (2026-12-23): the delivery work tables (commerce/core/rls_financial.py, core/rls_acceptance.py)
     "receipt_outbox_due", "shop_order_notice_due",
+    # M17 closure (2026-12-24): the single-use phone-grant proof register (commerce/core/rls_contact_visibility.py)
+    "phone_grant_proofs",
+    # M17 closure (2026-12-24; OD-41): listing translations (commerce/core/rls.py)
+    "listing_translations",
 )
 
 # The digital-twin spatial core (docs/insar-city-digital-twin/08-m2-spatial-foundation.md): its own

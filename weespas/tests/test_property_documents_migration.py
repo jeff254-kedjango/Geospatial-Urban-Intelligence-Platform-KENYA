@@ -39,7 +39,7 @@ AUTHORITY = "a5b6c7d8e9f0"
 CAPABILITIES = "b6c7d8e9f0a1"
 CONTACT = "c7d8e9f0a1b2"
 M17 = "d0e1f2a3b4c5"
-HEAD = "e1f2a3b4c5d6"  # 2026-12-23: M17 (d0e1f2a3b4c5) and its hardening (e1f2a3b4c5d6) follow contact visibility
+HEAD = "f2a3b4c5d6e7"  # (2026-12-24: the M17 closure) — before:  # 2026-12-23: M17 (d0e1f2a3b4c5) and its hardening (e1f2a3b4c5d6) follow contact visibility
 MIGRATION = WEESPAS / "migrations" / "versions" / f"{REVISION}_property_documents.py"
 TABLES = ("property_documents", "property_document_events")
 
@@ -140,7 +140,9 @@ def test_the_new_revision_is_the_single_head_and_follows_the_previous_one():
     # (c1d2e3f4a5b6) follows that one, and the verified principal (the head, d2e3f4a5b6c7) follows it.
     assert script.get_heads() == [HEAD]
     assert script.get_revision(VERIFIED_PRINCIPAL).down_revision == ROW_SECURITY
-    assert script.get_revision(HEAD).down_revision == M17
+    # (2026-12-24) the M17 closure (HEAD) follows the M17 hardening, which follows M17
+    assert script.get_revision(HEAD).down_revision == "e1f2a3b4c5d6"
+    assert script.get_revision("e1f2a3b4c5d6").down_revision == M17
     assert script.get_revision(M17).down_revision == CONTACT
     assert script.get_revision(CONTACT).down_revision == CAPABILITIES
     assert script.get_revision(CAPABILITIES).down_revision == AUTHORITY
@@ -151,11 +153,13 @@ def test_the_new_revision_is_the_single_head_and_follows_the_previous_one():
     assert script.get_revision(GUARD).down_revision == REVISION
     assert script.get_revision(REVISION).down_revision == PREVIOUS
     assert script.get_revision(PREVIOUS).down_revision == "e8f9a0b1c2d3"
-    assert len(list(script.walk_revisions())) == 25          # + e3f4a5b6c7d8 (the shop floor, M12 / WP-C12)
+    assert len(list(script.walk_revisions())) == 28          # + e3f4a5b6c7d8 (the shop floor, M12 / WP-C12)
     #                                                           + f4a5b6c7d8e9 (platform memos)
     #                                                           + a5b6c7d8e9f0 (the shop floor's verified authority)
     #                                                           + b6c7d8e9f0a1 (its distinct capabilities, M13)
     #                                                           + c7d8e9f0a1b2 (contact visibility, 2026-12-22)
+    #                                                           + d0e1f2a3b4c5, e1f2a3b4c5d6 (M17, its hardening)
+    #                                                           + f2a3b4c5d6e7 (the M17 closure, 2026-12-24)
     assert len(script.get_bases()) == 1                               # one unbranched chain
 
 

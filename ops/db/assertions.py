@@ -158,6 +158,17 @@ PURPOSE_OWNER_DECISION = "owner_decision"
 # The verifier functions a runtime role may EXECUTE (the only SECURITY DEFINER functions of pe_auth).
 DEFINER_FUNCTIONS = ("establish(text, text, text)", "claims(text)", "clear()", "key_status(text)",
                      "statement(text, text, text)")
+# M17 closure (2026-12-24): ``statement`` is EXECUTABLE only by the roles that present a signed statement (a profile
+# whose purposes are statement purposes) — today ``commerce_app`` in the Commerce database. No Twin or Weespas role,
+# no owner and no other Commerce role may call it (least privilege; it verifies Weespas-signed consent evidence).
+STATEMENT_FUNCTION = "statement(text, text, text)"
+STATEMENT_PRESENTERS = ("commerce_app",)
+ASSERTION_FUNCTIONS = tuple(f for f in DEFINER_FUNCTIONS if f != STATEMENT_FUNCTION)
+
+
+def statement_presenters_of(presenters: Sequence[str]) -> list[str]:
+    """The presenters (possibly prefixed) that may execute pe_auth.statement."""
+    return [r for r in presenters if any(r == p or r.endswith("_" + p) or r.endswith(p) for p in STATEMENT_PRESENTERS)]
 INTERNAL_FUNCTIONS = ("b64url_decode(text)", "os2ip(bytea)", "modexp65537(numeric, numeric, numeric, integer)",
                       "rs256_valid(text, bytea, numeric, numeric, integer, integer)", "issuer_key_derive()",
                       "issuer_key_guard()")
@@ -591,7 +602,8 @@ BEGIN
     IF v_claims ? 'dbn' AND v_claims ->> 'dbn' IS DISTINCT FROM current_database()::text THEN
         RAISE EXCEPTION 'database statement refused: database' USING ERRCODE = '28000';
     END IF;
-    RETURN (v_claims - 'jti') || jsonb_build_object('kid', k.kid);
+    -- (2026-12-24) the jti is returned: the caller consumes it (single-use proofs, commerce phone_grant_proofs)
+    RETURN v_claims || jsonb_build_object('kid', k.kid);
 END $fn$""",
         # readiness: the keys in force for an audience (no key material)
         r"""
@@ -623,7 +635,10 @@ def grants(verifier: str, presenters: Sequence[str], readers: Sequence[str] = ()
                 f"GRANT USAGE ON SCHEMA {SCHEMA} TO {names}"]
     if presenters:
         names = ", ".join(q(r) for r in presenters)
-        out += [f"GRANT EXECUTE ON FUNCTION {SCHEMA}.{fn} TO {names}" for fn in DEFINER_FUNCTIONS]
+        out += [f"GRANT EXECUTE ON FUNCTION {SCHEMA}.{fn} TO {names}" for fn in ASSERTION_FUNCTIONS]
+        stmt = statement_presenters_of(presenters)
+        if stmt:
+            out += [f"GRANT EXECUTE ON FUNCTION {SCHEMA}.{STATEMENT_FUNCTION} TO {', '.join(q(r) for r in stmt)}"]
     if everyone:
         names = ", ".join(q(r) for r in everyone)
         out += [f"GRANT EXECUTE ON FUNCTION {SCHEMA}.{fn} TO {names}" for fn in PUBLIC_FUNCTIONS]
@@ -760,10 +775,16 @@ def findings(conn, *, verifier: Optional[str], presenters: Sequence[str] = (), a
                                          {"r": role, "t": f"{SCHEMA}.{tbl}", "p": p}).scalar()]
                 if privs:
                     out.append(f"role {role} holds {'/'.join(privs)} on {SCHEMA}.{tbl}")
-        for fn in DEFINER_FUNCTIONS:
+        for fn in ASSERTION_FUNCTIONS:
             if not conn.execute(text("SELECT coalesce(has_function_privilege(:r, to_regprocedure(:f), 'EXECUTE'), "
                                      "false)"), {"r": role, "f": f"{SCHEMA}.{fn}"}).scalar():
                 out.append(f"role {role} cannot execute {SCHEMA}.{fn}")
+        may_statement = conn.execute(text("SELECT coalesce(has_function_privilege(:r, to_regprocedure(:f), "
+                                          "'EXECUTE'), false)"), {"r": role, "f": f"{SCHEMA}.{STATEMENT_FUNCTION}"}).scalar()
+        if role in statement_presenters_of([role]) and not may_statement:
+            out.append(f"role {role} cannot execute {SCHEMA}.{STATEMENT_FUNCTION}")
+        elif role not in statement_presenters_of([role]) and may_statement:
+            out.append(f"role {role} may execute {SCHEMA}.{STATEMENT_FUNCTION} (only statement presenters may)")
         for fn in INTERNAL_FUNCTIONS:
             if conn.execute(text("SELECT coalesce(has_function_privilege(:r, to_regprocedure(:f), 'EXECUTE'), "
                                  "false)"), {"r": role, "f": f"{SCHEMA}.{fn}"}).scalar():

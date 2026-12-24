@@ -63,6 +63,7 @@ from tests.building_identity_helpers import make_agent, make_listing, make_user
 from tests.property_document_helpers import API, PDF, REQUIRED_DAYS, SIX_MONTH_END, T0, Clock
 
 from .test_migration_upgrade import REPO
+from .rewind import remove_m17_objects
 from .test_privilege_separation import (  # noqa: F401  (fresh_separated: a fixture used below)
     SUPERUSER, _boot, _drop, _env, _migrate, _new_separated, _run, fresh_separated,
 )
@@ -77,7 +78,7 @@ ROW_SECURITY_REVISION = "c1d2e3f4a5b6"   # row-level security on the documents f
 VERIFIED_PRINCIPAL_REVISION = "d2e3f4a5b6c7"   # … and the verified document principal (M7 security hardening) follows it
 SHOP_FLOOR_REVISION = "e3f4a5b6c7d8"     # … and the shop floor (M12 / WP-C12) follows it
 CONTACT_REVISION = "c7d8e9f0a1b2"        # … and contact visibility (2026-12-22)
-HEAD_REVISION = "e1f2a3b4c5d6"           # … then M17 (d0e1f2a3b4c5) and its hardening (2026-12-23): the head
+HEAD_REVISION = "f2a3b4c5d6e7"  # 2026-12-24: M17 closure; before:           # … then M17 (d0e1f2a3b4c5) and its hardening (2026-12-23): the head
 MIGRATION = REPO / "weespas/migrations/versions/b0c1d2e3f4a5_property_document_events_append_only.py"
 ROLE_KINDS = ("app", "worker", "authority", "backup")
 
@@ -308,7 +309,8 @@ def test_the_migration_carries_exactly_the_fresh_install_sql_and_is_the_single_h
     # d2e3f4a5b6c7 (the verified document principal) follows that.
     assert script.get_heads() == [HEAD_REVISION]
     assert script.get_revision(VERIFIED_PRINCIPAL_REVISION).down_revision == ROW_SECURITY_REVISION
-    assert script.get_revision(HEAD_REVISION).down_revision == "d0e1f2a3b4c5"           # M17 hardening follows M17
+    assert script.get_revision(HEAD_REVISION).down_revision == "e1f2a3b4c5d6"           # (2026-12-24) the closure …
+    assert script.get_revision("e1f2a3b4c5d6").down_revision == "d0e1f2a3b4c5"          # M17 hardening follows M17
     assert script.get_revision("d0e1f2a3b4c5").down_revision == CONTACT_REVISION        # M17 follows contact visibility
     assert script.get_revision(CONTACT_REVISION).down_revision == "b6c7d8e9f0a1"        # contact visibility follows
     assert script.get_revision("b6c7d8e9f0a1").down_revision == "a5b6c7d8e9f0"          # the capabilities, they the authority,
@@ -793,6 +795,7 @@ def _as_released_at_a0b1(sep) -> None:
         c.execute(text(f"DROP FUNCTION {FUNCTION}()"))
         c.execute(text(f"GRANT UPDATE, DELETE ON {TABLE} TO {', '.join(sep.model.readwrite)}"))
         c.execute(text("UPDATE alembic_version SET version_num = :r"), {"r": PREVIOUS})
+        remove_m17_objects(c)                                    # (2026-12-24) the later revisions' objects too
     eng.dispose()
 
 
@@ -858,6 +861,7 @@ def test_an_existing_installation_without_the_guard_is_detected_refused_and_upgr
         c.execute(text(f"ALTER FUNCTION {FUNCTION}() OWNER TO {sep.model.owner}"))
         c.execute(text(f"ALTER TABLE {TABLE} OWNER TO {sep.model.owner}"))
         c.execute(text("UPDATE alembic_version SET version_num = :r"), {"r": PREVIOUS})
+        remove_m17_objects(c)                                    # (2026-12-24) the later revisions' objects too
     with admin.connect() as c:
         findings = P.audit(c, sep.model)
     assert f"guard {TRUNCATE_TRIGGER} on {TABLE} is DISABLED (tgenabled=D)" in findings
@@ -869,7 +873,9 @@ def test_an_existing_installation_without_the_guard_is_detected_refused_and_upgr
         assert P.audit(c, sep.model) == []
 
     # A downgrade to the previous revision keeps the guard; the upgrade back is clean.
-    env = _env(sep, ALEMBIC_DATABASE_URL=sep.url(sep.model.migrator), ALEMBIC_SET_ROLE=sep.model.owner)
+    # (2026-12-24) e1f2a3b4c5d6's cleanup evidence: discarded only through the documented switch (disposable database)
+    env = _env(sep, ALEMBIC_DATABASE_URL=sep.url(sep.model.migrator), ALEMBIC_SET_ROLE=sep.model.owner,
+               WEESPAS_DOWNGRADE_DISCARD_DATA="e1f2a3b4c5d6")
     r = _run(["-m", "alembic", "downgrade", PREVIOUS], env)
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
     with admin.connect() as c:

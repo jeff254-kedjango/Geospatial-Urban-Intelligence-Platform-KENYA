@@ -592,6 +592,9 @@ CONTACT_VISIBILITY_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("phone_change_notified_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
     # follow-up 2026-12-23: when a confirmation was last cleared (stamped by the database guard; replay protection)
     ("phone_confirmation_cleared_at", "TIMESTAMP WITH TIME ZONE", "DATETIME"),
+    # M17 closure 2026-12-24: the grant generation — bumped by the database guard whenever a confirmation is cleared;
+    # a proof of an older generation can never confirm the row again (core/rls_contact_visibility.py)
+    ("phone_grant_generation", "INTEGER NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
 )
 CONTACT_VISIBILITY_ADDITIVE_DDL: tuple[str, ...] = tuple(
     f"ALTER TABLE shop_subscriptions ADD COLUMN IF NOT EXISTS {name} {pg_type}"

@@ -45,7 +45,9 @@ PENDING_COLUMNS = ("pending_phone", "pending_email", "pending_contact_otp_hash",
                    "pending_contact_expires_at", "pending_contact_kind")
 MIGRATION_ADDED = {"users": ("phone_verified_at", "auth_epoch",
                              # e3f4a5b6c7d8 (WP-C12): a pre-Alembic database cannot carry these either
-                             "shop_presence_visibility", "share_phone_with_shops"),
+                             "shop_presence_visibility", "share_phone_with_shops",
+                             # d0e1f2a3b4c5 (M17-A, 2026-12-24): the chosen language — added by a revision too
+                             "preferred_locale"),
                    "properties": ("verification_status", "verified_at")}
 
 # Users holding a legacy plaintext login code (c9d0e1f2a3b4 must clear exactly these).

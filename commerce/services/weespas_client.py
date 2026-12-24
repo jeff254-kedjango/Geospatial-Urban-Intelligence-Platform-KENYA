@@ -26,12 +26,16 @@ shared http concerns extracted.
 """
 from __future__ import annotations
 
+import logging
+
 from dataclasses import dataclass
 from typing import Iterable, Optional
 
 import httpx
 
 from PE.commerce.core.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 # Cap on how many uuids we send in one call — matches the weespas /commerce/users/lookup
@@ -225,11 +229,58 @@ def location_consent_basis(user_uuid: str, purpose: str = "shop_insights") -> Op
     body = _internal_post("/location-consent/state", {"user_uuid": user_uuid, "purpose": purpose})
     if body is None:
         return None
-    basis = f"{purpose}:{body.get('notice_version')}" if body.get("granted") is True and body.get("notice_version") else None
+    basis = None
+    if body.get("granted") is True and body.get("notice_version"):
+        # M17 closure (2026-12-24): Weespas's word alone is not enough — its SIGNED attestation must verify under
+        # the purpose policy (ops/crypto/purposes.py) and name exactly this account, purpose and notice version
+        claims = verify_location_attestation(body.get("attestation"), user_uuid=user_uuid, purpose=purpose)
+        if claims is not None and claims.get("nv") == body.get("notice_version"):
+            basis = f"{purpose}:{claims['nv']}"
     if len(_LOCATION_CONSENT) >= _LOCATION_CONSENT_MAX:
         _LOCATION_CONSENT.clear()
     _LOCATION_CONSENT[user_uuid] = (now, basis)
     return basis
+
+
+_ATTESTATION_RING = None
+
+
+def _attestation_ring():
+    """The verification ring of attestation.location_consent: Weespas API's PUBLIC key under its ``<kid>.loc`` id
+    (WEESPAS_ATTESTATION_PUBLIC_KEY_PATH / WEESPAS_ATTESTATION_KID). None when not configured (fail closed)."""
+    global _ATTESTATION_RING
+    if _ATTESTATION_RING is None:
+        path, kid = settings.weespas_attestation_public_key_path, settings.weespas_attestation_kid
+        if not path or not kid:
+            return None
+        from cryptography.hazmat.primitives import serialization
+        from PE.ops.crypto import agility as AG, purposes as PU
+        with open(path, "rb") as fh:
+            public = serialization.load_pem_public_key(fh.read())
+        ring = AG.KeyRing(PU.policy(PU.LOCATION_ATTESTATION), production=settings.is_production())
+        ring.add(AG.Key(kid=kid, alg="RS256", public=public))
+        _ATTESTATION_RING = ring
+    return _ATTESTATION_RING
+
+
+def verify_location_attestation(token, *, user_uuid: str, purpose: str):
+    """The verified claims of a location-consent attestation, or None (absent, unconfigured, wrong key, wrong or
+    downgraded algorithm, expired, another account / purpose / audience). Through ops/crypto/agility.verify."""
+    if not isinstance(token, str) or not token or len(token) > 8192:
+        return None
+    ring = _attestation_ring()
+    if ring is None:
+        logger.warning("weespas_client.location_attestation_unverifiable (no attestation key configured)")
+        return None
+    from PE.ops.crypto import agility as AG
+    try:
+        claims = AG.verify(ring, token, audience="commerce", issuer="weespas-api",
+                           options={"require": ["exp", "iat", "sub", "jti"]})
+    except AG.Refused:
+        return None
+    if claims.get("sub") != user_uuid or claims.get("pur") != purpose or claims.get("lca") != "granted":
+        return None
+    return claims
 
 
 def phone_visibility_states(user_uuid: str, shop_ids: Iterable[str]) -> Optional[dict[str, dict]]:

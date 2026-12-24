@@ -339,6 +339,36 @@
    "text": "weespas — home",
    "class": "general",
    "status": "source"
+  },
+  "listing.translation.automatic": {
+   "text": "Automatic translation — view original",
+   "class": "general",
+   "status": "source",
+   "note": "M17 closure (OD-41): listing translations, original first"
+  },
+  "listing.translation.view_original": {
+   "text": "View original",
+   "class": "general",
+   "status": "source",
+   "note": "M17 closure (OD-41): listing translations, original first"
+  },
+  "listing.translation.show": {
+   "text": "Show automatic translation",
+   "class": "general",
+   "status": "source",
+   "note": "M17 closure (OD-41): listing translations, original first"
+  },
+  "listing.translation.seller": {
+   "text": "Translated by the seller",
+   "class": "general",
+   "status": "source",
+   "note": "M17 closure (OD-41): listing translations, original first"
+  },
+  "listing.translation.kept": {
+   "text": "Warranty and legal statements are shown in the seller's own words",
+   "class": "general",
+   "status": "source",
+   "note": "M17 closure (OD-41): listing translations, original first"
   }
  }
 }

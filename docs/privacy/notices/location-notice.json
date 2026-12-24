@@ -1,0 +1,39 @@
+{
+ "_comment": "M17 closure (2026-12-24, assignment §10.1; OD-42): the location notice as a VERSIONED, counsel-ready record. Each statement the person reads (a catalogue message) maps to the code that makes it true, the data it concerns, who receives it, how long it is kept and how it is withdrawn. Status is pending_legal_review: engineering prepared it; no counsel has reviewed it and nothing here is a legal opinion or an approval. tests: weespas/tests/test_m17_location_notice.py.",
+ "notice": "location",
+ "version": "2026-12-23",
+ "code_constant": "weespas/services/location_consent.py:NOTICE_VERSION",
+ "status": "pending_legal_review",
+ "statuses": ["draft", "pending_legal_review", "approved", "superseded"],
+ "review": {"counsel": null, "decision": null, "date": null, "note": "NEEDS OWNER DECISION (OD-42): counsel to be engaged by the Owner"},
+ "history": [
+  {"version": "2026-12-23", "status": "pending_legal_review", "at": "2026-12-24", "by": "engineering (prepared, not reviewed)"}
+ ],
+ "statements": [
+  {"key": "location.notice.body", "claim": "device location is used for nearby property, shop and service results",
+   "code": ["weespas/routers/sessions.py", "weespas/services/location_consent.py"], "data": ["user_sessions.geo_lat", "user_sessions.geo_lng"],
+   "recipients": ["Weespas"], "retention": "until withdrawn or the session ends", "withdrawal": "POST /api/v1/sessions/location-consent decision=revoked deletes it at once",
+   "data_flow_rows": ["L1", "L2", "L5"]},
+  {"key": "location.notice.vpn", "claim": "the VPN stays on; Weespas does not disable or change it",
+   "code": ["weespas-frontend/src/location/consent.ts"], "data": [], "recipients": [], "retention": "n/a", "withdrawal": "n/a",
+   "data_flow_rows": ["L1"]},
+  {"key": "location.notice.vpn_reveal", "claim": "an allowed device location is the device's actual position even behind a VPN",
+   "code": ["weespas-frontend/src/location/consent.ts"], "data": ["user_sessions.geo_lat", "user_sessions.geo_lng"], "recipients": ["Weespas"],
+   "retention": "until withdrawn", "withdrawal": "Turn off device location (settings)", "data_flow_rows": ["L1", "L2"]},
+  {"key": "location.notice.use", "claim": "used only for nearby results, rounded to about 1 km",
+   "code": ["weespas/services/location_consent.py", "commerce/services/shop_views.py", "weespas-frontend/src/api/commerce.ts"],
+   "data": ["user_sessions.geo_lat", "shop_view_events.last_lat"], "recipients": ["Weespas", "Commerce (with the shop_insights choice only)"],
+   "retention": "until withdrawn", "withdrawal": "revocation deletes the stored positions (Weespas and Commerce)", "data_flow_rows": ["L1", "L3"]},
+  {"key": "location.notice.maps", "claim": "OpenStreetMap map tiles see the network address and the map area viewed",
+   "code": ["weespas-frontend/src"], "data": [], "recipients": ["OpenStreetMap tile servers"], "retention": "the tile provider's own policy",
+   "withdrawal": "choose an area manually (no device position is sent)", "data_flow_rows": ["L9"]},
+  {"key": "location.purpose.shop_insights.body", "claim": "while viewing a shop, that shop may see the viewer's neighbourhood (about 1 km)",
+   "code": ["commerce/services/weespas_client.py", "commerce/routers/shop_views.py", "weespas/routers/internal_commerce.py"],
+   "data": ["shop_view_events.last_lat", "shop_view_events.last_lng", "shop_view_events.location_consent_basis"],
+   "recipients": ["the viewed shop (an area label)"], "retention": "until withdrawn", "withdrawal": "DELETE /api/v1/shops/me/view-locations, or revoking shop_insights",
+   "data_flow_rows": ["L3"]},
+  {"key": "location.revoked", "claim": "turning location off deletes the saved location",
+   "code": ["weespas/services/location_consent.py", "weespas/services/commerce_location_client.py"], "data": ["user_sessions.geo_lat", "shop_view_events.last_lat"],
+   "recipients": [], "retention": "deleted at once", "withdrawal": "this is the withdrawal", "data_flow_rows": ["L1", "L3"]}
+ ]
+}

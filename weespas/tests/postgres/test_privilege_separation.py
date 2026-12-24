@@ -196,7 +196,7 @@ def test_an_installed_database_complies_with_the_model(separated):
         assert len(owners) >= 30 and set(owners.values()) == {separated.model.owner}
         assert c.execute(text("SELECT rolcanlogin FROM pg_roles WHERE rolname = :r"),
                          {"r": separated.model.owner}).scalar() is False
-        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "e1f2a3b4c5d6"   # (M17 head)
+        assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == "f2a3b4c5d6e7"   # (M17 head)
         fn_owners = {r[0] for r in c.execute(text("""SELECT pg_get_userbyid(p.proowner) FROM pg_trigger t
                      JOIN pg_proc p ON p.oid = t.tgfoid JOIN pg_class k ON k.oid = t.tgrelid
                      WHERE NOT t.tgisinternal AND k.relnamespace = 'public'::regnamespace"""))}
@@ -494,9 +494,9 @@ def test_production_start_up_refuses_an_unmigrated_or_unguarded_database(fresh_s
     with eng.begin() as c:
         c.execute(text("UPDATE alembic_version SET version_num = 'd7e8f9a0b1c2'"))
     r = _boot(sep)
-    assert r.returncode == 3 and "requires e1f2a3b4c5d6" in r.stdout, r.stdout[-2000:]      # (2026-12-23: M17 head)
+    assert r.returncode == 3 and "requires f2a3b4c5d6e7" in r.stdout, r.stdout[-2000:]      # (2026-12-23: M17 head)
     with eng.begin() as c:
-        c.execute(text("UPDATE alembic_version SET version_num = 'e1f2a3b4c5d6'"))
+        c.execute(text("UPDATE alembic_version SET version_num = 'f2a3b4c5d6e7'"))
         c.execute(text("ALTER TABLE payment_ledger DISABLE TRIGGER trg_payment_ledger_no_update"))
     r = _boot(sep)
     assert r.returncode == 3 and "trg_payment_ledger_no_update on payment_ledger is DISABLED" in r.stdout
@@ -652,7 +652,10 @@ def test_a_previous_release_database_moves_into_the_model(pg_cluster, releases):
             # existing user receives their fail-closed defaults (pseudonymous presence, phone not shared)
             added = {t: {k: row[k] for k in row if k not in old}
                      for t in before for old, row in zip(before[t], after[t])}
-            assert added == {"users": {"shop_presence_visibility": "pseudonymous", "share_phone_with_shops": False},
+            # (2026-12-24) + M17's preferred_locale (d0e1f2a3b4c5): NULL for an existing user — no language chosen,
+            # the en-KE fallback applies; it is never inferred
+            assert added == {"users": {"shop_presence_visibility": "pseudonymous", "share_phone_with_shops": False,
+                                       "preferred_locale": None},
                              "payment_intent": {}, "payment_ledger": {}, "notification_audit": {}}
             assert P.audit(c, sep.model) == []
         rt = create_engine(sep.url(sep.app))

@@ -28,10 +28,11 @@ from sqlalchemy.orm import sessionmaker
 from PE.ops.db import privileges as P
 
 from .test_privilege_separation import _boot, _drop, _env, _migrate, _run, fresh_separated  # noqa: F401
+from .rewind import remove_m17_objects
 
 # MEMOS is this revision; TREE_HEAD is the head of the whole tree (the shop floor's verified authority, H13-SF,
 # follows memos).
-MEMOS, PREVIOUS, TREE_HEAD = "f4a5b6c7d8e9", "e3f4a5b6c7d8", "e1f2a3b4c5d6"   # (2026-12-23: the head moved — M17)
+MEMOS, PREVIOUS, TREE_HEAD = "f4a5b6c7d8e9", "e3f4a5b6c7d8", "f2a3b4c5d6e7"   # (2026-12-23: the head moved — M17)
 TABLES = ("memos", "memo_dismissals")
 
 
@@ -96,6 +97,7 @@ def test_an_upgraded_database_equals_a_fresh_one_and_the_revision_is_idempotent(
         c.execute(text("DROP TABLE memo_dismissals"))
         c.execute(text("DROP TABLE memos"))
         c.execute(text(f"UPDATE alembic_version SET version_num = '{PREVIOUS}'"))
+        remove_m17_objects(c)                                    # (2026-12-24) the later revisions' objects too
     assert _boot(upgraded).returncode == 3                          # this release refuses the previous schema
     r = _migrate(upgraded, "upgrade")
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
@@ -116,6 +118,7 @@ def test_an_upgraded_database_equals_a_fresh_one_and_the_revision_is_idempotent(
     # completes and changes nothing
     with create_engine(upgraded.admin_url).begin() as c:
         c.execute(text(f"UPDATE alembic_version SET version_num = '{PREVIOUS}'"))
+        remove_m17_objects(c)                                    # (2026-12-24) the later revisions' objects too
     r = _migrate(upgraded, "upgrade")
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
     assert _shape(upgraded) == _shape(fresh)

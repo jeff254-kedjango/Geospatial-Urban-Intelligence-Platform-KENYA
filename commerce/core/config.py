@@ -196,6 +196,10 @@ class Settings(BaseSettings):
     # weespas_url (one process serves both, as in every development stack). Production refuses a separate authority
     # without it: every receipt, order notice and contact lookup would go to a process that does not serve them.
     weespas_internal_url: str = ""
+    # M17 closure (2026-12-24): the Weespas API's PUBLIC key that signs location-consent attestations (key id
+    # "<DB_ASSERTION_KID>.loc"). Unset: no attestation verifies, so no viewer position is ever stored (fail closed).
+    weespas_attestation_public_key_path: str = ""
+    weespas_attestation_kid: str = ""
     session_authority_mode: str = "required"
     session_authority_connect_timeout_s: float = 0.5
     session_authority_timeout_s: float = 1.5

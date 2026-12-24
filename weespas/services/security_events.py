@@ -30,6 +30,11 @@ def _clean(detail: Optional[dict]) -> dict:
     return out
 
 
+def _aware(dt: datetime) -> datetime:
+    """A stored time with its zone: SQLite returns it without one, and every time here is written in UTC."""
+    return dt if dt is None or dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
 def record(db: Session, *, source: str, kind: str, severity: str, fingerprint: str, subject: Optional[str] = None,
            detail: Optional[dict] = None, occurred_at: Optional[datetime] = None, alert: bool = True) -> SecurityEvent:
     """One occurrence: an append-only event and (``alert``) the alert of its fingerprint — opened, counted or
@@ -53,7 +58,7 @@ def record(db: Session, *, source: str, kind: str, severity: str, fingerprint: s
     else:
         reopened = alert.state == "resolved"
         alert.occurrences += 1
-        alert.last_seen_at = max(alert.last_seen_at, at)
+        alert.last_seen_at = max(_aware(alert.last_seen_at), _aware(at))
         alert.last_event_id = ev.id
         if reopened:
             alert.state, alert.resolved_at = "open", None

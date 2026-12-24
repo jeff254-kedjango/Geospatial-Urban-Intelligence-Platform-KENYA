@@ -5,9 +5,9 @@ id = "M18"
 title = "Weespas Mobile, Desktop, Product Experience and Platform Control Plane"
 objective = "Proposed extension — scope, work packages and design decisions: docs/product/roadmap-m13-m23.md#m18. Not started."
 planning = "proposed"
-depends_on = ["M13", "M16"]
+depends_on = ["M13", "M17"]   # 2026-12-24: re-pointed from M16 (Owner direction 2026-12-23 "M16 is executed LAST"; 2026-12-24 "start on M18 next") — 07 §1
 mentions = ["M18"]
-design_docs = ["docs/product/roadmap-m13-m23.md", "docs/product/implementation-plan-m13-m23.md"]
+design_docs = ["docs/product/roadmap-m13-m23.md", "docs/product/implementation-plan-m13-m23.md", "docs/product/business-suite.md"]
 implementation_records = []
 criteria_spec = "docs/product/roadmap-m13-m23.md#m18 — Acceptance approach (PROPOSED, requires Owner approval)"
 
@@ -334,3 +334,87 @@ added = "2026-12-19"
 [criteria.check]
 type = "evidence"
 threshold = "NEEDS OWNER DECISION"
+
+[[sources]]
+doc = "docs/product/business-suite.md"
+note = "Weespas Business Suite (Owner direction 2026-12-24): modules of this milestone, PROPOSED criteria (OD-46)"
+
+[[spec_ids]]
+doc = "docs/product/business-suite.md"
+pattern = 'AC-18BS-\d+'
+
+[[work_packages]]
+id = "M18-BS1"
+title = "Business Suite: module registry and per-business enablement (progressive adoption)"
+
+[[work_packages]]
+id = "M18-BS2"
+title = "Business Suite: POS, Sales and Inventory workspace on Desktop and Mobile"
+
+[[work_packages]]
+id = "M18-BS3"
+title = "Business Suite: Owner and Manager operational dashboards"
+
+[[work_packages]]
+id = "M18-BS4"
+title = "Business Suite: transparent module pricing shown before enablement"
+
+[[criteria]]
+id = "AC-18BS-1"
+statement = "A business enables and disables each module; a disabled module's API refuses (backend), its data stays intact, and enabling it grants no permission by itself"
+source = "business-suite.md §5 (Owner direction 2026-12-24) — PROPOSED, requires Owner approval (OD-46)"
+work_package = "M18-BS1"
+class = "engineering"
+gate = "blocking"
+added = "2026-12-24"
+[criteria.check]
+type = "unspecified"
+threshold = "as proposed in business-suite.md §5 — PROPOSED, requires Owner approval (OD-46); no check is designed"
+
+[[criteria]]
+id = "AC-18BS-2"
+statement = "Every module and its permissions appear in the capability register with intended user, surface and acceptance evidence; none is backend-only"
+source = "business-suite.md §5 (Owner direction 2026-12-24) — PROPOSED, requires Owner approval (OD-46)"
+work_package = "M18-BS1"
+class = "engineering"
+gate = "blocking"
+added = "2026-12-24"
+[criteria.check]
+type = "unspecified"
+threshold = "as proposed in business-suite.md §5 — PROPOSED, requires Owner approval (OD-46); no check is designed"
+
+[[criteria]]
+id = "AC-18BS-3"
+statement = "A new business runs a day of sales on POS + Inventory alone (Desktop and Mobile), with stock and receipts consistent across both surfaces"
+source = "business-suite.md §5 (Owner direction 2026-12-24) — PROPOSED, requires Owner approval (OD-46)"
+work_package = "M18-BS2"
+class = "engineering"
+gate = "blocking"
+added = "2026-12-24"
+[criteria.check]
+type = "unspecified"
+threshold = "as proposed in business-suite.md §5 — PROPOSED, requires Owner approval (OD-46); no check is designed"
+
+[[criteria]]
+id = "AC-18BS-4"
+statement = "Owner and Manager dashboards show sales and stock figures equal to the underlying records; Staff see only what their duty profile allows"
+source = "business-suite.md §5 (Owner direction 2026-12-24) — PROPOSED, requires Owner approval (OD-46)"
+work_package = "M18-BS3"
+class = "engineering"
+gate = "blocking"
+added = "2026-12-24"
+[criteria.check]
+type = "unspecified"
+threshold = "as proposed in business-suite.md §5 — PROPOSED, requires Owner approval (OD-46); no check is designed"
+
+[[criteria]]
+id = "AC-18BS-5"
+statement = "A module's price and inclusions are shown before enablement; nothing is charged without an Owner-approved fee schedule"
+source = "business-suite.md §5 (Owner direction 2026-12-24) — PROPOSED, requires Owner approval (OD-46)"
+work_package = "M18-BS4"
+class = "engineering"
+gate = "blocking"
+added = "2026-12-24"
+[criteria.check]
+type = "unspecified"
+threshold = "as proposed in business-suite.md §5 — PROPOSED, requires Owner approval (OD-46); no check is designed"

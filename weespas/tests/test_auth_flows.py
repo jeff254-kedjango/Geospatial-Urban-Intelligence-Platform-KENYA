@@ -981,6 +981,25 @@ def test_password_guessing_is_throttled_per_account(ctx, monkeypatch):
     assert attempt(bystander, PASSWORD).status_code == 200  # other accounts unaffected
 
 
+def test_an_attacker_driving_failures_cannot_lock_the_owner_out_of_the_recovery_path(ctx, monkeypatch):
+    """M17 closure, AC-17C-5 (lock-out resistance): a stranger exhausting the victim's PASSWORD attempts blocks only
+    that channel; the owner signs in through the documented recovery path — a code sent to the owner's own phone —
+    and is in. No automated response disables the account."""
+    monkeypatch.setattr(settings, "login_max_failures", 3)
+    with ctx.SM() as db:
+        victim = make_user(db)
+        email, phone, uid = victim.email, victim.phone, victim.id
+    for i in range(6):                                              # the attacker, well past the limit
+        ctx.client.post(f"{API}/auth/login", json={"email": email, "password": f"attacker-{i}"})
+    assert ctx.client.post(f"{API}/auth/login", json={"email": email, "password": PASSWORD}).status_code == 429
+    asked = ctx.client.post(f"{API}/auth/login", json={"phone": phone})
+    assert asked.status_code == 200, asked.text
+    owner = ctx.client.post(f"{API}/auth/verify-otp", json={"phone": phone, "otp": _last_code(ctx, phone)})
+    assert owner.status_code == 200 and owner.json()["token"]
+    with ctx.SM() as db:
+        assert db.query(User).filter(User.id == uid).one().is_active   # never deactivated by the attack
+
+
 def test_successful_login_clears_the_password_failure_count(ctx, monkeypatch):
     monkeypatch.setattr(settings, "login_max_failures", 3)
     with ctx.SM() as db:

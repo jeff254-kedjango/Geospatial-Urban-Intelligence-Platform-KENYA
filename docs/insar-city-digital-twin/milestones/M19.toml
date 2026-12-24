@@ -7,7 +7,7 @@ objective = "Proposed extension — scope, work packages and design decisions: d
 planning = "proposed"
 depends_on = ["M18"]
 mentions = ["M19"]
-design_docs = ["docs/product/roadmap-m13-m23.md", "docs/product/implementation-plan-m13-m23.md"]
+design_docs = ["docs/product/roadmap-m13-m23.md", "docs/product/implementation-plan-m13-m23.md", "docs/product/business-suite.md"]
 implementation_records = []
 criteria_spec = "docs/product/roadmap-m13-m23.md#m19 — Acceptance approach (PROPOSED, requires Owner approval)"
 
@@ -274,3 +274,59 @@ added = "2026-12-19"
 [criteria.check]
 type = "unspecified"
 threshold = "as proposed in the implementation plan — PROPOSED, requires Owner approval (OD-46, OD-62); no check is designed"
+
+[[sources]]
+doc = "docs/product/business-suite.md"
+note = "Weespas Business Suite (Owner direction 2026-12-24): modules of this milestone, PROPOSED criteria (OD-46)"
+
+[[spec_ids]]
+doc = "docs/product/business-suite.md"
+pattern = 'AC-19BS-\d+'
+
+[[work_packages]]
+id = "M19-BS1"
+title = "Business Suite: CRM that honours contact-visibility consent"
+
+[[work_packages]]
+id = "M19-BS2"
+title = "Business Suite: customer support cases"
+
+[[work_packages]]
+id = "M19-BS3"
+title = "Business Suite: projects and tasks"
+
+[[criteria]]
+id = "AC-19BS-1"
+statement = "CRM customer records and segments never show a contact detail the customer has not made visible to that shop"
+source = "business-suite.md §5 (Owner direction 2026-12-24) — PROPOSED, requires Owner approval (OD-46)"
+work_package = "M19-BS1"
+class = "engineering"
+gate = "blocking"
+added = "2026-12-24"
+[criteria.check]
+type = "unspecified"
+threshold = "as proposed in business-suite.md §5 — PROPOSED, requires Owner approval (OD-46); no check is designed"
+
+[[criteria]]
+id = "AC-19BS-2"
+statement = "A support case is linked to its order or conversation, visible only to the business's permitted staff, and its outcome is recorded"
+source = "business-suite.md §5 (Owner direction 2026-12-24) — PROPOSED, requires Owner approval (OD-46)"
+work_package = "M19-BS2"
+class = "engineering"
+gate = "blocking"
+added = "2026-12-24"
+[criteria.check]
+type = "unspecified"
+threshold = "as proposed in business-suite.md §5 — PROPOSED, requires Owner approval (OD-46); no check is designed"
+
+[[criteria]]
+id = "AC-19BS-3"
+statement = "Tasks are assigned only to members of the business, respect duty profiles, and link to their order or purchase"
+source = "business-suite.md §5 (Owner direction 2026-12-24) — PROPOSED, requires Owner approval (OD-46)"
+work_package = "M19-BS3"
+class = "engineering"
+gate = "blocking"
+added = "2026-12-24"
+[criteria.check]
+type = "unspecified"
+threshold = "as proposed in business-suite.md §5 — PROPOSED, requires Owner approval (OD-46); no check is designed"

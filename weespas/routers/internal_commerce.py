@@ -158,6 +158,10 @@ class PhoneVisibilityEvent(BaseModel):
     subscription_ref: Optional[str] = Field(default=None, pattern=_ID)
     notice_version: Optional[str] = Field(default=None, min_length=1, max_length=32, pattern="^[A-Za-z0-9._\\-]+$")
     accepted_at: Optional[datetime] = None
+    # M17 closure (2026-12-24): what the signed proof is bound to besides the subscription — the row's current grant
+    # generation and the shop's business (Commerce's own record; the proof is useless against another row)
+    grant_generation: Optional[int] = Field(default=None, ge=0, le=10_000_000)
+    business_id: Optional[str] = Field(default=None, pattern=_ID)
 
 
 @router.post("/phone-visibility/events", dependencies=[Depends(require_commerce_service)])
@@ -170,8 +174,10 @@ def phone_visibility_event(event: PhoneVisibilityEvent, db: Session = Depends(ge
     elif not event.shop_id:
         raise HTTPException(status_code=422, detail="shop_id is required")
     elif event.kind == contact_visibility.GRANTED:
-        if not event.subscription_ref or not event.notice_version or event.accepted_at is None:
-            raise HTTPException(status_code=422, detail="a grant names its subscription, notice version and time")
+        if (not event.subscription_ref or not event.notice_version or event.accepted_at is None
+                or event.grant_generation is None or not event.business_id):
+            raise HTTPException(status_code=422, detail="a grant names its subscription, notice version, time, "
+                                                        "grant generation and business")
         status = contact_visibility.grant(
             db, user_id=event.user_uuid, shop_id=event.shop_id, shop_name=event.shop_name,
             subscription_ref=event.subscription_ref, notice_version=event.notice_version,
@@ -185,7 +191,8 @@ def phone_visibility_event(event: PhoneVisibilityEvent, db: Session = Depends(ge
     if status == contact_visibility.ST_GRANTED:
         answer["statement"] = db_assertions.phone_visibility_statement(
             kind="granted", user_id=event.user_uuid, shop_id=event.shop_id, subscription_ref=event.subscription_ref,
-            notice_version=event.notice_version)
+            notice_version=event.notice_version, grant_generation=event.grant_generation,
+            business_id=event.business_id)
     elif status == contact_visibility.ST_NOTED:
         answer["statement"] = db_assertions.phone_visibility_statement(kind="rule_change", user_id=event.user_uuid)
     if answer.get("statement") is None:
@@ -220,7 +227,14 @@ def location_consent_state(body: LocationConsentStateRequest, db: Session = Depe
     before it stores a signed-in viewer's position (shop_insights). Only the account's own record counts; no
     location is in the request or the answer."""
     from PE.weespas.services import location_consent as LC
-    return LC.granted_for_user(db, purpose=body.purpose, user_id=body.user_uuid)
+    out = LC.granted_for_user(db, purpose=body.purpose, user_id=body.user_uuid)
+    if out["granted"]:
+        # M17 closure: the SIGNED, short-lived attestation Commerce verifies before it stores anything
+        att = db_assertions.location_consent_attestation(user_id=body.user_uuid, purpose=body.purpose,
+                                                         notice_version=out["notice_version"])
+        if att:
+            out["attestation"] = att
+    return out
 
 
 class FullSubject(BaseModel):

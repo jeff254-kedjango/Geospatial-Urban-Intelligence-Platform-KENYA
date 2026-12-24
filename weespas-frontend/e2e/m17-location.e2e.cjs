@@ -117,7 +117,9 @@ for (const [name, vp] of Object.entries(VIEWPORTS)) {
     }
     await expect(options.nth(4)).toContainText('Amharic — አማርኛ');
     await page.screenshot({ path: path.join(SHOTS, `a1-selector-${name}.png`) });
-    await options.nth(1).click();                                                               // refused: unreviewed
+    // (closure 2026-12-24) force: Playwright will not click an aria-disabled element at all — the click is delivered
+    // so the APP's refusal is what is tested (the page stays en-KE below)
+    await options.nth(1).click({ force: true });                                                // refused: unreviewed
     await page.keyboard.press('Escape');
     await page.reload();
     await expect(page.locator('html')).toHaveAttribute('lang', 'en-KE');

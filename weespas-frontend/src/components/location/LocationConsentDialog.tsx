@@ -3,7 +3,7 @@
 // is called only after "Allow location". Every sentence is a catalogue message (translated; protected class privacy)
 // and maps to a row of docs/insar-city-digital-twin/m17/m17-location-data-flow.md.
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { useAuth } from '../../context/AuthContext';
 import { useI18n } from '../../i18n/I18nProvider';
 import {

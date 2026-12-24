@@ -73,3 +73,14 @@ consent model, the account locale and OTP integration, the inventory, the protot
 **Mechanical churn noted (not reverted):** the `a1477e5` diff of `weespas/services/property_service.py` (≈ 2 100
 lines) is line endings only (CRLF / a lone CR → LF) plus trailing whitespace: `git diff -w --ignore-cr-at-eol
 46778b2 a1477e5 -- weespas/services/property_service.py` is empty. `weespas/models/property.py`: trailing whitespace only.
+
+## Closure round — 2026-12-24 (M17 — Final Integration, Security Hardening and Testing Readiness)
+
+Source-level findings, corrections, pre-existing defects fixed and the six Commerce candidates resolved:
+[m17-closure-findings.md](m17-closure-findings.md). Runbooks: [operational](m17-operational-runbooks.md) ·
+[tests](m17-test-runbook.md). Decisions: owner-decision register "Update — 2026-12-24 (M17 closure)" (OD-41 decided by
+the Owner's direction; OD-63, OD-64 opened; OD-40, OD-42 – OD-45 materials prepared). New this round: the single-use,
+generation-bound phone-grant proof (§6), the H17 review workflow and catalogue (§5, migration `f2a3b4c5d6e7` on the
+single head), crypto agility on the location attestation (§7), the architectural AI gate (§8), the translation review
+ledger and OD-41 listing translations (§9), log redaction and notice versioning (§10), the adaptive-security engine
+(§11). Results: [STATUS.md](../milestones/STATUS.md#M17) only.

@@ -1,53 +1,49 @@
-# M17 — acceptance traceability matrix (follow-up of 2026-12-23, tree `a1477e5` + working changes)
+# M17 — acceptance traceability matrix (closure of 2026-12-24, tree `dbb3789` + working changes)
 
 > Status: [`STATUS.md`](../milestones/STATUS.md#M17) (generated) — the ONLY place results live. This matrix is a
 > static trace from each criterion (the milestone file's own ids and wording, [24 §2.4 – §5.4](../24-m17-regional-accessibility-adaptive-security-pq-agility.md);
-> AC-17H-1 from the implementation plan) to its implementation, enforcement point, boundary, user-visible surface,
-> automated tests, required human review and remaining limitation.
+> AC-17H-1 from the implementation plan) to its implementation, enforcement point, tests and remaining limitation.
+> The **Result** column copies the audit tool's state on this tree at the time of writing (content-bound: a later
+> change of a criterion's paths makes it STALE); the tool, not this table, is authoritative.
 >
-> **Honest status: 0 of 27 blocking engineering criteria are PASS. Every test named below is NOT RUN on this tree**
-> (the host's memory pressure stopped the last runs; this follow-up deliberately ran no test). The 4 external
-> criteria (AC-17A-4, AC-17B-4, AC-17C-8, AC-17D-7) are NOT VERIFIED / NEEDS OWNER DECISION. Implementation progress
-> ≠ test execution ≠ security verification ≠ Owner acceptance; nothing here is any of the last three.
+> Statuses: PASS · FAIL · PARTIAL (built, scope gap stated — the tool may still say PASS for what is wired) · NOT RUN
+> (no automated check exists yet) · PENDING HUMAN REVIEW · NOT VERIFIED (external). Implementation progress ≠ test
+> execution ≠ security verification ≠ Owner acceptance; nothing here is any of the last three.
 
-Legend — **Impl.**: DONE (the mechanism exists end to end) · PART (exists, scope gap stated) · NONE. **Test**: the
-automated check wired in `M17.toml` (all NOT RUN).
+| Criterion | Result (tool, 2026-12-24) | Implementation → enforcement point | Tests | Human / Owner | Remaining limitation |
+|---|---|---|---|---|---|
+| AC-17A-1 selector beside logo, five rows, a11y, pixel-unchanged | **PASS** (10 / 10, real built app on phone / tablet / desktop) | `LanguageSelector.tsx` in `Navbar.tsx` | vitest `LanguageSelector.test.tsx`; browser `m17-location.e2e.cjs` | — | no logo pixel-diff recorded |
+| AC-17A-2 chosen before sign-in, survives, never inferred | **PASS** (20 / 20) | `I18nProvider.tsx`; `PUT /api/v1/me/locale` | vitest + LA-1 | — | no dedicated scan for IP / GPS inference (absence of any path) |
+| AC-17A-3 0 untranslated keys, 0 hard-coded strings per screen | **PASS** (19 / 19) as wired · PARTIAL in scope | catalogue completeness; hard-coded ratchet (now Vite-native — the build's type check passes) | CAT-1; `hardcoded.test.ts` | — | 2 287 literal strings in 198 files remain (ratcheted, none added); the twin client does not use the catalogue |
+| AC-17A-4 protected text human-reviewed | **PENDING HUMAN REVIEW** (external) | review ledger `i18n/review.py` (language + subject reviewers, versions, history); release gate on the ledger; production renders only approved text | RV-1 … RV-7 (PASS in targeted run) | **OD-40** reviewers | only en-KE ships; every other text is a machine draft |
+| AC-17A-5 formatting, plurals, Ethiopic | **PASS** (17 / 17) as wired · PARTIAL | `catalogue.ts` (Intl), plural categories | CAT-5 | — | no glyph-rendering evidence on reference clients |
+| AC-17A-6 translated listing shows original, provenance | **PASS** (14 / 14) | OD-41 decided (Owner direction 2026-12-24): `services/listing_translation.py`, `routers/listing_translations.py`, `listing_translations` (RLS, append-only), `ListingTranslation.tsx` | LT-1 … LT-8 (SQLite + PostgreSQL); vitest | translation provider (production: originals only) | browser journey not recorded |
+| AC-17A-7 offline messages in stored language | **PASS** (32 / 32) as wired · PARTIAL | OTP / receipt / order / phone-visibility notifications from the catalogue | LA-2, LA-3 | OD-40 for non-source production text | push / WhatsApp adapters are fakes |
+| AC-17A-8 sixth locale by catalogue only | **PASS** (17 / 17) | locales are files | CAT-4 | — | — |
+| AC-17B-1 0 geolocation calls before Allow | **PASS** (12 / 12, instrumented browser, permission pre-granted and not) | `location/consent.ts`; dialog import fixed (`react-router`) | vitest `consent.test.tsx`; browser | — | — |
+| AC-17B-2 Not now / manual keep journeys usable | **NOT RUN** (no check wired) | dialog choices; manual areas | browser spec exists, not wired | — | wire the journey check |
+| AC-17B-3 VPN statements, every locale, reviewed | **NOT RUN** · PENDING HUMAN REVIEW | `location.notice.*` (privacy class) | — | OD-40 / OD-42 | translations unreviewed |
+| AC-17B-4 notice ↔ data-flow trace, counsel | **PENDING HUMAN REVIEW** (external) | `docs/privacy/notices/location-notice.json` (versioned; statement → code / data / recipients / retention / withdrawal) | LN-1 … LN-4 (PASS in targeted run) | **counsel (OD-42)** | `pending_legal_review` |
+| AC-17B-5 0 precise coordinates in logs / analytics | **PASS** (47 / 47) as wired · PARTIAL | server coarsening; access-log redaction (both services); client coarsens URLs | LB-2; TestM17Coarsening; `test_log_redaction.py` | — | no scan of a recorded journey's logs / analytics yet |
+| AC-17B-6 revocation stops collection, retention honoured | **PASS** (37 / 37) | revocation deletes positions (all sessions; Commerce); ties resolve to the withdrawal | LB-4, LB-4b, LB-5; TestM17PositionNeedsConsent | — | retention of consented positions: OD-24 |
+| AC-17B-7 no location disclosure without authority | **PASS** (16 / 16) as wired · PARTIAL | `/sessions/geo`, heartbeat refuse without a grant; Commerce stores only on a VERIFIED attestation | LB-1, LB-3, LB-6, LB-7; LA-1 … LA-5 | — | no access test over the whole route inventory |
+| AC-17C-1 each credential reaches only its purpose | **NOT RUN** (no check wired) | role models; drift layer 1 every scan | privilege suites (not wired here) | — | cross-database credential matrix test not written |
+| AC-17C-2 compromise of one compartment yields 0 others | **NOT RUN** | — | — | — | drills not built |
+| AC-17C-3 key rotation / revocation drills | **NOT RUN** | key ring; LA-5 revocation | CA-3 | — | no drill on live key classes |
+| AC-17C-4 detection per abuse case | **NOT RUN** · PARTIAL | security events / alerts; drift; AI denials; adaptive simulation records | SS, RT | OD-43 (false-positive rate) | abuse-case ↔ control mapping not complete |
+| AC-17C-5 proportionate, lock-out resistant responses | **PASS** (74 / 74) | `services/adaptive_security.py` + DB rules; lock-out resistance on the real auth flow | AS-1 … AS-7; auth flows; SM-6 / SM-7 | **OD-43** thresholds | shipped policy monitors only (simulation) |
+| AC-17C-6 isolation and byte-identical recovery | **NOT RUN** | — | — | — | drills not built |
+| AC-17C-7 AI conformance or NOT APPLICABLE | **PASS** (20 / 20) | NOT APPLICABLE with evidence; runtime; architectural gate | AIG, AIA, RT | — | no live AI path exists |
+| AC-17C-8 independent assessment | **NOT VERIFIED** (external) | — | — | **OD-44** | external |
+| AC-17D-1 inventory covers 100 % | **PASS** (3 / 3) | inventory + scan (new rows: attestation, adaptive HMAC) | INV-1 | — | deployed-host libraries not scanned |
+| AC-17D-2 assessed per category | **PASS** (3 / 3) | inventory rows (quantum classes normalised) | INV-2 | — | — |
+| AC-17D-3 versioned identifiers, 0 code change to migrate | **NOT RUN** · PARTIAL | `ops/crypto/purposes.py` — the location attestation migrates by policy version + keys | LA, purposes tests | OD-45 | key-establishment hop not built; other purposes not integrated |
+| AC-17D-4 downgrade refused | **PASS** (7 / 7) | `agility.verify` — now on a live path (Commerce attestation) | CA-1/2/4; LA-2 | — | — |
+| AC-17D-5 PQ prototypes measured | **NOT RUN** | `dev/pq/prototype.py` (isolated) | — | — | measurements not recorded |
+| AC-17D-6 rotation / revocation / rollback | **PASS** (7 / 7) as wired · PARTIAL | key ring + versioned policies | CA-2, CA-3 | OD-45 | no production purpose migrated |
+| AC-17D-7 nothing PQ in production without review | **NOT VERIFIED** (external) | `check_production` refuses experimental algorithms | CA-5 | **OD-44 / OD-45** | external |
+| AC-17H-1 scheduled drift control, every database, alerts | **PASS** (28 / 28) | `ops/db/drift.py` (8 statuses, review workflow, reference baselines) → Celery beat → store | DR-1 … DR-15; SS-1 … SS-9; SM-1 … SM-7 | **OD-63** reviewers; Owner provisions inspectors | every real baseline `pending_review` until reviewed |
 
-| Criterion | Impl. | Implementation → runtime enforcement point | Boundary | User-visible | Tests (NOT RUN) | Human / Owner | Remaining limitation |
-|---|---|---|---|---|---|---|---|
-| AC-17A-1 selector beside logo, five rows, a11y, pixel-unchanged | PART | `LanguageSelector.tsx` in `Navbar.tsx` after the logo link | frontend | yes | `LanguageSelector.test.tsx`; browser `m17-location.e2e.cjs` | — | no logo pixel-diff recorded |
-| AC-17A-2 chosen before sign-in, survives, never inferred | DONE | `I18nProvider.tsx` (device → account); `PUT /api/v1/me/locale` (`routers/me.py`, catalogue-validated) | Weespas API | yes (selector, profile setting) | `LanguageSelector.test.tsx`; `test_m17_location_and_locale.py` LA-1 | — | code-scan for IP / GPS inference is the absence of any such path (no dedicated scan test) |
-| AC-17A-3 0 untranslated keys, 0 hard-coded strings per screen | PART | catalogue completeness (`python -m PE.i18n.check`); hard-coded scan + ratchet (`hardcoded.ts`, baseline) | build | partly | `i18n/tests/test_catalogues.py`; `hardcoded.test.ts` | — | **2 287 literal strings in 198 files are not converted** (ratcheted); only the selector, location dialog, privacy page and profile language setting are inventoried at 0; the twin client does not use the catalogue yet |
-| AC-17A-4 protected text human-reviewed | gate DONE | release gate `python -m PE.i18n.check --release`; production `t()` never returns an unreviewed protected translation | build + runtime | — | `test_catalogues.py` CAT-3 / CAT-6 | **OD-40: named reviewers** | every non-source message is a machine draft; only en-KE ships |
-| AC-17A-5 formatting, plurals, Ethiopic | PART | `catalogue.ts` (Intl), `i18n/__init__.py` plural categories; Ethiopic font stack | frontend + server | yes | `test_catalogues.py` CAT-5 | — | no glyph-rendering evidence on reference clients; currency / measurement table not exercised in a browser |
-| AC-17A-6 translated listing shows original, provenance | NONE | — | — | — | — | **OD-41** (safe default: originals only — in force) | not built (blocked on OD-41) |
-| AC-17A-7 offline messages in stored language | PART | `sms_service.otp_message`; receipt / order / phone-visibility notifications via `services/i18n_text.py` | Weespas services | yes (SMS, inbox) | `test_m17_location_and_locale.py` LA-2, LA-3 | reviewers (OD-40) for non-source text in production | push / WhatsApp adapters are fakes; security notices other than OTP are not yet catalogue messages |
-| AC-17A-8 sixth locale by catalogue only | DONE | locales ARE the files (`i18n/catalogues`) | build | — | CAT-4 | — | — |
-| AC-17B-1 0 geolocation calls before Allow | DONE | silent reads removed; every caller names its purpose (`location/consent.ts`); passive mounts never prompt | frontend | yes | `consent.test.tsx`; browser `m17-location.e2e.cjs` | — | — |
-| AC-17B-2 Not now / manual keep journeys usable | DONE | dialog choices; `AREAS` manual centres | frontend | yes | browser `m17-location.e2e.cjs` | — | area list is a fixed set (no geocoder) |
-| AC-17B-3 VPN statements, every locale, reviewed | PART | catalogue messages `location.notice.*` (class privacy) | frontend | yes | `consent.test.tsx`, browser | **OD-40 / OD-42** wording review | translations unreviewed |
-| AC-17B-4 notice ↔ data-flow trace, counsel | trace DONE | `m17-location-data-flow.md` | docs | — | — | **counsel (OD-42)** | external |
-| AC-17B-5 0 precise coordinates in logs / analytics | PART | server coarsening at 2 decimals: `/sessions/geo`, the Commerce heartbeat, and (follow-up) new `search_logs` centres (`analytics_service.log_search`) | Weespas, Commerce | — | LB-2, LB-11; `test_shop_views.py` TestM17Coarsening | — | historical `search_logs` centres are NOT altered (mixed provenance — not established as browser-derived); nearby-search coordinates are still query parameters (access logs); no log scan of a journey |
-| AC-17B-6 revocation stops collection, retention honoured | DONE | `location_consent.record` (all sessions of the account; positions deleted); Commerce `DELETE /shops/me/view-locations` + heartbeat self-clear; historical cleanup (Weespas `e1f2a3b4c5d6`, Commerce `_apply_m17_location_cleanup`) | Weespas + Commerce DB | yes (Turn off) | LB-4, LB-5, LB-8, LB-10; `test_live_viewers.py` TestM17PositionNeedsConsent; `test_m17_security_store.py` SM-2 | — | the retention schedule for consented positions is OD-24 (session lifetime) |
-| AC-17B-7 no location disclosure without authority | PART | `/sessions/geo` and the Commerce heartbeat refuse / drop positions without a current grant (account-verified for shop_insights via `/internal/commerce/location-consent/state`); `ck_shop_view_location_needs_basis` | Weespas API + Commerce DB | — | LB-1, LB-3, LB-6, LB-7, LB-9; TestM17PositionNeedsConsent | — | no access test over the whole route inventory |
-| AC-17C-1 each credential reaches only its purpose | PART | role models + assertion purposes (`m17-compartment-map.md`); drift layer 1 audits them every scan | DB | — | existing privilege-separation suites; `test_m17_drift_postgres.py` | — | the cross-database credential matrix test is not written |
-| AC-17C-2 compromise of one compartment yields 0 others | NONE | — | — | — | — | — | drills not built |
-| AC-17C-3 key rotation / revocation drills | PART | `ops/crypto/agility.py` key ring; `ops/db` assertion-key revoke | crypto layer | — | `ops/crypto/test_agility.py` CA-3 | — | no drill on the live key classes |
-| AC-17C-4 detection per abuse case | PART | security event store + alerts (`services/security_events.py`); drift detection; AI denials | Weespas DB | — | `test_m17_security_scan.py`, `test_runtime.py` | OD-43 | credential-stuffing / enumeration / probing detectors not built |
-| AC-17C-5 proportionate, lock-out resistant responses | NONE | — (OD-43 safe default: detection only) | — | — | — | **OD-43** | not built |
-| AC-17C-6 isolation and byte-identical recovery | NONE | — | — | — | — | — | drills not built |
-| AC-17C-7 AI conformance or NOT APPLICABLE | DONE (NOT APPLICABLE + runtime) | no AI entry point exists (gate AIG-1); `ops/ai_guardrails/runtime.py` is the mandatory enforcement point; `ai_tool_approvals` guard | runtime + Weespas DB | — | `test_ai_gate.py`; `test_runtime.py`; SM-3 | — | the runtime protects no live path because none exists |
-| AC-17C-8 independent assessment | — | — | — | — | — | **OD-44** | external |
-| AC-17D-1 inventory covers 100 % | DONE | `dev/crypto_inventory` (17 rows; static scan: 0 uncovered on this tree) | code | — | `test_inventory.py` INV-1 | — | deployed-host libraries (nginx OpenSSL, libpq) are not scanned |
-| AC-17D-2 assessed per category | DONE | inventory rows | docs/code | — | INV-2 | — | — |
-| AC-17D-3 versioned identifiers, 0 code change to migrate | PART | `ops/crypto/agility.py` (policy versions, alg-bound kids, tagged digests) | crypto layer | — | `test_agility.py` CA-2, CA-6 | OD-45 | **not wired into a consuming service**; hash chains in place do not yet carry the tag |
-| AC-17D-4 downgrade refused, checks unchanged | PART | `agility.verify` | crypto layer | — | CA-1, CA-2, CA-4 | — | not yet on a service's live path |
-| AC-17D-5 PQ prototypes measured | PART | `dev/pq/prototype.py` (ISOLATED; the HKDF combiner is a demonstration, not a standard hybrid) | — | — | (measurement script; last run killed for memory) | — | measurements not recorded on this tree; SLH-DSA unsupported |
-| AC-17D-6 rotation / revocation / rollback on a migrated purpose | PART | key ring + versioned policies | crypto layer | — | CA-2, CA-3 | OD-45 | no purpose migrated |
-| AC-17D-7 nothing PQ in production without review | gate DONE | `check_production` refuses an experimental algorithm without OD-45 + review | crypto layer | — | CA-5 | **OD-44 / OD-45** | external |
-| AC-17H-1 scheduled drift control, every database, alerts | DONE (untested) | `ops/db/drift.py` (two layers, reviewed baselines, inspector refusal, seven statuses) → Celery beat `security.drift_scan` → `security_scan_runs` / `security_events` / `security_alerts` | every DB (read-only inspector) + Weespas store | — | `test_m17_drift_postgres.py` DR-1 … DR-11; `test_m17_security_scan.py`; `test_m17_security_store.py` | Owner: provision the inspector roles, review and commit the three baselines, run beat | **no reviewed baseline exists yet** (a scan reports MISSING_BASELINE, never CLEAN, until the Owner-reviewed files are committed) |
-
-Phone-visibility confirmation (a WP-C13 / contact-visibility control, hardened in this follow-up — not an AC-17 row):
-`commerce/core/rls_contact_visibility.py` (row-scoped statement checks, replay refusal after a clear, rule-change
-notice only for pre-rule follows), `commerce/services/contact_visibility.py` (a database failure is no longer reported
-as "pending"); tests `test_consent_guard_postgres.py` CG-0 … CG-12 (NOT RUN).
+Phone-visibility proof (§6 of the closure assignment — a contact-visibility control, not an AC-17 row): single-use,
+generation- and business-bound, consumed in the database; `test_consent_guard_postgres.py` CG-0 … CG-16 **17 / 17 PASS**
+(targeted run, evidence `2026-12-24-m17-closure/commerce/consent-guard-*`).

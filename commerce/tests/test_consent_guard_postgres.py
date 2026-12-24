@@ -21,9 +21,15 @@ its OWN subscription — ``phone_notice_version``, ``phone_notice_accepted_at``,
            number; unfollow withdraws it; a Weespas answer without a statement leaves the follow PENDING (nothing
            exposed) and the next read confirms it once the statement comes
     CG-9   the guard is part of the model start-up checks, and the notice version is one value in both places
-    CG-10  (follow-up) a statement issued before a clear cannot re-confirm the row; the clearing time is the database's
+    CG-10  (closure) a proof of an older grant generation never confirms again — same-second replay included
     CG-11  (follow-up) the rule-change notice confirms only a follow from before the rule, created before the statement
     CG-12  (follow-up) a database failure propagates — it is never reported as an ordinary pending confirmation
+    CG-13  (closure 2026-12-24) a proof is single-use and bound to account, business, shop, subscription, purpose,
+           notice, generation and expiry; failed attempts confirm nothing else
+    CG-14  concurrent confirmations with one proof: exactly one succeeds
+    CG-15  pe_auth.statement executes for commerce_app only (not PUBLIC, not the owner, not other roles); the
+           register is append-only; another role cannot confirm
+    CG-16  a legitimate retry after an ambiguous outcome is deterministic (confirmed, nothing more consumed)
 """
 from __future__ import annotations
 
@@ -68,6 +74,7 @@ def it():
                 db.business_id = business(client, OWNER, "CG Traders")["business_id"]
                 db.a = shop(client, OWNER, "CG Branch", db.business_id, lat=-1.292, lng=36.8219)["id"]
                 db.b = shop(client, OWNER, "CG Branch B", db.business_id, lat=-1.302, lng=36.8219)["id"]
+                _BIZ["id"] = db.business_id
         finally:
             weespas_client._internal_post = previous
         yield db
@@ -145,8 +152,13 @@ class _As:
             self.eng.dispose()
 
 
-def _granted(who, sid, shop_id, nv=cv.NOTICE_VERSION, **over):
-    claims = {"shp": shop_id, "ref": sid, "nv": nv, **over}
+_BIZ: dict = {}
+
+
+def _granted(who, sid, shop_id, nv=cv.NOTICE_VERSION, gen=0, **over):
+    """A valid Weespas proof of the CURRENT shape (2026-12-24): account, business, shop, subscription, purpose, notice
+    version and grant generation; a fresh jti each call."""
+    claims = {"shp": shop_id, "ref": sid, "nv": nv, "gen": gen, "biz": _BIZ.get("id"), **over}
     return statement("granted", who, **claims)
 
 
@@ -207,14 +219,17 @@ def test_cg1_a_confirmation_needs_weespas_statement_naming_exactly_this_subscrip
         "another notice": _granted(who, sid, it.a, nv="2020-01-01"),
         "the wrong kind": statement("rule_change", who),
         "expired": signer.statement(audience=A.AUD_COMMERCE, purpose=A.PURPOSE_PHONE_VISIBILITY, subject=who,
-                                    extra={"pvk": "granted", "shp": it.a, "ref": sid, "nv": cv.NOTICE_VERSION},
+                                    extra={"pvk": "granted", "shp": it.a, "ref": sid, "nv": cv.NOTICE_VERSION, "gen": 0,
+                                           "biz": it.business_id},
                                     now=time.time() - 3600),
         "an unregistered key": forged_key.statement(
             audience=A.AUD_COMMERCE, purpose=A.PURPOSE_PHONE_VISIBILITY, subject=who,
-            extra={"pvk": "granted", "shp": it.a, "ref": sid, "nv": cv.NOTICE_VERSION}),
+            extra={"pvk": "granted", "shp": it.a, "ref": sid, "nv": cv.NOTICE_VERSION, "gen": 0,
+                                           "biz": it.business_id}),
         "the authority key (tenant)": it.signer.statement(
             audience=A.AUD_COMMERCE, purpose=A.PURPOSE_PHONE_VISIBILITY, subject=who,
-            extra={"pvk": "granted", "shp": it.a, "ref": sid, "nv": cv.NOTICE_VERSION}),
+            extra={"pvk": "granted", "shp": it.a, "ref": sid, "nv": cv.NOTICE_VERSION, "gen": 0,
+                                           "biz": it.business_id}),
         "a tenant assertion": it.signer.mint(audience=A.AUD_COMMERCE, purpose="tenant", subject=who,
                                              cnf=A.process_presenter().jwk()),
         "garbage": "a.b.c",
@@ -277,7 +292,8 @@ def test_cg4_a_confirmation_is_never_re_dated_clearing_is_allowed_and_resetting_
         assert s.try_(CONFIRM, statement_jws=_granted(who, sid, it.a), i=sid) in REFUSED   # re-dating
         assert s.try_("UPDATE shop_subscriptions SET phone_notified_at = NULL WHERE id = :i", i=sid) is None
         assert s.try_(CONFIRM, i=sid) in REFUSED                                            # no statement
-        assert s.try_(CONFIRM, statement_jws=_granted(who, sid, it.a), i=sid) is None
+        assert s.try_(CONFIRM, statement_jws=_granted(who, sid, it.a), i=sid) in REFUSED    # the pre-clear generation
+        assert s.try_(CONFIRM, statement_jws=_granted(who, sid, it.a, gen=1), i=sid) is None   # (2026-12-24) current
     finally:
         s.close()
 
@@ -376,27 +392,154 @@ def test_cg9_the_guard_is_checked_at_start_up_and_the_notice_version_is_one_valu
 
 # ---- follow-up 2026-12-23: replay after a clear, the row-scoped rule-change notice, failures stay failures ----------
 
-def test_cg10_a_statement_issued_before_a_clear_cannot_re_confirm_the_row(it, weespas):
+def test_cg10_a_proof_of_an_older_generation_never_confirms_again_even_in_the_same_second(it, weespas):
+    """2026-12-24: replay protection no longer leans on timestamp resolution — the clear bumps the grant generation
+    (database-stamped) and a proof names its generation; a proof captured before the clear, signed in the SAME second,
+    is refused; one of the new generation is accepted once."""
     who = _person(weespas)
-    sid = _follow(it, weespas, who)                                       # confirmed by the legitimate path
-    signer, _ = weespas_api_test_key()
-    claims = {"pvk": "granted", "shp": it.a, "ref": sid, "nv": cv.NOTICE_VERSION}
-    captured = signer.statement(audience=A.AUD_COMMERCE, purpose=A.PURPOSE_PHONE_VISIBILITY, subject=who,
-                                extra=claims, now=time.time() - 5)        # captured before the clear
+    sid = _follow(it, weespas, who)                                       # confirmed by the legitimate path (gen 0)
+    captured = _granted(who, sid, it.a, gen=0)                            # captured before the clear
     s = _As(it, who)
     try:
         assert s.try_("UPDATE shop_subscriptions SET phone_notified_at = NULL WHERE id = :i", i=sid) is None
-        stamped = s.conn.execute(text("SELECT phone_confirmation_cleared_at IS NOT NULL FROM shop_subscriptions "
-                                      "WHERE id = :i"), {"i": sid}).scalar()
-        assert stamped is True                                            # the database stamped the clear
-        assert s.try_(CONFIRM, statement_jws=captured, i=sid) in REFUSED  # replay: refused
+        gen = s.conn.execute(text("SELECT phone_grant_generation FROM shop_subscriptions WHERE id = :i"),
+                             {"i": sid}).scalar()
+        assert gen == 1                                                   # the database bumped it
+        assert s.try_(CONFIRM, statement_jws=captured, i=sid) in REFUSED  # old generation: refused
+        assert s.try_("UPDATE shop_subscriptions SET phone_grant_generation = 0 WHERE id = :i", i=sid) in REFUSED
         assert s.try_("UPDATE shop_subscriptions SET phone_confirmation_cleared_at = NULL WHERE id = :i",
                       i=sid) in REFUSED                                   # the clearing time cannot be erased
-        fresh = signer.statement(audience=A.AUD_COMMERCE, purpose=A.PURPOSE_PHONE_VISIBILITY, subject=who,
-                                 extra=claims, now=time.time() + 2)
-        assert s.try_(CONFIRM, statement_jws=fresh, i=sid) is None        # Weespas's new statement: accepted
+        assert s.try_(CONFIRM, statement_jws=_granted(who, sid, it.a, gen=1), i=sid) is None   # current: accepted
     finally:
         s.close()
+
+
+def test_cg13_a_proof_is_single_use_and_bound_to_every_field(it, weespas):
+    """6.4: consumed-proof replay, another account / business / shop / subscription / purpose / notice / generation,
+    expiry, no evidence — each refused; failed attempts confirm nothing else."""
+    who, other = _person(weespas), _person(weespas)
+    weespas.statements = False
+    sid = _follow(it, weespas, who)
+    other_sid = _follow(it, weespas, other)
+    weespas.statements = True
+    signer, _ = weespas_api_test_key()
+    good = _granted(who, sid, it.a)
+    bad = {
+        "another account": _granted(other, sid, it.a),
+        "another business": _granted(who, sid, it.a, biz="biz-not-this-one"),
+        "another shop": _granted(who, sid, it.b),
+        "another subscription": _granted(who, other_sid, it.a),
+        "another notice": _granted(who, sid, it.a, nv="2020-01-01"),
+        "another generation": _granted(who, sid, it.a, gen=7),
+        "no generation": statement("granted", who, shp=it.a, ref=sid, nv=cv.NOTICE_VERSION, biz=_BIZ["id"]),
+        "another purpose": signer.statement(audience=A.AUD_COMMERCE, purpose="tenant", subject=who,
+                                            extra={"pvk": "granted", "shp": it.a, "ref": sid, "nv": cv.NOTICE_VERSION,
+                                                   "gen": 0, "biz": _BIZ["id"]}),
+        "expired": signer.statement(audience=A.AUD_COMMERCE, purpose=A.PURPOSE_PHONE_VISIBILITY, subject=who,
+                                    extra={"pvk": "granted", "shp": it.a, "ref": sid, "nv": cv.NOTICE_VERSION,
+                                           "gen": 0, "biz": _BIZ["id"]}, now=time.time() - 3600),
+        "no evidence": None,
+    }
+    s = _As(it, who)
+    try:
+        outcome = {k: s.try_(CONFIRM, statement_jws=v, i=sid) for k, v in bad.items()}
+        assert all(code in REFUSED for code in outcome.values()), outcome
+        assert s.try_(CONFIRM, statement_jws=good, i=sid) is None          # the valid proof: once
+        assert s.try_("UPDATE shop_subscriptions SET phone_notified_at = NULL WHERE id = :i", i=sid) is None
+        assert s.try_(CONFIRM, statement_jws=good, i=sid) in REFUSED       # consumed (and of gen 0): refused
+        consumed = s.conn.execute(text("SELECT count(*) FROM phone_grant_proofs WHERE subscription_id = :i"),
+                                  {"i": sid}).scalar()
+        assert consumed == 1
+        s.commit()
+    finally:
+        s.close()
+    assert _sub(it, other_sid)["notified_at"] is None                      # nothing else was confirmed
+
+
+def test_cg14_concurrent_confirmations_with_one_proof_confirm_once(it, weespas):
+    import threading
+    who = _person(weespas)
+    weespas.statements = False
+    sid = _follow(it, weespas, who)
+    weespas.statements = True
+    proof = _granted(who, sid, it.a)
+    barrier, results = threading.Barrier(8), []
+
+    def attempt():
+        s = _As(it, who)
+        try:
+            barrier.wait()
+            code = s.try_(CONFIRM, statement_jws=proof, i=sid)
+            if code is None:
+                s.commit()
+            results.append(code)
+        except Exception as exc:                                           # noqa: BLE001
+            results.append(type(exc).__name__)
+        finally:
+            s.close()
+    threads = [threading.Thread(target=attempt) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(60)
+    assert results.count(None) == 1, results                               # exactly one consumption succeeded
+    assert rows(it, "SELECT count(*) FROM phone_grant_proofs WHERE subscription_id = :i", i=sid) == [(1,)]
+
+
+def test_cg15_the_proof_register_and_the_verifier_are_closed_to_other_roles(it, weespas):
+    """Only commerce_app may execute pe_auth.statement (not PUBLIC, not the owner, not a purpose role); the register is
+    append-only even for the account the proof was about; another role cannot confirm."""
+    executors = {r[0] for r in rows(
+        it, "SELECT r.rolname FROM pg_roles r WHERE r.rolname LIKE :p AND NOT r.rolsuper "
+            "AND has_function_privilege(r.oid, 'pe_auth.statement(text, text, text)', 'EXECUTE')",
+        p=it.prefix + "%")}
+    assert executors - {it.role("commerce_verifier")} == {it.role("commerce_app")}, executors
+    assert rows(it, "SELECT has_function_privilege('public', 'pe_auth.statement(text, text, text)', 'EXECUTE')") == [
+        (False,)]
+    who = _person(weespas)
+    weespas.statements = False
+    sid = _follow(it, weespas, who)
+    weespas.statements = True
+    other = _As(it, None, role="commerce_ranking")
+    try:
+        assert other.try_(CONFIRM, statement_jws=_granted(who, sid, it.a), i=sid) in REFUSED + ("no-row",)
+    finally:
+        other.close()
+    assert _sub(it, sid)["notified_at"] is None
+    s = _As(it, who)
+    try:
+        assert s.try_(CONFIRM, statement_jws=_granted(who, sid, it.a), i=sid) is None
+        for sql in ("UPDATE phone_grant_proofs SET generation = 9 WHERE subscription_id = :i",
+                    "DELETE FROM phone_grant_proofs WHERE subscription_id = :i"):
+            assert s.try_(sql, i=sid) in REFUSED + ("P0001",), sql
+    finally:
+        s.close()
+
+
+def test_cg16_a_legitimate_retry_after_an_ambiguous_outcome_is_deterministic(it, weespas):
+    """The follower's request confirmed the row, the answer was lost; the retry (same proof) finds the row confirmed
+    and reports it so — it consumes nothing and confirms no other row."""
+    who = _person(weespas)
+    weespas.statements = False
+    sid = _follow(it, weespas, who)
+    weespas.statements = True
+    proof = _granted(who, sid, it.a)
+    from sqlalchemy.orm import Session as _S
+
+    from PE.commerce.core import tenancy
+    eng = create_engine(it.url(it.role("commerce_app")))
+    try:
+        for attempt in range(2):                                          # the call, then its retry
+            sess = _S(bind=eng)
+            tenancy.bind(sess, tenancy.Scope(principal=who, assertion=it.signer.mint(
+                audience=A.AUD_COMMERCE, purpose="tenant", subject=who, cnf=A.process_presenter().jwk())))
+            try:
+                assert cv._record_confirmation(sess, sid, who, proof) is True, attempt
+            finally:
+                sess.close()
+    finally:
+        eng.dispose()
+    assert rows(it, "SELECT count(*) FROM phone_grant_proofs WHERE subscription_id = :i", i=sid) == [(1,)]
 
 
 def test_cg11_the_rule_change_notice_is_row_scoped_to_follows_from_before_the_rule(it, weespas):

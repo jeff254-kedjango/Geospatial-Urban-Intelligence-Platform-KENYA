@@ -54,7 +54,8 @@ FOLLOWING_REVISIONS = ("f9a0b1c2d3e4", "a0b1c2d3e4f5", "b0c1d2e3f4a5", "c1d2e3f4
                        "b6c7d8e9f0a1",          # … and its distinct capabilities (M13 / H13-SF)
                        "c7d8e9f0a1b2",          # … and contact visibility (Owner direction of 2026-12-22)
                        "d0e1f2a3b4c5",          # … and M17 (locale preference, location consent)
-                       "e1f2a3b4c5d6")          # … and its hardening (security store, location cleanup)
+                       "e1f2a3b4c5d6",          # … and its hardening (security store, location cleanup)
+                       "f2a3b4c5d6e7")          # … and its closure (scan statuses, adaptive-security records)
 TREE_HEAD = FOLLOWING_REVISIONS[-1]
 MIGRATION = REPO / "weespas/migrations/versions/e8f9a0b1c2d3_append_only_guards_on_existing_databases.py"
 
@@ -391,11 +392,15 @@ def test_every_kind_of_database_ends_with_identical_protection(new_db, releases,
         assert _protection(url) == expected, url
 
 
-def test_downgrade_keeps_the_guards_and_reupgrade_is_clean(new_db, releases):
+def test_downgrade_keeps_the_guards_and_reupgrade_is_clean(new_db, releases, monkeypatch):
     url = new_db("down")
     _install(releases["4406314"], url)
     _seed(url, "dwn")
     _alembic(_import_root(), url, "upgrade", "head")
+    # (2026-12-24) e1f2a3b4c5d6 records its location cleanup as evidence (privacy_cleanup_events) on every PostgreSQL
+    # upgrade, and a downgrade never destroys evidence by accident: this disposable database names that revision in
+    # the documented deliberate switch (migrations/data_guard.py) — nothing else is discarded
+    monkeypatch.setenv("WEESPAS_DOWNGRADE_DISCARD_DATA", "e1f2a3b4c5d6")
     rows, protection, oids = _rows(url), _protection(url), _trigger_oids(url)
 
     out = _alembic(_import_root(), url, "downgrade", PREVIOUS_HEAD)

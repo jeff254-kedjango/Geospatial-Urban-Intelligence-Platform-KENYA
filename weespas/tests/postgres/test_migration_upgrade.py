@@ -251,7 +251,7 @@ def test_upgrade_from_m2_with_existing_data_and_m2_still_running(history_db, sto
     assert _m2_commerce_decision(s["m2"], url, store, "user-0", s["c"]) == "accept"
 
     _alembic(root, url, "upgrade", "head")
-    assert "e1f2a3b4c5d6 (head)" in _alembic(root, url, "current")      # (2026-12-23: the M17 head)
+    assert "f2a3b4c5d6e7 (head)" in _alembic(root, url, "current")      # (2026-12-23: the M17 head)
 
     # Existing data untouched.
     assert _snapshot(url) == before
@@ -316,11 +316,15 @@ def test_upgrade_from_m2_with_existing_data_and_m2_still_running(history_db, sto
     eng.dispose()
 
 
-def test_downgrade_and_reupgrade_keep_existing_data(history_db):
+def test_downgrade_and_reupgrade_keep_existing_data(history_db, monkeypatch):
     url, _, _, _ = history_db
     root = _import_root()
     before = _snapshot(url)
     _alembic(root, url, "upgrade", "head")
+    # (2026-12-24) e1f2a3b4c5d6 records its location cleanup as evidence (privacy_cleanup_events) on every PostgreSQL
+    # upgrade, and a downgrade never destroys evidence by accident: this disposable database names that revision in
+    # the documented deliberate switch (migrations/data_guard.py) — nothing else is discarded
+    monkeypatch.setenv("WEESPAS_DOWNGRADE_DISCARD_DATA", "e1f2a3b4c5d6")
     _alembic(root, url, "downgrade", "c5d6e7f8a9b0")
     eng = create_engine(url)
     with eng.connect() as c:
@@ -348,7 +352,7 @@ def test_an_app_boot_before_the_migration_does_not_break_it(history_db):
         create_tables()
     """)
     _alembic(root, url, "upgrade", "head")
-    assert "e1f2a3b4c5d6 (head)" in _alembic(root, url, "current")      # (2026-12-23: the M17 head)
+    assert "f2a3b4c5d6e7 (head)" in _alembic(root, url, "current")      # (2026-12-23: the M17 head)
     eng = create_engine(url)
     with eng.connect() as c:
         triggers = {t for (t,) in c.execute(text("SELECT tgname FROM pg_trigger WHERE NOT tgisinternal"))}

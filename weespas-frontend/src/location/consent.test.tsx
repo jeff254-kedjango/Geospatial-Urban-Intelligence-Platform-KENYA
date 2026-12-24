@@ -1,7 +1,7 @@
 // M17-B — the browser geolocation API is called ONLY after "Allow location"; a page's own mount never prompts;
 // positions leave rounded to ~1 km; the dialog records each choice with the server.
 import { render, screen, fireEvent, waitFor, renderHook, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter } from 'react-router';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useGeolocation } from '../hooks/useGeolocation';
 import { NOTICE_VERSION, OPEN_EVENT, coarsen, isGranted, readChoice } from './consent';

@@ -94,14 +94,25 @@ def _delete_positions(db: Session, user_id: Optional[str], session_id: Optional[
         synchronize_session=False)
 
 
+def _latest(db: Session, kind: str, subject_id: str, purpose: str) -> Optional[LocationConsentEvent]:
+    """The decision in force for one subject: the newest row; when several share the newest instant, a WITHDRAWING
+    one wins (fail closed — M17 closure 2026-12-24: the order of a grant and its revocation is never left to chance)."""
+    q = db.query(LocationConsentEvent).filter(LocationConsentEvent.subject_kind == kind,
+                                              LocationConsentEvent.subject_id == subject_id,
+                                              LocationConsentEvent.purpose == purpose)
+    top = q.order_by(LocationConsentEvent.created_at.desc(), LocationConsentEvent.id.desc()).first()
+    if top is None:
+        return None
+    tied = q.filter(LocationConsentEvent.created_at == top.created_at).all()
+    withdrawing = [r for r in tied if r.decision in WITHDRAWING]
+    return withdrawing[0] if withdrawing else top
+
+
 def current(db: Session, *, purpose: str, user_id: Optional[str], session_id: Optional[str]) -> dict:
     """The decision in force: the account's latest when signed in (it follows the person across devices), otherwise
     the session's. {"decision", "notice_version", "area", "current_notice", "granted"}."""
     for kind, sid in _subjects(user_id, session_id):
-        row = (db.query(LocationConsentEvent)
-               .filter(LocationConsentEvent.subject_kind == kind, LocationConsentEvent.subject_id == sid,
-                       LocationConsentEvent.purpose == purpose)
-               .order_by(LocationConsentEvent.created_at.desc(), LocationConsentEvent.id.desc()).first())
+        row = _latest(db, kind, sid, purpose)
         if row is not None:
             granted = row.decision == "granted" and row.notice_version == NOTICE_VERSION
             return {"decision": row.decision, "notice_version": row.notice_version, "area": row.area,
@@ -116,10 +127,7 @@ def granted_for_user(db: Session, *, purpose: str, user_id: str) -> dict:
     tied to the account by another service."""
     if purpose not in PURPOSES:
         raise ConsentError("unknown_purpose", f"purpose must be one of {', '.join(PURPOSES)}")
-    row = (db.query(LocationConsentEvent)
-           .filter(LocationConsentEvent.subject_kind == "user", LocationConsentEvent.subject_id == str(user_id),
-                   LocationConsentEvent.purpose == purpose)
-           .order_by(LocationConsentEvent.created_at.desc(), LocationConsentEvent.id.desc()).first())
+    row = _latest(db, "user", str(user_id), purpose)
     granted = bool(row) and row.decision == "granted" and row.notice_version == NOTICE_VERSION
     return {"purpose": purpose, "granted": granted, "notice_version": NOTICE_VERSION if granted else None}
 

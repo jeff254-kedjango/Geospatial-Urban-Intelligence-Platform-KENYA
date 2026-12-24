@@ -55,6 +55,10 @@ NOTICE_FUNCTION = "commerce_phone_notice_version"
 CONTACT_VISIBILITY_GUARDS: tuple[tuple[str, str, str, int], ...] = (
     ("shop_subscriptions", GUARD_TRIGGER, GUARD_FUNCTION, 1 | 2 | 4 | 16),
     ("shop_view_events", "trg_shop_view_location_guard", "shop_view_location_guard", 1 | 2 | 16),
+    # M17 closure (2026-12-24): the single-use proof register — append-only for every role
+    ("phone_grant_proofs", "trg_phone_grant_proofs_append_only", "commerce_append_only", 2 | 8 | 16 | 32),
+    # M17 closure (2026-12-24; OD-41): the seller's listing translations — versions are added, never rewritten
+    ("listing_translations", "trg_listing_translations_append_only", "commerce_append_only", 2 | 8 | 16 | 32),
 )
 
 # M17-B follow-up (2026-12-23): a signed-in viewer withdraws ITS shop-view positions across all of its view rows
@@ -93,6 +97,8 @@ SET search_path = pg_catalog, public AS $fn$
 DECLARE
     v_claims jsonb;
     v_had_notice boolean := false;
+    v_business text;
+    v_consumed integer;
 BEGIN
     IF TG_OP = 'UPDATE' THEN
         IF NEW.id IS DISTINCT FROM OLD.id OR NEW.user_uuid IS DISTINCT FROM OLD.user_uuid
@@ -125,15 +131,20 @@ BEGIN
     -- the confirmation of Weespas: from NULL only, only with its signed statement naming this subscription
     IF TG_OP = 'INSERT' THEN
         IF NEW.phone_notified_at IS NOT NULL OR NEW.phone_change_notified_at IS NOT NULL
-           OR NEW.phone_confirmation_cleared_at IS NOT NULL THEN
+           OR NEW.phone_confirmation_cleared_at IS NOT NULL OR COALESCE(NEW.phone_grant_generation, 0) <> 0 THEN
             RAISE EXCEPTION 'contact visibility: a subscription starts unconfirmed' USING ERRCODE = '42501';
         END IF;
         RETURN NEW;
+    END IF;
+    -- (2026-12-24) the grant generation is the database's: it moves only with a clear, by one
+    IF NEW.phone_grant_generation IS DISTINCT FROM OLD.phone_grant_generation THEN
+        RAISE EXCEPTION 'contact visibility: the grant generation is the database''s' USING ERRCODE = '42501';
     END IF;
     -- a confirmation that is CLEARED (Weespas no longer holds the grant) is stamped: a statement issued before that
     -- instant can never confirm the row again (replay after a clear is refused deterministically)
     IF OLD.phone_notified_at IS NOT NULL AND NEW.phone_notified_at IS NULL THEN
         NEW.phone_confirmation_cleared_at := statement_timestamp();
+        NEW.phone_grant_generation := OLD.phone_grant_generation + 1;     -- every earlier proof is now void
     ELSIF NEW.phone_confirmation_cleared_at IS DISTINCT FROM OLD.phone_confirmation_cleared_at THEN
         RAISE EXCEPTION 'contact visibility: the clearing time is the database''s' USING ERRCODE = '42501';
     END IF;
@@ -143,18 +154,33 @@ BEGIN
         END IF;
         v_claims := pe_auth.statement(current_setting('pe.phone_visibility_statement', true), 'pe-db:commerce',
                                       'phone_visibility');
+        SELECT s.business_id INTO v_business FROM shops s WHERE s.id = NEW.shop_id;
         IF v_claims ->> 'pvk' IS DISTINCT FROM 'granted' OR v_claims ->> 'sub' IS DISTINCT FROM NEW.user_uuid
            OR v_claims ->> 'shp' IS DISTINCT FROM NEW.shop_id OR v_claims ->> 'ref' IS DISTINCT FROM NEW.id
-           OR v_claims ->> 'nv' IS DISTINCT FROM NEW.phone_notice_version THEN
+           OR v_claims ->> 'nv' IS DISTINCT FROM NEW.phone_notice_version
+           OR v_claims ->> 'biz' IS DISTINCT FROM v_business
+           OR v_claims ->> 'pur' IS DISTINCT FROM 'phone_visibility' THEN
             RAISE EXCEPTION 'contact visibility: the confirmation does not name this subscription'
                 USING ERRCODE = '42501';
         END IF;
-        -- issued for THIS acceptance (not before it, 60 s clock skew) and after any earlier clearing
-        IF to_timestamp((v_claims ->> 'iat')::numeric) < NEW.phone_notice_accepted_at - interval '60 seconds'
-           OR (OLD.phone_confirmation_cleared_at IS NOT NULL
-               AND to_timestamp((v_claims ->> 'iat')::numeric) < date_trunc('second', OLD.phone_confirmation_cleared_at)) THEN
+        -- (2026-12-24) bound to the CURRENT grant generation: a proof issued before a clear never confirms again
+        IF jsonb_typeof(v_claims -> 'gen') IS DISTINCT FROM 'number'
+           OR (v_claims ->> 'gen')::numeric IS DISTINCT FROM OLD.phone_grant_generation::numeric THEN
+            RAISE EXCEPTION 'contact visibility: the confirmation is of another grant generation'
+                USING ERRCODE = '42501';
+        END IF;
+        -- issued for THIS acceptance (not before it, 60 s clock skew)
+        IF to_timestamp((v_claims ->> 'iat')::numeric) < NEW.phone_notice_accepted_at - interval '60 seconds' THEN
             RAISE EXCEPTION 'contact visibility: the confirmation predates this subscription''s current state'
                 USING ERRCODE = '42501';
+        END IF;
+        -- single use: the proof's jti is consumed for THIS subscription (concurrent uses: the key decides)
+        INSERT INTO phone_grant_proofs (jti, subscription_id, user_uuid, kind, generation, consumed_at)
+        VALUES (v_claims ->> 'jti', NEW.id, NEW.user_uuid, 'granted', OLD.phone_grant_generation, statement_timestamp())
+        ON CONFLICT DO NOTHING;
+        GET DIAGNOSTICS v_consumed = ROW_COUNT;
+        IF v_consumed <> 1 THEN
+            RAISE EXCEPTION 'contact visibility: this proof was already used' USING ERRCODE = '42501';
         END IF;
         NEW.phone_notified_at := statement_timestamp();
     END IF;
@@ -176,6 +202,14 @@ BEGIN
             RAISE EXCEPTION 'contact visibility: the notice of the rule change is for a follow from before the rule'
                 USING ERRCODE = '42501';
         END IF;
+        INSERT INTO phone_grant_proofs (jti, subscription_id, user_uuid, kind, generation, consumed_at)
+        VALUES (v_claims ->> 'jti', NEW.id, NEW.user_uuid, 'rule_change', OLD.phone_grant_generation,
+                statement_timestamp())
+        ON CONFLICT DO NOTHING;
+        GET DIAGNOSTICS v_consumed = ROW_COUNT;
+        IF v_consumed <> 1 THEN
+            RAISE EXCEPTION 'contact visibility: this proof was already used' USING ERRCODE = '42501';
+        END IF;
         NEW.phone_change_notified_at := statement_timestamp();
     END IF;
     RETURN NEW;
@@ -184,4 +218,14 @@ END $fn$""",
     "AND tgrelid = 'shop_subscriptions'::regclass AND NOT tgisinternal) THEN "
     "CREATE TRIGGER trg_shop_subscriptions_consent_guard BEFORE INSERT OR UPDATE ON shop_subscriptions "
     "FOR EACH ROW EXECUTE FUNCTION shop_subscription_consent_guard(); END IF; END $$",
-) + SHOP_VIEW_LOCATION_GUARD_DDL
+) + SHOP_VIEW_LOCATION_GUARD_DDL + (
+    # M17 closure (2026-12-24): the single-use proof register is append-only for every role
+    "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_phone_grant_proofs_append_only' "
+    "AND tgrelid = 'phone_grant_proofs'::regclass AND NOT tgisinternal) THEN "
+    "CREATE TRIGGER trg_phone_grant_proofs_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON phone_grant_proofs "
+    "FOR EACH STATEMENT EXECUTE FUNCTION commerce_append_only(); END IF; END $$",
+    "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'trg_listing_translations_append_only' "
+    "AND tgrelid = 'listing_translations'::regclass AND NOT tgisinternal) THEN "
+    "CREATE TRIGGER trg_listing_translations_append_only BEFORE UPDATE OR DELETE OR TRUNCATE ON listing_translations "
+    "FOR EACH STATEMENT EXECUTE FUNCTION commerce_append_only(); END IF; END $$",
+)

@@ -228,6 +228,8 @@ def test_fresh_install_and_every_later_boot(new_db):
         ("idempotency_keys", "trg_idempotency_keys_financial_guard"),
         ("inventory_ledger", "trg_inventory_ledger_append_only"),
         ("inventory_ledger", "trg_inventory_ledger_guard"),
+        # M17 closure 2026-12-24 (OD-41): the seller's listing translations — versions only added
+        ("listing_translations", "trg_listing_translations_append_only"),
         ("listing_variants", "trg_listing_variants_party_write_guard"),
         ("listings", "trg_listings_party_write_guard"),
         ("membership_invitations", "trg_membership_invitations_guard"),
@@ -237,6 +239,8 @@ def test_fresh_install_and_every_later_boot(new_db):
         ("permission_approvals", "trg_permission_approvals_guard"),
         ("permission_decisions", "trg_permission_decisions_append_only"),
         ("permission_decisions", "trg_permission_decisions_guard"),
+        # M17 closure 2026-12-24 (core/rls_contact_visibility.py): the single-use phone-grant proof register
+        ("phone_grant_proofs", "trg_phone_grant_proofs_append_only"),
         ("receipt_delivery_attempts", "trg_receipt_delivery_attempts_append_only"),
         ("receipt_outbox", "trg_receipt_outbox_append_only"),
         # H17-01 (2026-12-23; core/rls_financial.py RECEIPT_DUE_GUARDS, core/rls_acceptance.py NOTICE_DUE_GUARDS): the

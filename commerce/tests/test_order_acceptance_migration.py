@@ -27,7 +27,9 @@ BASELINE = "078105d"        # "feat(frontend): improve property discovery and ad
 CONTACT_VISIBILITY = {"phone_notice_version", "phone_notice_accepted_at", "phone_notice_source", "phone_notified_at",
                       "phone_change_notified_at",
                       # follow-up 2026-12-23: the database-stamped clearing time (replay protection)
-                      "phone_confirmation_cleared_at"}
+                      "phone_confirmation_cleared_at",
+                      # M17 closure 2026-12-24: the grant generation a single-use proof must name
+                      "phone_grant_generation"}
 
 _SEED = _SQLITE_SHIM + """
     from PE.commerce.models.business import Business, BusinessIdentityEvent
@@ -89,10 +91,16 @@ def test_order_acceptance_arrives_additively_with_no_data_loss(baseline, tmp_pat
     # (M13 / WP-C13, AC-C13-2: the same release also adds the three review-moderation tables — their own upgrade
     # test: tests/test_review_moderation_migration.py)
     # (H17-01, 2026-12-23: + the two delivery work tables — their own upgrade test: tests/test_h17_outbox.py)
+    # (M17 closure, 2026-12-24: + phone_grant_proofs, empty on upgrade — exercised by tests/test_consent_guard_postgres.py)
     assert set(after) - set(before) == {"shop_order_notices", "shop_order_notice_attempts", "review_reports",
                                         "review_moderation_cases", "review_disputes",
-                                        "receipt_outbox_due", "shop_order_notice_due"}
+                                        "receipt_outbox_due", "shop_order_notice_due",
+                                        # M17 closure 2026-12-24: the single-use phone-grant proof register
+                                        "phone_grant_proofs",
+                                        # … and the seller's listing translations (OD-41)
+                                        "listing_translations"}
     assert after["shop_order_notices"][1] == [] and after["shop_order_notice_attempts"][1] == []
+    assert after["phone_grant_proofs"][1] == [] and after["listing_translations"][1] == []
     for table, (cols, rows) in before.items():
         after_cols, after_rows = after[table]
         added = {c for c in after_cols if c not in cols}
@@ -106,8 +114,18 @@ def test_order_acceptance_arrives_additively_with_no_data_loss(baseline, tmp_pat
             # accepted before the rule: nothing is exposed). Their own upgrade tests:
             # tests/test_contact_visibility.py CV-14 (SQLite), test_contact_visibility_concurrency_postgres.py CV-D3.
             assert added == CONTACT_VISIBILITY, f"shop_subscriptions: new column(s) {sorted(added)}"
-            new = [after_cols.index(c) for c in sorted(CONTACT_VISIBILITY)]
+            new = [after_cols.index(c) for c in sorted(CONTACT_VISIBILITY - {"phone_grant_generation"})]
             assert {tuple(r[i] for i in new) for r in after_rows} <= {(None,) * len(new)}
+            # (closure 2026-12-24) every existing follow starts at grant generation 0 (NOT NULL DEFAULT 0)
+            g = after_cols.index("phone_grant_generation")
+            assert {r[g] for r in after_rows} <= {0}
+        elif table == "shop_view_events":
+            # M17-B follow-up (2026-12-23): the consent basis a stored viewer position needs — NULL on every existing
+            # view row (ck_shop_view_location_needs_basis: a row with a position and no basis is refused; existing
+            # positions are cleared by the same release — tests/test_shop_views.py, test_consent_guard_postgres.py)
+            assert added == {"location_consent_basis"}, f"shop_view_events: new column(s) {sorted(added)}"
+            i = after_cols.index("location_consent_basis")
+            assert {r[i] for r in after_rows} <= {None}
         elif table in H17_MONEY:
             # 2026-12-23 (hardening pass 2, H17-B1 / -B3 / -F2; core/database.py H17_MONEY_ADDITIVE_DDL): the same
             # release also adds the order's currency and the deadline of its price lock, and the time after which a

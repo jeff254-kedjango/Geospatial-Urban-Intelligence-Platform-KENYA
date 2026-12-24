@@ -55,25 +55,75 @@ def document_signer(connection=None) -> Optional[A.Signer]:
                  settings.db_assertion_issuer, int(settings.db_assertion_ttl_s), connection)
 
 
+def _agility_ring(purpose: str, signer: A.Signer, kid: str):
+    """A one-key ring for `purpose` under its versioned policy (ops/crypto/purposes.py): the algorithm is the
+    policy's, never the caller's; a key whose algorithm the policy does not prefer cannot sign."""
+    from PE.ops.crypto import agility as AG, purposes as PU
+    ring = AG.KeyRing(PU.policy(purpose), production=(settings.app_env or "").strip().lower() not in
+                      {"development", "test"})
+    ring.add(AG.Key(kid=kid, alg="RS256", private=A._private_key(signer.private_pem)))
+    return ring
+
+
+def _signed_claims(signer: A.Signer, purpose_kid: str, agility_purpose: str, *, audience: str, purpose: str,
+                   subject: str, extra: dict, typ: str, lifetime_s: Optional[int] = None) -> str:
+    """Sign through the common agility layer (ops/crypto/agility.sign): policy-bound algorithm, alg-bound kid."""
+    import secrets
+    import time
+    from PE.ops.crypto import agility as AG
+    iat = int(time.time())
+    claims = {"iss": signer.issuer, "aud": audience, "pur": purpose, "iat": iat,
+              "exp": iat + int(lifetime_s or signer.lifetime_s), "jti": secrets.token_urlsafe(18), "sub": subject,
+              **extra}
+    return AG.sign(_agility_ring(agility_purpose, signer, purpose_kid), claims, typ=typ)
+
+
 def phone_visibility_statement(*, kind: str, user_id: str, shop_id: Optional[str] = None,
-                               subscription_ref: Optional[str] = None,
-                               notice_version: Optional[str] = None) -> Optional[str]:
+                               subscription_ref: Optional[str] = None, notice_version: Optional[str] = None,
+                               grant_generation: Optional[int] = None,
+                               business_id: Optional[str] = None) -> Optional[str]:
     """The API's SIGNED STATEMENT that it recorded a phone-number grant of one Commerce subscription and filed the
     person's notification (``granted``), or filed the notice of the rule change (``rule_change``). Commerce's database
-    records its confirmation only with it (commerce/core/rls_contact_visibility.py). The API key under its
-    ``<kid>.pv`` id (profile commerce-phone-visibility). None — and Commerce keeps the subscription unconfirmed — when
-    this process has no API key (a worker, or the key is not configured)."""
-    import dataclasses
+    records its confirmation only with it (commerce/core/rls_contact_visibility.py), CONSUMES its unique ``jti`` once
+    and requires its grant generation (``gen``) to be the row's current one. Bound to account (sub), business (biz),
+    shop (shp), subscription (ref), purpose (pur), notice version (nv), generation (gen); short-lived (exp). Signed
+    through the agility layer under the purpose ``statement.phone_visibility``. None — and Commerce keeps the
+    subscription unconfirmed — when this process has no API key."""
     signer = document_signer()
     if signer is None or signer.issuer != A.ISSUER_WEESPAS_API:
         logger.warning("db_assertions.phone_visibility_statement_unavailable (no weespas-api key in this process)")
         return None
+    from PE.ops.crypto import purposes as PU
     kid = (settings.db_assertion_phone_visibility_kid or "").strip() or signer.kid + A.PHONE_VISIBILITY_KID_SUFFIX
     extra = {"pvk": kind}
     if kind == "granted":
-        extra.update(shp=str(shop_id), ref=str(subscription_ref), nv=str(notice_version))
-    return dataclasses.replace(signer, kid=kid).statement(audience=A.AUD_COMMERCE, purpose=A.PURPOSE_PHONE_VISIBILITY,
-                                                          subject=str(user_id), extra=extra)
+        if grant_generation is None or not business_id:
+            logger.warning("db_assertions.phone_visibility_statement_refused (no generation / business)")
+            return None
+        extra.update(shp=str(shop_id), ref=str(subscription_ref), nv=str(notice_version), gen=int(grant_generation),
+                     biz=str(business_id))
+    return _signed_claims(signer, kid, PU.PHONE_VISIBILITY_STATEMENT, audience=A.AUD_COMMERCE,
+                          purpose=A.PURPOSE_PHONE_VISIBILITY, subject=str(user_id), extra=extra, typ=A.STATEMENT_TYPE)
+
+
+LOCATION_ATTESTATION_KID_SUFFIX = ".loc"
+LOCATION_ATTESTATION_AUDIENCE = "commerce"
+LOCATION_ATTESTATION_LIFETIME_S = 120
+
+
+def location_consent_attestation(*, user_id: str, purpose: str, notice_version: str) -> Optional[str]:
+    """M17 closure: the API's SIGNED attestation that ACCOUNT `user_id` currently allows `purpose` under notice
+    `notice_version` — what Commerce verifies (ops/crypto/agility.verify, policy attestation.location_consent) before
+    it stores a viewer position. Short-lived (120 s): a stale attestation cannot authorise new use. Key id
+    ``<API kid>.loc``. None when this process has no API key (Commerce then stores nothing — fail closed)."""
+    signer = document_signer()
+    if signer is None or signer.issuer != A.ISSUER_WEESPAS_API:
+        return None
+    from PE.ops.crypto import purposes as PU
+    kid = signer.kid + LOCATION_ATTESTATION_KID_SUFFIX
+    return _signed_claims(signer, kid, PU.LOCATION_ATTESTATION, audience=LOCATION_ATTESTATION_AUDIENCE,
+                          purpose=purpose, subject=str(user_id), extra={"nv": notice_version, "lca": "granted"},
+                          typ="pe-attestation+jwt", lifetime_s=LOCATION_ATTESTATION_LIFETIME_S)
 
 
 def authority_signer() -> Optional[A.Signer]:

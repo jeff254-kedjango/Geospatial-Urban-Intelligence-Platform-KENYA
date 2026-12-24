@@ -26,9 +26,10 @@ from sqlalchemy.orm import sessionmaker
 from PE.ops.db import privileges as P
 
 from .test_privilege_separation import _boot, _drop, _env, _migrate, _run, fresh_separated  # noqa: F401
+from .rewind import remove_m17_objects
 
 REVISION, PREVIOUS = "c7d8e9f0a1b2", "b6c7d8e9f0a1"
-TREE_HEAD = "e1f2a3b4c5d6"          # 2026-12-23: M17 and its hardening follow this revision
+TREE_HEAD = "f2a3b4c5d6e7"  # 2026-12-24: the M17 closure; before:          # 2026-12-23: M17 and its hardening follow this revision
 TABLE = "phone_visibility_grants"
 
 
@@ -93,6 +94,7 @@ def test_the_upgrade_carries_blocks_over_clears_the_retired_setting_and_exposes_
     with create_engine(upgraded.admin_url).begin() as c:     # … as the previous release left the database
         c.execute(text(f"DROP TABLE {TABLE}"))
         c.execute(text(f"UPDATE alembic_version SET version_num = '{PREVIOUS}'"))
+        remove_m17_objects(c)                                    # (2026-12-24) the later revisions' objects too
         # person 0 and person 3 blocked a shop; person 1 only muted one; a SHOP blocked person 4
         for shop, person, by, kind in (("shop-x", people[0], "customer", "block"),
                                        ("shop-y", people[3], "customer", "block"),
@@ -140,6 +142,7 @@ def test_the_upgrade_carries_blocks_over_clears_the_retired_setting_and_exposes_
     # idempotent: the same revision again over the upgraded data changes nothing
     with create_engine(upgraded.admin_url).begin() as c:
         c.execute(text(f"UPDATE alembic_version SET version_num = '{PREVIOUS}'"))
+        remove_m17_objects(c)                                    # (2026-12-24) the later revisions' objects too
     r = _migrate(upgraded, "upgrade")
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]
     assert _shape(upgraded) == _shape(fresh)
@@ -260,6 +263,7 @@ def test_the_upgrade_resolves_existing_duplicates_keeping_the_oldest_then_instal
         for index in BACKSTOPS:
             c.execute(text(f"DROP INDEX {index}"))
         c.execute(text(f"UPDATE alembic_version SET version_num = '{PREVIOUS}'"))
+        remove_m17_objects(c)                                    # (2026-12-24) the later revisions' objects too
     tag = uuid.uuid4().hex[:6]
     with sessionmaker(bind=admin)() as db:                   # the duplicates an unguarded writer could have left
         db.add_all([
@@ -379,6 +383,7 @@ def test_the_upgrade_resolves_existing_duplicates_keeping_the_oldest_then_instal
     # idempotent: the same revision again resolves nothing more and keeps the indexes
     with admin.begin() as c:
         c.execute(text(f"UPDATE alembic_version SET version_num = '{PREVIOUS}'"))
+        remove_m17_objects(c)                                    # (2026-12-24) the later revisions' objects too
         snapshot = [tuple(r) for r in c.execute(text("SELECT id, status FROM role_applications ORDER BY id"))]
     r = _migrate(upgraded, "upgrade")
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]

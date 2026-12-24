@@ -2122,3 +2122,46 @@ session never writes them): `PE/dev/env/upgrade.sh` does both (`commerce: regist
 | CV-REPLAY | A phone-visibility statement issued before the row's last clearing is refused; the one-second resolution of `iat` leaves a sub-second replay window, accepted so the immediate re-report after a clear confirms | the follow-up instruction (deterministic replay behaviour) |
 | H17-BASELINE | A drift baseline is valid only with a named reviewer, a source and a content digest; it is never produced by a scan; none exists yet — scans report MISSING_BASELINE until the Owner reviews and commits the three files | the follow-up instruction ("never automatically bless the current database") |
 | TEST-LOCK | The host-wide test lock is `~/.local/share/pe-test-coordination/host-wide.lock` | the Owner's instruction of 2026-12-23 |
+
+## Update — 2026-12-24 (M17 closure): decisions recorded, and what stays with the Owner
+
+**Owner direction of 2026-12-24** (the M17 closure assignment, §9.3, transcribed): listings are translated
+*original-first*: an automatic translation is labelled, the original is always available ("view original"), it never
+implies the seller wrote it; seller-provided or seller-approved translations are supported with approval and version;
+prices, quantities, units, identifiers, specifications and variants are preserved; a machine never states a legal or
+warranty claim as the seller's; a human translation is never required to publish.
+
+| ID | Status | What is decided / needed | Rests on | Implemented and tested |
+|---|---|---|---|---|
+| **OD-41** | **DECIDED (Owner direction 2026-12-24)** — supersedes the safe default "originals only" | as transcribed above; automatic translations are computed on request and never stored; production shows originals only until a translation provider is selected (no external provider is called by engineering) | the direction above; 24 §2.4 AC-17A-6 | `commerce/services/listing_translation.py`, `routers/listing_translations.py`, `models/listing_translation.py` (append-only, row security); `commerce/tests/test_listing_translations.py`; `weespas-frontend/src/components/trade/ListingTranslation.tsx` (+ test) |
+| **OD-63 (new) — H17 baseline reviewers** | **NEEDS OWNER DECISION** | designate one custodian per database (Weespas, Commerce, Twin) and at least one independent security reviewer for the database-boundary baselines; neither may be the generator of a baseline | assignment §5; `ops/db/drift.py` (review workflow) | the workflow, statuses and tests are built (`commerce/tests/test_m17_drift_postgres.py` DR-14 with isolated TEST-ONLY reviewers); `ops/db/drift-reviewers.json` ships EMPTY |
+
+### Owner actions (assignment §13) — what each needs, and what engineering already completed
+
+| Decision | Decision needed | Why | Materials prepared | Engineering / tests complete before it | Stays disabled meanwhile | Closure condition |
+|---|---|---|---|---|---|---|
+| H17 custodians + independent reviewer (**OD-63**) | name the three custodians and the security reviewer | a baseline is the intended boundary of a database: a person who owns it and an independent one must vouch for it | reference-baseline procedure, review CLI, runbook `m17-operational-runbooks.md` §1 – §4 | scanner, statuses, review workflow, scheduled scan, 15 drift scenarios on disposable databases | every real baseline stays `pending_review` (the scan never reports `clean`) | both reviews recorded against a reference baseline; the scan reports `clean` on the standing database |
+| Language reviewers (**OD-40**) | name language reviewers per locale and subject / legal reviewers for protected text | machine drafts may not reach production as reviewed text | ledger + CLI (`i18n/review.py`), coverage report, runbook §6 | lifecycle, release gate, production fallback, tests with test-only reviewers | only en-KE ships; other locales render the approved English fallback in production | the ledger shows protected messages approved by two people for a shipped locale |
+| Listing translations (**OD-41**) | **decided** (direction above); remaining: the translation PROVIDER | an external provider is an outside processor | adapter interface, fake adapter | the whole feature on the fake adapter | production shows originals only | provider selected and its processing terms accepted |
+| Location notice counsel (**OD-42**) | engage counsel to review the notice and its mapping | the notice is a legal statement | `docs/privacy/notices/location-notice.json` (statement → code / data / recipients / retention / withdrawal) | notice versioning, mapping tests (`test_m17_location_notice.py`) | status `pending_legal_review` | counsel's decision recorded with a date (AC-17B-4) |
+| Adaptive-security thresholds (**OD-43**) | thresholds and the automated response per trigger; confirm the action classification | an automated restriction affects people | the engine, the classification proposal (`OPERATION_CLASSES`), simulation records from the real sign-in path | engine, modes, lock-out resistance, review loop, database rules — tested | simulation only (nothing applied) | an approved policy version with an activation record naming this decision |
+| Independent security assessor; cryptographic reviewer (**OD-44**) | appoint them; scope and timing | AC-17C-8 / AC-17D-7 are independent by definition | threat model, compartment map, inventory, agility framework | everything engineering-tested above | no Owner acceptance of C or D | assessment closed with no open high finding |
+| Post-quantum (**OD-45**) | which purposes migrate first; windows; production approval | production cryptography | agility framework, prototype path (development only) | rotation / revocation / downgrade / rollback tests | experimental algorithms refused in production (code) | approval recorded; pilots stay non-production until then |
+
+Engineering never marks Owner acceptance, never names a reviewer, and never records an approval, key or signed
+decision in a person's name. The engineering threshold is not Owner acceptance.
+
+### Business Suite (Owner direction 2026-12-24) — integrated into M18 – M23
+
+The Owner's direction for the **Weespas Business Suite** is transcribed and planned in
+[docs/product/business-suite.md](../../product/business-suite.md): modules mapped onto M18 – M23 (reusing the
+planned work packages; new work as M18-BS1 … BS4, M19-BS1 … BS3, M20-BS1, M23-BS1 … BS2), architecture decided from
+the existing documents (one Commerce service and database, logical separation by row security and purpose roles,
+the existing permission engine, per-business module enablement on the M18-D control plane). Criteria are PROPOSED
+under **OD-46**. **M18's dependency is re-pointed from M16 to M17** (engineering, derived — Owner direction
+2026-12-23 "M16 is executed LAST" and 2026-12-24 "close M17 and then start on M18 next"); 07 §1 changes in the same
+edit.
+
+| ID | Decision | Safe default |
+|---|---|---|
+| **OD-64** (new) | Module pricing, fee schedule and what each plan includes | no module is charged; prices are not presented as offers until approved |

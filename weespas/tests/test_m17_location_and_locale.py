@@ -10,6 +10,7 @@ stand-in: it writes through its own engine).
     LB-4  revoking deletes the stored browser positions of the session at once; later locations are refused
     LB-5  signed in: the choice is the ACCOUNT's (another device sees it); revoking deletes every session's position
     LB-6  "Choose manually" records the area NAME only (no coordinates) and needs one; "Not now" stores nothing
+    LB-4b (closure 2026-12-24) a grant and a withdrawal recorded at the same instant: the withdrawal wins
     LB-7  only the two purposes exist; the IP-derived row is never touched by a revocation (it is not device location)
     LA-1  the language an account chose is stored only from the catalogue's locales (never inferred)
     LA-2  the one-time code SMS is in the recipient's stored language; in production an UNREVIEWED translation of this
@@ -145,6 +146,20 @@ def test_lb4_revoking_deletes_the_stored_position_and_stops_collection(env):
     assert _geo(client, sid).status_code == 403
     read = client.get(f"{API}/sessions/location-consent", headers={"X-Test-Session": sid}).json()
     assert read["decision"] == "revoked" and read["granted"] is False
+
+
+def test_lb4b_a_grant_and_a_withdrawal_at_the_same_instant_resolve_to_the_withdrawal(env):
+    from datetime import datetime, timezone
+    _client, db = env
+    sid, at = _session(db), datetime(2026, 12, 24, 9, 0, 0, tzinfo=timezone.utc)
+    for decision, rid in (("revoked", "00000000-0000-0000-0000-000000000000"),   # sorts LAST by id
+                          ("granted", "ffffffff-ffff-ffff-ffff-ffffffffffff")):  # sorts FIRST by id
+        db.add(LocationConsentEvent(id=rid, subject_kind="session", subject_id=sid, purpose="discovery",
+                                    decision=decision, notice_version=LC.NOTICE_VERSION, created_at=at))
+    db.commit()
+    assert LC.current(db, purpose="discovery", user_id=None, session_id=sid)["granted"] is False
+    with pytest.raises(LC.ConsentError):
+        LC.require(db, purpose="discovery", user_id=None, session_id=sid)
 
 
 def test_lb5_signed_in_the_choice_is_the_accounts_and_revoking_clears_every_device(env):

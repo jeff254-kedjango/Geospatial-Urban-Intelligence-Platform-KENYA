@@ -6,8 +6,10 @@ Each run, for EACH of weespas / commerce / twin (ops/db/drift.py SERVICES — no
     NOT_SCANNED is recorded and alerted (a database is never "protected" because the others were inspected);
   * ops.db.drift.inspect → one status; a ``security_scan_runs`` row (append-only) per database;
   * every finding → a security event + its alert (deduplicated by fingerprint); after a CLEAN or DRIFT scan the alerts
-    of that database no longer found are resolved; INCOMPLETE / FAILED / MISSING / STALE / NOT_SCANNED raise an alert
-    of their own (``scan.<status>``) and resolve nothing;
+    of that database no longer found are resolved; incomplete / failed / baseline_missing / baseline_stale /
+    pending_review / not_scanned raise an alert of their own (``scan.<status>``) and resolve nothing;
+  * test-only baseline approvals count only in an isolated test run (ops.db.drift.test_mode: PE_DRIFT_TEST_MODE=1 and
+    not production) — the scheduler of an operational deployment never accepts them;
   * STALENESS: a database whose last CLEAN-or-DRIFT run is older than SECURITY_DRIFT_STALE_AFTER_MIN (default 3 ×
     the interval) gets ``scan.stale`` — a scheduler that stopped, a database that keeps failing, are visible.
 One run at a time (a Redis lock); the task never raises (a failure of one database is that database's FAILED row).
@@ -47,7 +49,7 @@ def run_once(db, *, inspect=None, env=None, now=None) -> dict:
         url = env.get(f"SECURITY_DRIFT_URL_{service.upper()}") or None
         baseline = env.get(f"SECURITY_DRIFT_BASELINE_{service.upper()}") or None
         prefix = env.get(f"SECURITY_DRIFT_PREFIX_{service.upper()}", "")
-        res = inspect(url, service, baseline_path=baseline, prefix=prefix)
+        res = inspect(url, service, baseline_path=baseline, prefix=prefix, accept_test_only=D.test_mode(env))
         db.add(SecurityScanRun(scanner=SCANNER, target=service, status=res.status, baseline_version=res.baseline_version,
                                findings=len(res.findings), error_class=res.error_class,
                                started_at=_ts(res.started_at), finished_at=_ts(res.finished_at)))
@@ -67,11 +69,14 @@ def run_once(db, *, inspect=None, env=None, now=None) -> dict:
     for service in D.SERVICES:
         last = (db.query(SecurityScanRun.finished_at)
                 .filter(SecurityScanRun.scanner == SCANNER, SecurityScanRun.target == service,
-                        SecurityScanRun.status.in_((D.CLEAN, D.DRIFT)))
+                        # a complete scan; "drift" is the pre-closure spelling of drift_detected (history)
+                        SecurityScanRun.status.in_((D.CLEAN, D.DRIFT, "drift")))
                 .order_by(SecurityScanRun.finished_at.desc()).first())
-        if last is None or now - last[0] > _stale_after():
+        # SQLite returns the stored time without its zone: it was written in UTC (_ts) — never compare naive to aware
+        last_at = None if last is None else (last[0] if last[0].tzinfo else last[0].replace(tzinfo=timezone.utc))
+        if last_at is None or now - last_at > _stale_after():
             SE.record(db, source=service, kind="scan.stale", severity="high", fingerprint=f"{SCANNER}:{service}:stale",
-                      subject=service, detail={"last_complete_scan": last[0].isoformat() if last else "never"},
+                      subject=service, detail={"last_complete_scan": last_at.isoformat() if last_at else "never"},
                       occurred_at=now)
     db.commit()
     return summary

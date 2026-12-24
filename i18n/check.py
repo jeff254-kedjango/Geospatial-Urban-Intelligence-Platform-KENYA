@@ -59,9 +59,16 @@ def findings(*, release: bool) -> list[str]:
                 out.append(f"shipped locale {loc} is a pseudo-locale")
             if loc == I.SOURCE_LOCALE:
                 continue
+            from PE.i18n import review as R
+            doc = R.ledger(loc)
             for key, m in cats[loc]["messages"].items():
-                if m.get("class") in I.PROTECTED and m.get("status") != "reviewed":
-                    out.append(f"RELEASE GATE: {loc} {key} ({m['class']}) is not human-reviewed")
+                # M17 closure: the ledger decides (i18n/review.py) — approved at the CURRENT source and text versions,
+                # a protected message by a language AND a subject / legal reviewer; test-only approvals never count
+                st = R.state(loc, key, doc=doc)
+                if m.get("class") in I.PROTECTED and st["state"] != "approved":
+                    out.append(f"RELEASE GATE: {loc} {key} ({m['class']}) is {st['state']}, not approved")
+                elif m.get("status") == "reviewed" and st["state"] != "approved":
+                    out.append(f"RELEASE GATE: {loc} {key} claims 'reviewed' without an approval in the ledger")
     return out
 
 

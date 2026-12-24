@@ -37,8 +37,12 @@ def db():
     s.close()
 
 
+seen: list = []
+
+
 def _fake(results):
-    def inspect(url, service, baseline_path=None, prefix=""):
+    def inspect(url, service, baseline_path=None, prefix="", accept_test_only=False):
+        seen.append(accept_test_only)
         status, findings = results.get(service, (D.NOT_SCANNED, []))
         if url is None:
             status, findings = D.NOT_SCANNED, []
@@ -87,7 +91,7 @@ def test_ss3_an_incomplete_or_failed_scan_alerts_and_resolves_nothing(db):
                now=NOW + timedelta(minutes=5))
     assert db.query(SecurityAlert).filter_by(kind="drift.rls_disabled").one().state == "open"   # not resolved
     kinds = {a.kind for a in db.query(SecurityAlert).filter_by(state="open")}
-    assert {"scan.failed", "scan.missing_baseline"} <= kinds
+    assert {"scan.failed", "scan.baseline_missing"} <= kinds
 
 
 def test_ss4_no_complete_scan_within_the_window_is_stale(db, monkeypatch):
@@ -107,3 +111,57 @@ def test_ss5_no_secret_or_personal_value_is_stored(db):
     assert db.query(SecurityEvent).one().detail == {"note": "ok"}
     with pytest.raises(ValueError):
         SE.record(db, source="platform", kind="x", severity="urgent", fingerprint="fp-2")
+
+
+# ---- M17 closure (2026-12-24): §5.5 scenarios 13 – 15 and the review statuses ----------------------------------------
+
+def test_ss6_a_recovered_scan_resolves_its_alert_and_keeps_the_failed_history(db):
+    from datetime import timedelta
+    from PE.weespas.models.security_events import SecurityAlert
+    T.run_once(db, inspect=_fake({"commerce": (D.FAILED, []), "twin": (D.CLEAN, [])}), env=ENV, now=NOW)
+    T.run_once(db, inspect=_fake({"commerce": (D.FAILED, []), "twin": (D.CLEAN, [])}), env=ENV,
+               now=NOW + timedelta(minutes=60))
+    failed = db.query(SecurityAlert).filter(SecurityAlert.kind == "scan.failed", SecurityAlert.source == "commerce").all()
+    assert len(failed) == 1 and failed[0].occurrences == 2                     # deduplicated: one alert, two sightings
+    T.run_once(db, inspect=_fake({"commerce": (D.CLEAN, []), "twin": (D.CLEAN, [])}), env=ENV,
+               now=NOW + timedelta(minutes=120))
+    db.expire_all()
+    assert db.query(SecurityAlert).filter(SecurityAlert.kind == "scan.failed").one().state == "resolved"
+    statuses = [r.status for r in db.query(SecurityScanRun).filter(SecurityScanRun.target == "commerce")
+                .order_by(SecurityScanRun.finished_at)]
+    assert statuses == [D.FAILED, D.FAILED, D.CLEAN]                           # the failures stay in the history
+
+
+def test_ss7_pending_review_is_alerted_never_clean_and_resolves_nothing(db):
+    from PE.weespas.models.security_events import SecurityAlert
+    T.run_once(db, inspect=_fake({"commerce": (D.DRIFT, [_f("commerce")]), "twin": (D.CLEAN, [])}), env=ENV, now=NOW)
+    T.run_once(db, inspect=_fake({"commerce": (D.PENDING_REVIEW, []), "twin": (D.CLEAN, [])}), env=ENV, now=NOW)
+    kinds = {(a.kind, a.state) for a in db.query(SecurityAlert).filter(SecurityAlert.source == "commerce")}
+    assert ("scan.pending_review", "open") in kinds
+    assert ("drift.rls_disabled", "open") in kinds                             # not resolved by an unreviewed scan
+
+
+def test_ss8_statuses_are_the_specified_ones_and_history_keeps_the_earlier_spellings(db):
+    assert set(D.STATUSES) == {"clean", "drift_detected", "incomplete", "failed", "not_scanned", "baseline_missing",
+                               "baseline_stale", "pending_review"}
+    from datetime import timedelta
+    db.add(SecurityScanRun(scanner=T.SCANNER, target="weespas", status="drift", findings=1,
+                           started_at=NOW, finished_at=NOW))                   # a pre-closure row
+    db.commit()
+    T.run_once(db, inspect=_fake({"commerce": (D.CLEAN, []), "twin": (D.CLEAN, [])}),
+               env=dict(ENV, SECURITY_DRIFT_URL_WEESPAS="postgresql://inspector@db/weespas"),
+               now=NOW + timedelta(minutes=5))
+    from PE.weespas.models.security_events import SecurityAlert
+    stale = db.query(SecurityAlert).filter(SecurityAlert.kind == "scan.stale", SecurityAlert.source == "weespas").all()
+    assert stale == []                                                          # "drift" counted as a complete scan
+
+
+def test_ss9_test_only_approvals_reach_the_scan_only_in_an_isolated_test_run(db):
+    seen.clear()
+    T.run_once(db, inspect=_fake({"commerce": (D.CLEAN, []), "twin": (D.CLEAN, [])}),
+               env=dict(ENV, PE_DRIFT_TEST_MODE="1", APP_ENV="production"), now=NOW)
+    assert seen and not any(seen)
+    seen.clear()
+    T.run_once(db, inspect=_fake({"commerce": (D.CLEAN, []), "twin": (D.CLEAN, [])}),
+               env=dict(ENV, PE_DRIFT_TEST_MODE="1", APP_ENV="test"), now=NOW)
+    assert seen and all(seen)

@@ -151,6 +151,9 @@ class Guardrail:
         with self._lock:
             self._suspended.discard(actor)
             self._denials.pop(actor, None)
+            # (M17 closure 2026-12-24) the denied calls that led to the suspension also filled the actor's rate window;
+            # the person's decision restores use at once (RT-7) — the next calls are counted afresh
+            self._calls.pop(actor, None)
 
     # ---- execution -----------------------------------------------------------------------------------------------
     def _deny(self, ctx: Context, call: ToolCall, reason: str, severity: str = "medium"):

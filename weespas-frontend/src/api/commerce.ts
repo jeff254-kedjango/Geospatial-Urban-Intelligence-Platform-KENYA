@@ -88,6 +88,12 @@ export function apiBase(commerceUrl: string): string {
   return `${commerceUrl.replace(/\/$/, '')}/api/v1`;
 }
 
+/** M17 closure (2026-12-24, §10): a position that travels IN A URL (query string — logged by proxies and servers) is
+ *  coarsened here to ~1.1 km (2 decimals), the precision the proximity features use; never the device's raw fix. */
+export function coarse(value: number): string {
+  return (Math.round(value * 100) / 100).toFixed(2);
+}
+
 // ----------------------------- feed DTOs -----------------------------
 
 /** One product post in the proximity feed. Mirrors commerce schemas/feed.py FeedItem — only the
@@ -179,7 +185,7 @@ export async function getFeed(
   session: CommerceSession,
   q: FeedQuery,
 ): Promise<FeedResponse> {
-  const params = new URLSearchParams({ lat: String(q.lat), lng: String(q.lng) });
+  const params = new URLSearchParams({ lat: coarse(q.lat), lng: coarse(q.lng) });
   if (q.radius_m != null) params.set('radius_m', String(q.radius_m));
   if (q.cursor) params.set('cursor', q.cursor);
   if (q.limit != null) params.set('limit', String(q.limit));
@@ -233,7 +239,7 @@ export async function getTrending(
   lat: number,
   lng: number,
 ): Promise<TrendingSlate> {
-  const params = new URLSearchParams({ lat: String(lat), lng: String(lng) });
+  const params = new URLSearchParams({ lat: coarse(lat), lng: coarse(lng) });
   return fetchJson<TrendingSlate>(`${apiBase(session.commerce_url)}/trending?${params.toString()}`, {
     ...crossOrigin,
     headers: authHeaders(session.token),
@@ -290,7 +296,7 @@ export async function getQuickBuys(
   lng: number,
   filters?: QuickBuysFilters,
 ): Promise<QuickBuysResponse> {
-  const params = new URLSearchParams({ lat: String(lat), lng: String(lng) });
+  const params = new URLSearchParams({ lat: coarse(lat), lng: coarse(lng) });
   if (filters?.minPriceCents != null) params.set('min_price_cents', String(filters.minPriceCents));
   if (filters?.maxPriceCents != null) params.set('max_price_cents', String(filters.maxPriceCents));
   if (filters?.categories && filters.categories.length) {
@@ -344,7 +350,7 @@ export async function searchTrade(
   lng: number,
   limit?: number,
 ): Promise<TradeSearchResponse> {
-  const params = new URLSearchParams({ q: query, lat: String(lat), lng: String(lng) });
+  const params = new URLSearchParams({ q: query, lat: coarse(lat), lng: coarse(lng) });
   if (limit != null) params.set('limit', String(limit));
   return fetchJson<TradeSearchResponse>(
     `${apiBase(session.commerce_url)}/search?${params.toString()}`,
@@ -391,8 +397,8 @@ export async function getFlashSales(
 ): Promise<FlashSalesResponse> {
   const params = new URLSearchParams();
   if (lat != null && lng != null) {
-    params.set('lat', String(lat));
-    params.set('lng', String(lng));
+    params.set('lat', coarse(lat));
+    params.set('lng', coarse(lng));
   }
   const qs = params.toString();
   return fetchJson<FlashSalesResponse>(
@@ -1985,5 +1991,31 @@ export async function markInquiryRead(session: CommerceSession, inquiryId: strin
   return fetchNoContent(
     `${apiBase(session.commerce_url)}/inquiries/${encodeURIComponent(inquiryId)}/read`,
     { method: 'PATCH', headers: authHeaders(session.token) },
+  );
+}
+
+// ----------------------------- listing translations (M17 closure; OD-41) -----------------------------
+
+/** A listing in another language, ORIGINAL FIRST (commerce routers/listing_translations.py). The original is always
+ *  returned unchanged; `translation` is the seller's own (labelled as such, default view) or an automatic one
+ *  (labelled "Automatic translation — view original", never seller-authored, default view: the original). */
+export interface ListingTranslationView {
+  listing_id: string;
+  original: { title: string; description: string | null; digest: string };
+  translation: null | {
+    locale: string; title: string; description: string | null;
+    origin: 'machine' | 'seller' | 'seller_approved_machine'; label: string; seller_authored: boolean;
+    version: number | null; kept_in_original: string[]; development_data: boolean;
+  };
+  default_view: 'original' | 'translation';
+  stale_seller_translation: boolean;
+}
+
+export async function getListingTranslation(
+  session: CommerceSession, listingId: string, locale: string,
+): Promise<ListingTranslationView> {
+  return fetchJson<ListingTranslationView>(
+    `${apiBase(session.commerce_url)}/listings/${encodeURIComponent(listingId)}/translation?locale=${encodeURIComponent(locale)}`,
+    { ...crossOrigin, headers: authHeaders(session.token) },
   );
 }

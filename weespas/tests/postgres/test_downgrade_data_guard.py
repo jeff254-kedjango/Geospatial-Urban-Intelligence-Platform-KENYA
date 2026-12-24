@@ -126,7 +126,17 @@ def test_dg3_naming_the_revision_discards_deliberately_and_the_upgrade_restores_
 
 
 def test_dg4_an_empty_table_is_dropped_as_before(fresh):
+    """The head's downgrade drops ITS tables when they are empty. (2026-12-24: this test named a table of an older
+    head — phone_visibility_grants, c7d8e9f0a1b2 — and failed once the head moved on; it now asks the head's own
+    tables: the M17 closure's adaptive-security records.)"""
     head = _head()
     r = _alembic_rc(fresh, "downgrade", _parent(head))
     assert r.returncode == 0, r.stderr[-2000:]
-    assert _state(fresh) == (_parent(head), None)
+    eng = create_engine(fresh)
+    try:
+        with eng.connect() as c:
+            assert c.execute(text("SELECT version_num FROM alembic_version")).scalar() == _parent(head)
+            assert [c.execute(text("SELECT to_regclass(:t)"), {"t": t}).scalar()
+                    for t in ("adaptive_security_decisions", "adaptive_security_reviews")] == [None, None]
+    finally:
+        eng.dispose()

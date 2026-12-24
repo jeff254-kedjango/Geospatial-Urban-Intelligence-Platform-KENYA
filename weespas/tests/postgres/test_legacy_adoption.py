@@ -37,7 +37,7 @@ from PE.ops.db import privileges as P
 from . import legacy_fixture as LF
 from .test_migration_upgrade import _import_root
 
-HEAD = "e1f2a3b4c5d6"          # … contact visibility (2026-12-22), then M17 and its hardening (2026-12-23)
+HEAD = "f2a3b4c5d6e7"          # (2026-12-24: M17 closure) …          # … contact visibility (2026-12-22), then M17 and its hardening (2026-12-23)
 BASELINE = "25fdd2cab350"
 
 
@@ -387,8 +387,14 @@ def test_the_contract_lists_match_the_migration_files():
     created, added = set(), set()
     for f in versions.glob("*.py"):
         src = f.read_text()
-        created |= set(re.findall(r"op\.create_table\(\s*'([a-z_]+)'", src))
-        for m in re.finditer(r"op\.add_column\(\s*'([a-z_]+)',\s*sa\.Column\('([a-z_]+)'", src):
+        # (2026-12-24) either quote style; a model-based revision (``Model.__table__.create``) names its tables in
+        # its module-level TABLES tuple (e1f2a3b4c5d6, f2a3b4c5d6e7)
+        created |= set(re.findall(r"op\.create_table\(\s*['\"]([a-z_]+)['\"]", src))
+        if "__table__.create(" in src:
+            m = re.search(r"^TABLES = \(([^)]*)\)", src, re.M)
+            assert m, f"{f.name}: a model-based revision lists the tables it creates in TABLES"
+            created |= set(re.findall(r"['\"]([a-z_]+)['\"]", m.group(1)))
+        for m in re.finditer(r"op\.add_column\(\s*['\"]([a-z_]+)['\"],\s*sa\.Column\(['\"]([a-z_]+)['\"]", src):
             added.add((m.group(1), m.group(2)))
     assert created == set(LA.MIGRATION_CREATED_TABLES)
     legacy_added = {(t, c) for t, c in added if t not in LA.MIGRATION_CREATED_TABLES}

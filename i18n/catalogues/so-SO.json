@@ -381,6 +381,36 @@
    "class": "general",
    "status": "machine",
    "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.automatic": {
+   "text": "Turjumaad toos ah — eeg asalka",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.view_original": {
+   "text": "Eeg asalka",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.show": {
+   "text": "Muuji turjumaadda tooska ah",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.seller": {
+   "text": "Waxaa turjumay iibiyaha",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.kept": {
+   "text": "Bayaannada dammaanadda iyo sharciga waxaa lagu muujiyaa erayada iibiyaha",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
   }
  }
 }

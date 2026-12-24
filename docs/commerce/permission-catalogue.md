@@ -48,7 +48,7 @@ A route bound `owner-account` (§4) is reached by the business Owner only, whate
 | Permission | What | Kind | Status | Owner | Manager | Staff | Attributed | Routes |
 |---|---|---|---|---|---|---|---|---|
 | `catalogue.listing.create` | Create a product, service or post | operation | in use | allowed | allowed | denied | yes | `POST /api/v1/posts`<br>`POST /api/v1/shops/{shop_id}/catalogue/items`<br>`POST /api/v1/shops/{shop_id}/listings` |
-| `catalogue.listing.update` | Edit a listing (title, description, media, price) | operation | in use | allowed | allowed | denied | yes | `PATCH /api/v1/listings/{listing_id}`<br>`PATCH /api/v1/shops/{shop_id}/catalogue/items/{listing_id}` |
+| `catalogue.listing.update` | Edit a listing (title, description, media, price) | operation | in use | allowed | allowed | denied | yes | `PATCH /api/v1/listings/{listing_id}`<br>`POST /api/v1/listings/{listing_id}/translations`<br>`PATCH /api/v1/shops/{shop_id}/catalogue/items/{listing_id}` |
 | `catalogue.listing.delete` | Remove a listing | operation | in use | allowed | allowed | denied | yes | `DELETE /api/v1/listings/{listing_id}` |
 | `catalogue.promotion.manage` | Open or end a selling-now window or a flash sale | operation | in use | allowed | allowed | denied | yes | `DELETE /api/v1/listings/{listing_id}/flash-sale`<br>`POST /api/v1/listings/{listing_id}/flash-sale`<br>`POST /api/v1/listings/{listing_id}/promote`<br>`DELETE /api/v1/listings/{listing_id}/promotion`<br>`POST /api/v1/shops/{shop_id}/promote-all` |
 | `catalogue.boost.read` | Read the remaining Boost chances | operation | in use | allowed | allowed | denied | no | `GET /api/v1/boosts/allowances` |
@@ -210,6 +210,8 @@ Access classes that are not a business permission: `public` (no identity), `disc
 | `DELETE /api/v1/listings/{listing_id}/promotion` | `catalogue.promotion.manage` | owner-account | — |
 | `POST /api/v1/listings/{listing_id}/save` | `self` | — | — |
 | `PATCH /api/v1/listings/{listing_id}/stock` | `inventory.stock.adjust` | owner-account | — |
+| `GET /api/v1/listings/{listing_id}/translation` | `self` | — | — |
+| `POST /api/v1/listings/{listing_id}/translations` | `catalogue.listing.update` | owner-account | — |
 | `GET /api/v1/me/baskets` | `self` | — | — |
 | `GET /api/v1/me/financial-delegations` | `self` | — | — |
 | `GET /api/v1/me/inquiries` | `customers.inquiry.read` | owner-account | — |
@@ -261,6 +263,7 @@ Access classes that are not a business permission: `public` (no identity), `disc
 | `POST /api/v1/shops/by-building` | `discovery` | — | — |
 | `POST /api/v1/shops/by-property` | `discovery` | — | — |
 | `GET /api/v1/shops/handle-available` | `discovery` | — | — |
+| `DELETE /api/v1/shops/me/view-locations` | `self` | — | — |
 | `GET /api/v1/shops/mine` | `shop_profile.storefront.read` | owner-account | — |
 | `GET /api/v1/shops/{shop_id}/approvals` | `staff.approval.request` | membership (shop) | — |
 | `GET /api/v1/shops/{shop_id}/approvals/{approval_id}` | `staff.approval.request` | membership (shop) | — |
@@ -356,4 +359,4 @@ Access classes that are not a business permission: `public` (no identity), `disc
 | `GET /health/authority` | `public` | — | — |
 | `GET /health/ready` | `public` | — | — |
 
-197 routes: 31 discovery, 11 financial, 68 membership, 42 owner-account, 7 platform, 3 public, 35 self.
+200 routes: 31 discovery, 11 financial, 68 membership, 43 owner-account, 7 platform, 3 public, 37 self.

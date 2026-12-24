@@ -38,13 +38,14 @@ from PE.weespas.core import db_context
 from PE.weespas.shopfloor import authority, config as cfg, models as m, references, scanner, security, store
 
 from .test_migration_upgrade import REPO
+from .rewind import remove_m17_objects
 from .test_privilege_separation import _boot, _drop, _env, _migrate, _run, fresh_separated  # noqa: F401
 
 HEAD, PREVIOUS = "e3f4a5b6c7d8", "d2e3f4a5b6c7"
 AUTHORITY = "a5b6c7d8e9f0"      # H13-SF: the shop floor's verified authority (follows platform memos, f4a5b6c7d8e9)
 CAPABILITIES = "b6c7d8e9f0a1"   # M13 / H13-SF (AC-13H-4, SF-4, SF-5): the distinct capabilities, the scanner principal
 CONTACT_VISIBILITY = "c7d8e9f0a1b2"   # Owner direction of 2026-12-22: phone_visibility_grants (no shop-floor policy changes)
-TREE_HEAD = "e1f2a3b4c5d6"      # … then M17 and its hardening (2026-12-23, no shop-floor policy changes): the head
+TREE_HEAD = "f2a3b4c5d6e7"  # 2026-12-24 (M17 closure); before:      # … then M17 and its hardening (2026-12-23, no shop-floor policy changes): the head
 MIGRATION = REPO / "weespas/migrations/versions/e3f4a5b6c7d8_shop_floor.py"
 AUTHORITY_MIGRATION = REPO / "weespas/migrations/versions/a5b6c7d8e9f0_shop_floor_verified_authority.py"
 CAPABILITY_MIGRATION = REPO / "weespas/migrations/versions/b6c7d8e9f0a1_shop_floor_distinct_capabilities.py"
@@ -261,6 +262,7 @@ def test_a_fresh_install_has_the_row_security_in_force_and_starts(fresh_separate
         # `db_migrate upgrade` is the repair (the revisions are idempotent)
         with create_engine(sep.admin_url).begin() as c:
             c.execute(text(f"UPDATE alembic_version SET version_num = '{PREVIOUS}'"))
+            remove_m17_objects(c)                                    # (2026-12-24) the later revisions' objects too
         r = _migrate(sep, "upgrade")
         assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-2000:]
         with create_engine(sep.admin_url).connect() as c:
@@ -283,6 +285,7 @@ def test_an_upgraded_database_equals_a_fresh_one_and_keeps_its_users(fresh_separ
         c.execute(text("DROP FUNCTION sf_scanner(text)"))           # b6c7d8e9f0a1 (its policies went with the tables)
         c.execute(text("ALTER TABLE users DROP COLUMN shop_presence_visibility, DROP COLUMN share_phone_with_shops"))
         c.execute(text(f"UPDATE alembic_version SET version_num = '{PREVIOUS}'"))
+        remove_m17_objects(c)                                    # (2026-12-24) the later revisions' objects too
     assert _boot(upgraded).returncode == 3                        # this release refuses the previous schema
     r = _migrate(upgraded, "upgrade")
     assert r.returncode == 0, r.stdout[-2000:] + r.stderr[-3000:]

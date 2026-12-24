@@ -31,17 +31,19 @@ def fresh(pg_cluster):
 
 
 def test_sm1_single_head_following_the_published_m17_revision():
-    assert _head() == HARDENING
+    # (2026-12-24) the M17 closure (f2a3b4c5d6e7) follows this revision on the same single chain
+    assert _head() == "f2a3b4c5d6e7"
     from pathlib import Path
     src = next(Path(__file__).resolve().parents[2].joinpath("migrations", "versions").glob(f"{HARDENING}_*.py")).read_text()
     assert f"down_revision: Union[str, Sequence[str], None] = '{M17}'" in src
 
 
 def _user(c, uid):
-    c.execute(text("INSERT INTO users (id, name, email, phone, hashed_password, auth_epoch, shop_presence_visibility, "
-                   "share_phone_with_shops, notify_inquiries_sms, notify_inquiries_email, notify_digest_email, "
-                   "notify_push) VALUES (:i, 'SM Synthetic', :e, :p, 'x', 0, 'pseudonymous', false, true, false, "
-                   "false, false)"), {"i": uid, "e": f"{uid}@sm.test", "p": "+2541" + str(uuid.uuid4().int)[:8]})
+    # (2026-12-24) users.role is NOT NULL without a server default (models/user.py): the synthetic user names it
+    c.execute(text("INSERT INTO users (id, name, email, phone, hashed_password, role, auth_epoch, "
+                   "shop_presence_visibility, share_phone_with_shops, notify_inquiries_sms, notify_inquiries_email, "
+                   "notify_digest_email, notify_push) VALUES (:i, 'SM Synthetic', :e, :p, 'x', 'user', 0, "
+                   "'pseudonymous', false, true, false, false, false)"), {"i": uid, "e": f"{uid}@sm.test", "p": "+2541" + str(uuid.uuid4().int)[:8]})
 
 
 def _session(c, sid, user=None, source="browser"):
@@ -51,8 +53,11 @@ def _session(c, sid, user=None, source="browser"):
 
 
 def _consent(c, kind, subject, decision):
+    # (2026-12-24) each decision at its own instant (clock_timestamp), as separate requests record them: rows seeded in
+    # ONE transaction shared now() and the "latest" decision was decided by a random id (a flaky test). The published
+    # migration's SQL is unchanged; the tie behaviour is recorded in m17-closure-findings.md
     c.execute(text("INSERT INTO location_consent_events (id, subject_kind, subject_id, purpose, decision, "
-                   "notice_version) VALUES (:i, :k, :s, 'discovery', :d, '2026-12-23')"),
+                   "notice_version, created_at) VALUES (:i, :k, :s, 'discovery', :d, '2026-12-23', clock_timestamp())"),
               {"i": str(uuid.uuid4()), "k": kind, "s": subject, "d": decision})
 
 
@@ -122,3 +127,79 @@ def test_sm4_downgrade_is_refused_while_the_store_holds_evidence(fresh):
     eng.dispose()
     r = _alembic_rc(fresh, "downgrade", M17)
     assert r.returncode != 0 and "refused: it would destroy data in table privacy_cleanup_events" in r.stderr
+
+
+# ---- M17 closure (f2a3b4c5d6e7, 2026-12-24) ----------------------------------------------------------------------
+
+CLOSURE = "f2a3b4c5d6e7"
+
+
+def _decision(c, did, **over):
+    v = {"id": did, "policy_id": "auth-failures", "policy_version": 1, "mode": "simulation", "signal": "auth.failed_login",
+         "evidence_category": "credential_failures", "subject_kind": "account", "subject_ref": "acct-1",
+         "operation_class": "routine", "action": "monitor", "applied": 0, "scope": "account:acct-1", "reason": "r",
+         "recovery": "none needed", "review_required": 0, "synthetic": 0, **over}
+    c.execute(text(f"INSERT INTO adaptive_security_decisions ({', '.join(v)}) VALUES ({', '.join(':' + k for k in v)})"),
+              v)
+
+
+def test_sm5_the_closure_follows_the_hardening_and_accepts_the_specified_statuses(fresh):
+    from pathlib import Path
+    src = next(Path(__file__).resolve().parents[2].joinpath("migrations", "versions").glob(f"{CLOSURE}_*.py")).read_text()
+    assert f"down_revision: Union[str, Sequence[str], None] = '{HARDENING}'" in src
+    eng = create_engine(fresh)
+    try:
+        with eng.begin() as c:
+            for i, status in enumerate(("drift_detected", "baseline_missing", "baseline_stale", "pending_review",
+                                        "drift", "missing_baseline")):                  # new and historical spellings
+                c.execute(text("INSERT INTO security_scan_runs (id, scanner, target, status, findings, started_at, "
+                               "finished_at) VALUES (:i, 'h17-drift', 'commerce', :s, 0, now(), now())"),
+                          {"i": f"r{i}", "s": status})
+        with eng.connect() as c:
+            with pytest.raises(DBAPIError):
+                c.execute(text("INSERT INTO security_scan_runs (id, scanner, target, status, findings, started_at, "
+                               "finished_at) VALUES ('rx', 'h17-drift', 'commerce', 'looks_fine', 0, now(), now())"))
+                c.commit()
+    finally:
+        eng.dispose()
+
+
+def test_sm6_decisions_and_reviews_are_append_only_and_carry_the_safety_rules(fresh):
+    eng = create_engine(fresh)
+    try:
+        with eng.begin() as c:
+            _decision(c, "d1")
+            c.execute(text("INSERT INTO adaptive_security_reviews (id, decision_id, reviewer_ref, outcome, test_only) "
+                           "VALUES ('rv1', 'd1', 'TEST-ONLY reviewer', 'false_positive', 1)"))
+        for sql in ("UPDATE adaptive_security_decisions SET action = 'allow'", "DELETE FROM adaptive_security_decisions",
+                    "TRUNCATE adaptive_security_decisions", "UPDATE adaptive_security_reviews SET outcome = 'upheld'",
+                    "DELETE FROM adaptive_security_reviews"):
+            with eng.connect() as c:
+                with pytest.raises(DBAPIError):
+                    c.execute(text(sql))
+                    c.commit()
+        unsafe = [{"mode": "simulation", "applied": 1},                                   # simulation never applies
+                  {"mode": "enforcement_test", "applied": 1, "synthetic": 0},           # test mode: synthetic only
+                  {"action": "restrict", "review_required": 0},                          # restriction needs review
+                  {"action": "hold_operation", "review_required": 0},
+                  {"mode": "live"}, {"action": "ban"}]
+        for i, over in enumerate(unsafe):
+            with eng.connect() as c:
+                with pytest.raises(DBAPIError):
+                    _decision(c, f"bad{i}", **over)
+                    c.commit()
+        with eng.begin() as c:
+            _decision(c, "ok-test", mode="enforcement_test", applied=1, synthetic=1, action="step_up")
+            _decision(c, "ok-hold", mode="enforcement_test", applied=1, synthetic=1, action="hold_operation",
+                      review_required=1, operation_class="financial")
+    finally:
+        eng.dispose()
+
+
+def test_sm7_the_closure_downgrade_is_refused_while_a_decision_exists(fresh):
+    eng = create_engine(fresh)
+    with eng.begin() as c:
+        _decision(c, "keep")
+    eng.dispose()
+    r = _alembic_rc(fresh, "downgrade", HARDENING)
+    assert r.returncode != 0 and "adaptive_security_decisions" in r.stderr

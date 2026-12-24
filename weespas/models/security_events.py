@@ -36,6 +36,17 @@ SCAN_STATUSES = ("clean", "drift", "incomplete", "failed", "not_scanned", "missi
 _JSON = JSON().with_variant(JSONB(), "postgresql")
 
 
+SCAN_STATUSES = ("clean", "drift_detected", "incomplete", "failed", "not_scanned", "baseline_missing", "baseline_stale",
+                 "pending_review")
+LEGACY_SCAN_STATUSES = ("drift", "missing_baseline", "stale_baseline")
+SCAN_STATUS_CHECK = "status IN (" + ", ".join(f"'{x}'" for x in (*SCAN_STATUSES, *LEGACY_SCAN_STATUSES)) + ")"
+
+# M17 closure (2026-12-24) — adaptive security (services/adaptive_security.py)
+SECURITY_MODES = ("simulation", "enforcement_test", "operational")
+SECURITY_ACTIONS = ("allow", "monitor", "step_up", "revoke_session", "hold_operation", "restrict")
+REVIEW_OUTCOMES = ("upheld", "false_positive", "modified", "lifted")
+
+
 def _uuid() -> str:
     return str(uuid.uuid4())
 
@@ -100,8 +111,9 @@ class SecurityScanRun(Base):
     finished_at = Column(DateTime(timezone=True), nullable=False)
 
     __table_args__ = (
-        CheckConstraint("status IN ('clean', 'drift', 'incomplete', 'failed', 'not_scanned', 'missing_baseline', "
-                        "'stale_baseline')", name="ck_security_scan_runs_status"),
+        # M17 closure (f2a3b4c5d6e7, 2026-12-24): the statuses of ops/db/drift.py STATUSES; the earlier spellings stay
+        # valid for the rows recorded before (history is append-only and never rewritten)
+        CheckConstraint(SCAN_STATUS_CHECK, name="ck_security_scan_runs_status"),
         Index("ix_security_scan_runs_target", "scanner", "target", "finished_at"),
     )
 
@@ -152,7 +164,65 @@ def _append_only(table: str) -> tuple[str, str]:
     )
 
 
-APPEND_ONLY_TABLES = ("security_events", "security_scan_runs", "privacy_cleanup_events")
+class AdaptiveSecurityDecision(Base):
+    """One decision of the adaptive-security policy engine (services/adaptive_security.py), append-only: which policy
+    (id + version) in which MODE decided which graduated ACTION for which subject and scope, on which evidence
+    CATEGORY, why, how to recover, whether it was APPLIED (never in simulation) and whether a person must review it.
+    No raw IP address or credential: ``subject_ref`` is the account / session id or a keyed digest."""
+    __tablename__ = "adaptive_security_decisions"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    policy_id = Column(String(64), nullable=False)
+    policy_version = Column(Integer, nullable=False)
+    mode = Column(String(20), nullable=False)
+    signal = Column(String(64), nullable=False)               # e.g. auth.failed_login
+    evidence_category = Column(String(64), nullable=False)    # e.g. credential_failures
+    subject_kind = Column(String(16), nullable=False)         # account | session | source
+    subject_ref = Column(String(128), nullable=False)
+    operation_class = Column(String(16), nullable=False)      # routine | sensitive | authority | financial
+    action = Column(String(20), nullable=False)
+    applied = Column(Integer, nullable=False, default=0)      # 1 only when the mode allows it (never simulation)
+    scope = Column(String(160), nullable=False)
+    reason = Column(Text, nullable=False)
+    recovery = Column(Text, nullable=False)
+    review_required = Column(Integer, nullable=False, default=0)
+    synthetic = Column(Integer, nullable=False, default=0)    # an enforcement-test subject (development data)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("mode IN ('simulation', 'enforcement_test', 'operational')", name="ck_asd_mode"),
+        CheckConstraint("action IN ('allow', 'monitor', 'step_up', 'revoke_session', 'hold_operation', 'restrict')",
+                        name="ck_asd_action"),
+        CheckConstraint("mode <> 'simulation' OR applied = 0", name="ck_asd_simulation_never_applied"),
+        CheckConstraint("mode <> 'enforcement_test' OR applied = 0 OR synthetic = 1",
+                        name="ck_asd_test_enforcement_only_on_synthetic"),
+        CheckConstraint("action NOT IN ('hold_operation', 'restrict') OR review_required = 1",
+                        name="ck_asd_serious_needs_review"),
+        Index("ix_asd_subject", "subject_kind", "subject_ref", "created_at"),
+    )
+
+
+class AdaptiveSecurityReview(Base):
+    """A person's review of a decision, append-only: outcome (upheld / false_positive / modified / lifted), note.
+    ``test_only``: an isolated test reviewer (enforcement-test mode) — never counted in operation."""
+    __tablename__ = "adaptive_security_reviews"
+
+    id = Column(String(36), primary_key=True, default=_uuid)
+    decision_id = Column(String(36), nullable=False, index=True)
+    reviewer_ref = Column(String(128), nullable=False)
+    outcome = Column(String(20), nullable=False)
+    note = Column(Text, nullable=True)
+    test_only = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("outcome IN ('upheld', 'false_positive', 'modified', 'lifted')", name="ck_asr_outcome"),
+    )
+
+
+APPEND_ONLY_TABLES = ("security_events", "security_scan_runs", "privacy_cleanup_events",
+                      # M17 closure (f2a3b4c5d6e7): adaptive-security decisions and their reviews
+                      "adaptive_security_decisions", "adaptive_security_reviews")
 
 ALERT_GUARD_SQL = (
     r"""
@@ -222,5 +292,7 @@ for _table, _sql in ((SecurityEvent.__table__, GUARD_SQL["security_events"]),
                      (SecurityScanRun.__table__, GUARD_SQL["security_scan_runs"]),
                      (PrivacyCleanupEvent.__table__, GUARD_SQL["privacy_cleanup_events"]),
                      (SecurityAlert.__table__, GUARD_SQL["security_alerts"]),
-                     (AiToolApproval.__table__, GUARD_SQL["ai_tool_approvals"])):
+                     (AiToolApproval.__table__, GUARD_SQL["ai_tool_approvals"]),
+                     (AdaptiveSecurityDecision.__table__, GUARD_SQL["adaptive_security_decisions"]),
+                     (AdaptiveSecurityReview.__table__, GUARD_SQL["adaptive_security_reviews"])):
     guard_on_create(_table, *_sql)

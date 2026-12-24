@@ -381,6 +381,36 @@
    "class": "general",
    "status": "machine",
    "note": "machine draft (engineering, 2026-12-23) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.automatic": {
+   "text": "Tafsiri ya kiotomatiki — tazama asili",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.view_original": {
+   "text": "Tazama asili",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.show": {
+   "text": "Onyesha tafsiri ya kiotomatiki",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.seller": {
+   "text": "Imetafsiriwa na muuzaji",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
+  },
+  "listing.translation.kept": {
+   "text": "Kauli za dhamana na za kisheria zinaonyeshwa kwa maneno ya muuzaji mwenyewe",
+   "class": "general",
+   "status": "machine",
+   "note": "machine draft (engineering, 2026-12-24) — NOT human-reviewed (OD-40)"
   }
  }
 }

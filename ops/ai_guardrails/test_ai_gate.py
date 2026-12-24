@@ -36,8 +36,8 @@ def scan(root: Path = REPO) -> list[str]:
         for m in SDK.finditer(text):
             hits.append(f"{p.relative_to(root)}: dependency {m.group(1)}")
     for p in _files(root, ("*.py", "*.ts", "*.tsx")):
-        if p.name == "test_ai_gate.py":
-            continue
+        if p.name in ("test_ai_gate.py", "test_architecture.py"):
+            continue                       # the gates' own NEGATIVE FIXTURES plant these on purpose
         for m in CALL.finditer(p.read_text(encoding="utf-8", errors="replace")):
             hits.append(f"{p.relative_to(root)}: model call {m.group(0)}")
     return hits

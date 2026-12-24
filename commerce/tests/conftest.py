@@ -165,6 +165,13 @@ def _pg_template():
         P.provision(c, model, log=lambda *_: None)          # roles, PostGIS, ownership, grants, the verifier
         A.register_key(c, kid=signer.kid, issuer=A.ISSUER_AUTHORITY, audience=A.AUD_COMMERCE, public_pem=public_pem,
                        purposes=["tenant"], presenters=[model.readwrite[0]], max_lifetime_s=300)
+        # M17 closure (2026-12-24): the stand-in Weespas API's phone-visibility key (tests/contact_visibility_support.py),
+        # registered exactly as tests/operations_pg_support.build_database does — without it the consent guard refuses
+        # every confirmation of a PostgreSQL run (28000) and the contact-visibility journeys cannot be exercised there
+        from .contact_visibility_support import weespas_api_test_key
+        pv, pv_pem = weespas_api_test_key()
+        A.register_key(c, kid=pv.kid, issuer=A.ISSUER_WEESPAS_API, audience=A.AUD_COMMERCE, public_pem=pv_pem,
+                       purposes=[A.PURPOSE_PHONE_VISIBILITY], presenters=[model.readwrite[0]], max_lifetime_s=300)
         test_owner.register(c, model.migrator)
     eng.dispose()
     _PG_TEST_OWNER[tag] = test_owner

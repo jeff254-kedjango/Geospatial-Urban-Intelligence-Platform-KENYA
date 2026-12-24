@@ -140,6 +140,10 @@ if settings.is_production() or os.environ.get("LOG_FORMAT"):
 # The interactive docs and the OpenAPI schema (the full route and request map, /internal/* included) are a
 # development aid: a production instance serves neither (as the twin API: twin/api/app.py).
 _API_DOCS = not settings.is_production()
+# M17 closure (2026-12-24, §10): no precise coordinates in access-log lines (ops/log_redaction.py)
+from PE.ops import log_redaction  # noqa: E402
+log_redaction.install()
+
 app = FastAPI(title="Commerce API", version=VERSION, lifespan=lifespan,
               docs_url="/docs" if _API_DOCS else None, redoc_url="/redoc" if _API_DOCS else None,
               openapi_url="/openapi.json" if _API_DOCS else None)
@@ -327,6 +331,10 @@ app.include_router(review_moderation_router, prefix="/api/v1")
 # "who can see my number", the shop's subscribers who share their number (routers/contact_visibility.py).
 from PE.commerce.routers.contact_visibility import router as contact_visibility_router  # noqa: E402
 app.include_router(contact_visibility_router, prefix="/api/v1")
+
+# M17 closure (2026-12-24; OD-41): listing translations, original first (routers/listing_translations.py)
+from PE.commerce.routers.listing_translations import router as listing_translations_router  # noqa: E402
+app.include_router(listing_translations_router, prefix="/api/v1")
 
 # AC-C8-6: every route declares its permission (core/permissions.py). An application with an undeclared route does
 # not start — it is refused here, at import, not found later.

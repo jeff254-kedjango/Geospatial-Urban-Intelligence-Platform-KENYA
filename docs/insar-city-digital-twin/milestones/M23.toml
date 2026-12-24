@@ -7,7 +7,7 @@ objective = "Proposed extension — scope, work packages and design decisions: d
 planning = "proposed"
 depends_on = ["M18", "M19", "M20", "M21", "M22"]
 mentions = ["M23"]
-design_docs = ["docs/product/roadmap-m13-m23.md", "docs/product/implementation-plan-m13-m23.md"]
+design_docs = ["docs/product/roadmap-m13-m23.md", "docs/product/implementation-plan-m13-m23.md", "docs/product/business-suite.md"]
 implementation_records = []
 criteria_spec = "docs/product/roadmap-m13-m23.md#m23 — Acceptance approach (PROPOSED, requires Owner approval)"
 
@@ -224,3 +224,43 @@ added = "2026-12-19"
 [criteria.check]
 type = "unspecified"
 threshold = "as proposed in the implementation plan — PROPOSED, requires Owner approval (OD-46, OD-62); no check is designed"
+
+[[sources]]
+doc = "docs/product/business-suite.md"
+note = "Weespas Business Suite (Owner direction 2026-12-24): modules of this milestone, PROPOSED criteria (OD-46)"
+
+[[spec_ids]]
+doc = "docs/product/business-suite.md"
+pattern = 'AC-23BS-\d+'
+
+[[work_packages]]
+id = "M23-BS1"
+title = "Business Suite: agent-assisted external marketing with approvals"
+
+[[work_packages]]
+id = "M23-BS2"
+title = "Business Suite: advanced analytics proposals under the Agent Control Layer"
+
+[[criteria]]
+id = "AC-23BS-1"
+statement = "No external marketing message is sent without a person's approval of that exact message and audience; consent and opt-out are honoured"
+source = "business-suite.md §5 (Owner direction 2026-12-24) — PROPOSED, requires Owner approval (OD-46)"
+work_package = "M23-BS1"
+class = "engineering"
+gate = "blocking"
+added = "2026-12-24"
+[criteria.check]
+type = "unspecified"
+threshold = "as proposed in business-suite.md §5 — PROPOSED, requires Owner approval (OD-46); no check is designed"
+
+[[criteria]]
+id = "AC-23BS-2"
+statement = "Forecasts and recommendations are proposals with their basis shown; none changes prices, stock or spend without a person"
+source = "business-suite.md §5 (Owner direction 2026-12-24) — PROPOSED, requires Owner approval (OD-46)"
+work_package = "M23-BS2"
+class = "engineering"
+gate = "blocking"
+added = "2026-12-24"
+[criteria.check]
+type = "unspecified"
+threshold = "as proposed in business-suite.md §5 — PROPOSED, requires Owner approval (OD-46); no check is designed"
